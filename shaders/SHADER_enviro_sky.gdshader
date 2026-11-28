@@ -23,6 +23,18 @@ uniform float stars = 0.0;
 uniform sampler3D cloud_shape : repeat_enable, filter_linear;
 uniform sampler2D cloud_weather : repeat_enable, filter_linear;
 uniform float cloud_coverage : hint_range(0.0, 1.0) = 0.45;
+// WEATHER COMES IN AS A FRONT. The sky is not all one weather: there is a line
+// across it, moving with the wind. Behind the line the cloud is what the weather
+// now is (`cloud_coverage`); ahead of it, what the weather was
+// (`cloud_coverage_was`). `front_at` is how far the line has come along
+// `front_dir` (metres, from far upwind of the island, across it, to far down);
+// `front_wide` is how gradual the line is. So new cloud is first seen low on the
+// upwind horizon and comes over; it does not thicken out of clear air overhead.
+uniform float cloud_coverage_was : hint_range(0.0, 1.0) = 0.45;
+uniform float cloud_coverage_here : hint_range(0.0, 1.0) = 0.45;      // the cloud overhead now
+uniform vec2 front_dir = vec2(1.0, 0.0);
+uniform float front_at = 1e6;
+uniform float front_wide = 9000.0;
 uniform float cloud_density = 0.035;
 uniform float cloud_base = 850.0;
 uniform float cloud_top = 3000.0;
@@ -54,20 +66,25 @@ float cloud_at(vec3 p, bool cheap) {
 	float billow = texture(cloud_shape, q / 1250.0 + 0.19).r;
 	// Flat bases, rounded tops; and a cloud is as tall as it is dense, so the
 	// big ones tower and the small ones stay low.
-	float tall = mix(0.4, 1.0, smoothstep(0.35, 0.8, weather));
-	float profile = smoothstep(0.0, 0.07, h) * smoothstep(tall, tall * 0.3, h);
+	// (The top is not a level lid: each cloud's height is its own, heaped where
+	// the billows are, so from the side they are heaps and not a stack of slabs.)
+	float tall = mix(0.38, 1.0, smoothstep(0.35, 0.8, weather)) * (0.62 + 0.62 * billow);
+	float profile = smoothstep(0.0, 0.05 + 0.07 * shape, h) * smoothstep(tall, tall * 0.25, h);
+	float cover = mix(cloud_coverage, cloud_coverage_was, smoothstep(-front_wide, front_wide, dot(p.xz, front_dir) - front_at));
 	// The deck breaks toward the low sun, far out, so it shines in under the cloud.
 	float toward = dot(normalize(p.xz), normalize(sun_dir.xz + vec2(1e-4)));
 	float gap = smoothstep(0.55, 0.97, toward) * smoothstep(2500.0, 9000.0, length(p.xz)) * sun_gap;
-	float d = (weather * 0.52 + shape * 0.3 + billow * 0.18) - (1.0 - (cloud_coverage - gap * 0.5) * 1.08);
-	// A long soft ramp at the edge (wisps) into a dense core (the body).
-	d = clamp(d * 1.7, 0.0, 1.0);
-	d = pow(d, 1.15) * profile;
+	// (Less of it the higher up: a cloud narrows to its top.)
+	float d = (weather * 0.52 + shape * 0.3 + billow * 0.18) - (1.0 - (cover - gap * 0.5) * 1.08) - h * 0.1;
+	// A short ramp at the edge into a dense body: solid cloud with a clear outline,
+	// not a haze that thickens.
+	d = clamp(d * 3.2, 0.0, 1.0);
+	d = d * profile;
 	if (!cheap && d > 0.0) {
 		float detail = texture(cloud_shape, q / 620.0 + cloud_wind / 2600.0).r;
 		// Eaten away at the edges, more toward the base, left solid in the middle.
 		float fray = texture(cloud_shape, q / 240.0 - cloud_wind / 900.0).r;
-		d = clamp(d - (detail * 0.28 + fray * 0.1) * (1.0 - d) * (1.15 - 0.5 * h), 0.0, 1.0);
+		d = clamp(d - (detail * 0.2 + fray * 0.05) * (1.0 - d) * (1.15 - 0.5 * h), 0.0, 1.0);
 	}
 	return d * cloud_density;
 }
@@ -120,18 +137,23 @@ vec3 bodies(vec3 dir) {
 }
 
 vec4 clouds(vec3 origin, vec3 dir, float jitter) {
-	if (dir.y < 0.015 || cloud_coverage < 0.01) {
+	if (dir.y < 0.015 || max(cloud_coverage, cloud_coverage_was) < 0.01) {
 		return vec4(0.0);
 	}
 	float t0 = max((cloud_base - origin.y) / dir.y, 0.0);
-	float t1 = min((cloud_top - origin.y) / dir.y, 42000.0);
+	float t1 = min((cloud_top - origin.y) / dir.y, 30000.0);
 	if (t1 <= t0) {
 		return vec4(0.0);
 	}
 	float n = float(cloud_steps);
-	float dt = (t1 - t0) / n;
-	// A little jitter hides the slices; a lot of it is the speckle.
-	float t = t0 + dt * (0.35 + 0.3 * jitter);
+	// THE STEPS ARE SHORT NEAR AND LONG FAR (each a share of the way that grows
+	// with distance), and every ray starts somewhere different within its first
+	// step. Even steps down a long low ray are hundreds of metres each, and every
+	// ray taking them at the same depths is what drew the cloud as level bands,
+	// one to a step, seen from the side.
+	float span = t1 - t0;
+	float t = t0;
+	float dt = 0.0;
 	float trans = 1.0;
 	vec3 light = vec3(0.0);
 	float cosang = dot(dir, cloud_light_dir);
@@ -142,6 +164,12 @@ vec4 clouds(vec3 origin, vec3 dir, float jitter) {
 			(1.0 - g1 * g1) / pow(1.0 + g1 * g1 - 2.0 * g1 * cosang, 1.5), 0.55) * 0.25;
 	float lstep = (cloud_top - cloud_base) * 0.5 / float(cloud_light_steps);
 	for (int i = 0; i < cloud_steps; i++) {
+		float f0 = float(i) / n;
+		float f1 = (float(i) + 1.0) / n;
+		float a0 = t0 + span * f0 * sqrt(f0);
+		float a1 = t0 + span * f1 * sqrt(f1);
+		dt = a1 - a0;
+		t = a0 + dt * jitter;
 		vec3 p = origin + dir * t;
 		float d = cloud_at(p, false);
 		if (d > 0.0) {
@@ -164,7 +192,6 @@ vec4 clouds(vec3 origin, vec3 dir, float jitter) {
 				break;
 			}
 		}
-		t += dt;
 	}
 	// Far cloud sinks into the haze.
 	float far = exp(-t0 * 0.00006);
@@ -186,7 +213,7 @@ void sky() {
 	} else if (AT_CUBEMAP_PASS) {
 		// What lights the world: the sky, greyed by however much cloud covers it.
 		vec3 col = atmosphere(dir);
-		float cover = smoothstep(0.25, 0.9, cloud_coverage) * smoothstep(0.0, 0.3, dir.y);
+		float cover = smoothstep(0.25, 0.9, cloud_coverage_here) * smoothstep(0.0, 0.3, dir.y);
 		col = mix(col, cloud_ambient * 1.3, cover * 0.8);
 		COLOR = col;
 	} else {

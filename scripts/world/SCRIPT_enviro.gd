@@ -94,6 +94,14 @@ var _to := {}
 var _blend := 1.0
 var _blend_seconds := 1.0
 var _wind_drift := Vector3.ZERO
+## THE FRONT: where the line between the cloud that was and the cloud that is
+## coming has got to, 0 (far upwind) to 1 (far downwind, the whole sky changed);
+## which way it travels; and what the cloud ahead of it is.
+const FRONT_FROM := 36000.0
+const FRONT_WIDE := 9000.0
+var _front := 1.0
+var _front_dir := Vector2(1, 0)
+var _front_was := 0.4
 var _wind_time := 0.0
 var _flash := 0.0
 var _bolt_wait := 4.0
@@ -122,6 +130,7 @@ func _ready() -> void:
 	_to = WEATHERS.get(weather, WEATHERS["clear"]).duplicate()
 	_from = _to.duplicate()
 	_now = _to.duplicate()
+	_front_was = float(_to["coverage"])
 	_build_environment()
 	_build_light()
 	_build_rays()
@@ -136,12 +145,28 @@ func set_weather(to: String, seconds := 12.0) -> void:
 		push_warning("enviro: no weather called '%s'" % to)
 		return
 	weather = to
+	# The cloud comes in as a front (SHADER_enviro_sky): what the sky had is what
+	# is ahead of the line, and the line starts far upwind.
+	_front_was = _front_cover()
+	_front = 0.0
+	var blows := wind_vector()
+	if Vector2(blows.x, blows.z).length() > 0.001:
+		_front_dir = -Vector2(blows.x, blows.z).normalized()
 	_from = _now.duplicate()
 	_to = WEATHERS[to].duplicate()
 	_blend = 0.0
 	_blend_seconds = maxf(seconds, 0.01)
 	weather_changed.emit(to)
 	_weather_left = _rng.randf_range(weather_minutes.x, weather_minutes.y) * 60.0
+
+
+## What the cloud overhead is now (the weather before, the weather coming, and
+## how far over the front has got).
+func _front_cover() -> float:
+	if _to.is_empty():
+		return float(_now.get("coverage", 0.4))
+	var at := lerpf(-FRONT_FROM, FRONT_FROM, _front)
+	return lerpf(float(_to["coverage"]), _front_was, smoothstep(-FRONT_WIDE, FRONT_WIDE, -at))
 
 
 ## How foggy it is, 0 (clear air) to 1 (the thickest preset).
@@ -492,9 +517,13 @@ func _process(dt: float) -> void:
 		_weather_left -= dt
 		if _weather_left <= 0.0:
 			var next: Array = WEATHER_NEXT.get(weather, ["cloudy"])
-			set_weather(next[_rng.randi() % next.size()], 45.0)
+			set_weather(next[_rng.randi() % next.size()], 150.0)
 	if advance and day_minutes > 0.0:
 		hour = fposmod(hour + dt * 24.0 / (day_minutes * 60.0), 24.0)
+	if _front < 1.0:
+		# (The line crosses the whole sky in the time the weather takes to turn; a
+		# change asked for at once still takes a few seconds to come over.)
+		_front = minf(1.0, _front + dt / maxf(_blend_seconds, 6.0))
 	if _blend < 1.0:
 		_blend = minf(1.0, _blend + dt / _blend_seconds)
 		var k := smoothstep(0.0, 1.0, _blend)
@@ -504,7 +533,8 @@ func _process(dt: float) -> void:
 
 
 func _apply(dt: float) -> void:
-	var coverage := float(_now["coverage"])
+	# (The cloud OVERHEAD: the light goes when the front gets here, not before.)
+	var coverage := _front_cover()
 	var dim := float(_now["dim"])
 	var rain := float(_now["rain"])
 	# GUSTS. The weather sets the wind's mean; it blows in gusts and lulls round
@@ -630,7 +660,14 @@ func _apply(dt: float) -> void:
 	_sky_mat.set_shader_parameter("moon_energy", (1.0 - day) * direct + 0.0001)
 	_sky_mat.set_shader_parameter("moon_phase", moon_phase)
 	_sky_mat.set_shader_parameter("stars", (1.0 - smoothstep(-0.2, -0.02, sun_dir.y)) * (1.0 - overcast))
-	_sky_mat.set_shader_parameter("cloud_coverage", coverage)
+	# (The sky is given the weather COMING, the weather that WAS and where the line
+	# between them is: not the blend of the two all over.)
+	_sky_mat.set_shader_parameter("cloud_coverage", float(_to["coverage"]) if not _to.is_empty() else coverage)
+	_sky_mat.set_shader_parameter("cloud_coverage_was", _front_was)
+	_sky_mat.set_shader_parameter("cloud_coverage_here", coverage)
+	_sky_mat.set_shader_parameter("front_dir", _front_dir)
+	_sky_mat.set_shader_parameter("front_at", lerpf(-FRONT_FROM, FRONT_FROM, _front))
+	_sky_mat.set_shader_parameter("front_wide", FRONT_WIDE)
 	_sky_mat.set_shader_parameter("cloud_density", float(_now["density"]))
 	_sky_mat.set_shader_parameter("cloud_wind", _wind_drift)
 	_sky_mat.set_shader_parameter("cloud_light_dir", light_dir)
