@@ -86,8 +86,8 @@ extends Node3D
 ## it weakens all the way out and at this distance sets light to nothing more.
 @export var burn_reach := 60.0
 ## How many squares a fire must have taken before the rain is sent for (each is
-## four metres square: 70 of them is a patch some thirty-five metres across).
-@export var rain_at := 70
+## four metres square: 180 of them is a patch some fifty-five metres across).
+@export var rain_at := 180
 ## Harm a second to someone standing in it.
 @export var burn_harm := 9.0
 ## The share of a storm's bolts that light the wood.
