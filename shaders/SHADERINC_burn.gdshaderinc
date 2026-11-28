@@ -44,10 +44,13 @@ vec3 burn_emission(vec3 b, float up) {
 	if (b.x <= 0.01) {
 		return vec3(0.0);
 	}
-	float gust = smoothstep(0.3, 0.7, 0.5 + 0.5 * sin(TIME * 0.85 + b.z * 31.0));
-	float lick = 0.6 + 0.4 * sin(TIME * 9.0 + b.z * 57.0 + up * 6.0);
-	float reach = smoothstep(b.x * 1.5 + 0.1, b.x * 1.5 - 0.5, up);
-	return vec3(1.0, 0.33, 0.04) * b.x * mix(0.2, 1.0, gust) * lick * reach * 4.0;
+	// (Slow gusts, two of them out of step, so most of the time most plants are
+	// only smouldering and now and then one flares.)
+	float gust = smoothstep(0.45, 0.85, 0.5 + 0.35 * sin(TIME * 0.85 + b.z * 31.0) + 0.15 * sin(TIME * 2.3 + b.z * 71.0));
+	float lick = 0.55 + 0.45 * sin(TIME * 9.0 + b.z * 57.0 + up * 6.0);
+	// It climbs as the square gets hotter, and at its hottest has two thirds of the plant.
+	float reach = smoothstep(b.x * 0.75 + 0.05, b.x * 0.75 - 0.3, up);
+	return vec3(1.0, 0.3, 0.035) * b.x * mix(0.06, 1.0, gust) * lick * reach * 1.25;
 }
 
 // `most`: the share of it that goes when it is burnt right through.

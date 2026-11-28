@@ -44,7 +44,7 @@ func _initialize() -> void:
 	# 1. Still air: it spreads, every way about alike, and each square burns out.
 	var fire := _fresh(enviro)
 	fire.ignite(Vector3.ZERO)
-	for step in 4 * 90:
+	for step in 4 * 240:
 		fire.call(&"_burn", 0.25)
 	var burnt := _burnt(fire)
 	var east := 0
@@ -52,7 +52,7 @@ func _initialize() -> void:
 	for sq: Vector2i in burnt:
 		east += 1 if sq.x > 0 else 0
 		west += 1 if sq.x < 0 else 0
-	_check("still air, 90 s: it has spread and burnt out behind", burnt.size() > 12 and fire.burning.size() > 0,
+	_check("still air, 240 s: it has spread and burnt out behind", burnt.size() > 12 and fire.burning.size() > 0,
 			"(%d squares burnt, %d burning, %d east and %d west of where it was lit)" % [burnt.size(), fire.burning.size(), east, west])
 	_check("... about evenly", east > 0 and west > 0 and float(maxi(east, west)) / float(mini(east, west)) < 2.6)
 	fire.free()
@@ -60,7 +60,7 @@ func _initialize() -> void:
 	enviro.wind = Vector3(1.0, 0, 0)
 	fire = _fresh(enviro)
 	fire.ignite(Vector3.ZERO)
-	for step in 4 * 90:
+	for step in 4 * 240:
 		fire.call(&"_burn", 0.25)
 	east = 0
 	west = 0
@@ -83,7 +83,7 @@ func _initialize() -> void:
 	enviro.wind = Vector3.ZERO
 	fire = _fresh(enviro)
 	fire.ignite(Vector3.ZERO)
-	for step in 4 * 25:
+	for step in 4 * 80:
 		fire.call(&"_burn", 0.25)
 	var was := fire.burning.size()
 	for sq: Vector2i in fire.burning.duplicate():

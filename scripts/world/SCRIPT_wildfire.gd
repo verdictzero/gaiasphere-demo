@@ -44,11 +44,11 @@ extends Node3D
 @export var inventory_path: NodePath = ^"../Inventory"
 @export var enviro_path: NodePath = ^"../Enviro"
 ## Seconds a square of grass burns for; one deep in the wood burns this many times longer.
-@export var burn_seconds := 22.0
+@export var burn_seconds := 30.0
 @export var wood_burns := 2.6
 ## How readily a fire takes the next square (a second, at its hottest, to a
 ## square full of fuel, in still air).
-@export var spread := 0.05
+@export var spread := 0.024
 ## How much the wind bends that: 0 none.
 @export var wind_drive := 1.5
 ## Harm a second to someone standing in it.
@@ -330,7 +330,7 @@ func _burn(dt: float) -> void:
 		var c: Dictionary = cells[sq]
 		var wet := float(c["wet"])
 		# It gets going, unless it is being rained on or stands in the wet.
-		c["heat"] = clampf(float(c["heat"]) + (0.3 - wet * 0.9 - rain * 0.35) * dt, 0.0, 1.0)
+		c["heat"] = clampf(float(c["heat"]) + (0.12 - wet * 0.9 - rain * 0.35) * dt, 0.0, 1.0)
 		if float(c["heat"]) <= 0.0:
 			_out(sq, c, false)
 			continue

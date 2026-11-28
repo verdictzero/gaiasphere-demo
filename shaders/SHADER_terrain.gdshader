@@ -461,8 +461,8 @@ void fragment() {
 			vec2 fire = texture(wildfire_map, fire_uv).rg;
 			float patchy = 0.75 + 0.5 * macro2;
 			albedo = mix(albedo, vec3(0.022, 0.02, 0.018), clamp(fire.g * patchy, 0.0, 1.0) * 0.94);
-			float ember = smoothstep(0.45, 0.9, fract(macro * 7.0 + macro2 * 3.0 + TIME * 0.13)) * (0.6 + 0.4 * sin(TIME * 5.0 + world_pos.x * 3.1 + world_pos.z * 2.3));
-			scorch_glow = vec3(1.0, 0.3, 0.03) * fire.r * ember * 2.2;
+			float ember = smoothstep(0.7, 0.95, fract(macro * 7.0 + macro2 * 3.0 + TIME * 0.13)) * (0.6 + 0.4 * sin(TIME * 5.0 + world_pos.x * 3.1 + world_pos.z * 2.3));
+			scorch_glow = vec3(1.0, 0.3, 0.03) * fire.r * ember * 0.9;
 		}
 	}
 	ALBEDO = albedo * brightness * (1.0 + caustic * 1.6);
