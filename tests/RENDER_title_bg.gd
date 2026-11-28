@@ -53,7 +53,7 @@ func _process(_d: float) -> bool:
 		# played, a tree a little way off is a coarser tree and one further off a
 		# flat picture of one, the grass thins with distance, the ground coarsens.
 		# For the photograph none of that: every tree, fern, bush and rock in view
-		# is its full model out to 750 m (far past what can be seen through a wood),
+		# is its full model out to 380 m (past what can be seen through a wood),
 		# the grass is at full count to the edge of where it is drawn, and the
 		# ground is at its finest for a long way round.
 		var flora: Flora = _scene.get_node("Flora")
@@ -69,7 +69,7 @@ func _process(_d: float) -> bool:
 					blades.set_shader_parameter("fade_end", reach * 0.995)
 					blades.set_shader_parameter("keep_share", 1.0)
 			else:
-				var far := 750.0 if String(layer["name"]) == "trees" else maxf(float(layer["radius"]) * 1.5, 220.0)
+				var far := 380.0 if String(layer["name"]) == "trees" else maxf(float(layer["radius"]) * 1.5, 220.0)
 				var dists: Array = []
 				for k in (layer["dists"] as Array).size():
 					dists.append(far + float(k))
