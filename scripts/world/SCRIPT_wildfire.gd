@@ -34,6 +34,24 @@ extends Node3D
 #             where it comes down, and the squares there are soaked
 #   ITSELF    when it has burnt everything it can reach
 #
+# WHAT IT COSTS, and how that is kept down:
+#   the squares    only those alight are worked on, and those not all at once: a
+#                  share of them each frame, so that each is seen to four times a
+#                  second and no frame does the lot. A square with nothing left
+#                  round it to set light to (the inside of a big fire) is not
+#                  asked about its neighbours again.
+#   the wet        is not kept up square by square: each remembers when it was
+#                  last wetted and works out how dry it has got when asked; rain
+#                  is one number for the whole island.
+#   the ground     is asked what it is (a dear question) once a square, ever, and
+#                  where a jet of water comes down is worked out from heights
+#                  already kept (SCRIPT_power.gd's), not asked afresh.
+#   the records    of squares the fire only looked at and never touched are
+#                  thrown away when there get to be many.
+#   what is drawn  is a few small pools of effects (fewer on a phone), and the
+#                  one small picture every shader reads, sent only when it has
+#                  changed and at most four times a second.
+#
 # Standing in it hurts. Only the squares that matter are kept: the ones burning,
 # the ones burnt, and their neighbours as they are asked about; and only the
 # fires nearest the eye are drawn (a pool of flames, moved to wherever they are
@@ -63,7 +81,22 @@ const CELL := 4.0
 const ITEM := "fire_starter"
 const NEAR := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]
 
-var cells := {}                  # square -> {"fuel", "heat", "wet", "burnt", "y"}
+## One square's record. (An object with its own fields, not a dictionary: the
+## fire reads these thousands of times a second, and a field is far quicker to
+## get at than a named entry.)
+class Sq extends RefCounted:
+	var fuel := 0.0              # what is left to burn
+	var full := 0.0              # what there was
+	var heat := 0.0              # how hot it burns now, 0 not alight
+	var wet := 0.0               # how wet it was last made ...
+	var wet_at := 0.0            # ... and when
+	var y := 0.0                 # the ground's height there
+	var burnt := false
+	var shut := false            # alight, with nothing round it left to light
+	var keen := false            # lit by hand or by a bolt: readier to pass it on
+
+
+var cells := {}                  # square -> its Sq
 var burning: Array = []          # the squares alight
 var _field: IslandField
 var _world: Node
@@ -75,7 +108,17 @@ var _tick := 0.0
 var _flames: Array = []          # [the effect, the square it stands on (or null)]
 var _show := 0.0
 var _cleared: Array = []
-var _soak := 0.0                 # how wet the whole island is from rain: what a square not yet looked at starts at
+var _soak := 0.0                 # how wet the whole island is from rain
+var _clock := 0.0                # seconds the fire has been running: what a square's last wetting is timed by
+var _cursor := 0                 # where in `burning` this frame's share begins
+var _rain := 0.0
+var _wind := Vector2.ZERO
+var _cold: Array = []            # [square, when it burnt out]: lately burnt, for the smoulder
+var _water: Node
+var _sent := 0.0                 # seconds since the picture was last sent
+const DRIES := 0.012             # how much of its wet a square loses a second
+const EVERY := 0.5               # seconds between one look at a burning square and the next
+var _push := PackedFloat32Array([1, 1, 1, 1, 1, 1, 1, 1])     # the wind's hand in each of the eight ways (NEAR)
 ## THE PICTURE (see the head of this file): MAP squares each way, its corner at
 ## square `_corner`, moved when the player has gone a good way from its middle.
 const MAP := 256
@@ -94,6 +137,10 @@ func _ready() -> void:
 	if _world != null and _world.has_method(&"get_field"):
 		_field = _world.call(&"get_field")
 	_rng.randomize()
+	_water = get_node_or_null(^"../RiverWater")
+	if OS.has_feature("mobile"):
+		most_flames = mini(most_flames, 14)
+		most_burning = mini(most_burning, 320)
 	if _enviro != null and _enviro.has_signal(&"bolt_struck"):
 		_enviro.connect(&"bolt_struck", _on_bolt)
 	add_to_group(&"usable")
@@ -108,12 +155,12 @@ func _exit_tree() -> void:
 
 
 ## A square's texel written from its record.
-func _mark(sq: Vector2i, c: Dictionary) -> void:
+func _mark(sq: Vector2i, c: Sq) -> void:
 	var at := sq - _corner
 	if at.x < 0 or at.y < 0 or at.x >= MAP or at.y >= MAP:
 		return
-	var charred := 1.0 if bool(c["burnt"]) else (clampf(1.0 - float(c["fuel"]) / maxf(float(c["full"]), 0.01), 0.0, 1.0) * 0.9 if float(c["full"]) > 0.0 else 0.0)
-	_image.set_pixel(at.x, at.y, Color(clampf(float(c["heat"]), 0.0, 1.0), charred, 0.0))
+	var charred := 1.0 if bool(c.burnt) else (clampf(1.0 - float(c.fuel) / maxf(float(c.full), 0.01), 0.0, 1.0) * 0.9 if float(c.full) > 0.0 else 0.0)
+	_image.set_pixel(at.x, at.y, Color(clampf(float(c.heat), 0.0, 1.0), charred, 0.0))
 	_stale = true
 	_any = true
 
@@ -130,12 +177,14 @@ func _keep_map() -> void:
 		_image.fill(Color(0, 0, 0))
 		_any = false
 		for sq in cells:
-			var c: Dictionary = cells[sq]
-			if bool(c["burnt"]) or float(c["heat"]) > 0.0 or float(c["fuel"]) < float(c["full"]):
+			var c: Sq = cells[sq]
+			if bool(c.burnt) or float(c.heat) > 0.0 or float(c.fuel) < float(c.full):
 				_mark(sq, c)
 		_stale = true
-	if _stale:
+		_sent = 1.0
+	if _stale and _sent >= 0.25:
 		_stale = false
+		_sent = 0.0
 		_texture.update(_image)
 		RenderingServer.global_shader_parameter_set(&"wildfire_frame",
 				Vector4(float(_corner.x) * CELL, float(_corner.y) * CELL, 1.0 / (float(MAP) * CELL), 1.0 if _any else 0.0))
@@ -154,35 +203,42 @@ static func middle_of(sq: Vector2i) -> Vector2:
 
 
 ## A square's record, made (by asking the ground what is there) when first wanted.
-func cell(sq: Vector2i) -> Dictionary:
-	var c: Variant = cells.get(sq)
+func cell(sq: Vector2i) -> Sq:
+	var c: Sq = cells.get(sq)
 	if c != null:
 		return c
-	var made := {"fuel": 0.0, "heat": 0.0, "wet": 0.0, "burnt": false, "y": 0.0, "full": 0.0, "cleared": false}
+	var made := Sq.new()
 	var m := middle_of(sq)
 	if _field != null:
 		var s := _field.sample(m.x, m.y)
 		if bool(s.get("on_land", false)):
-			made["y"] = float(s["height"])
+			made.y = float(s["height"])
 			var surface := String(s.get("surface", ""))
 			var bare: bool = surface == "rock" or surface == "sand" or float(s.get("flatten", 0.0)) > 0.3 or float(s.get("flow_weight", 0.0)) > 0.25
 			var under := false
-			var water := get_node_or_null(^"../RiverWater")
-			if water != null and water.has_method(&"world_level_at"):
-				var level := float(water.call(&"world_level_at", Vector3(m.x, 0, m.y)))
-				under = not is_nan(level) and level > float(made["y"]) + 0.05
+			if _water != null and _water.has_method(&"world_level_at"):
+				var level := float(_water.call(&"world_level_at", Vector3(m.x, 0, m.y)))
+				under = not is_nan(level) and level > float(made.y) + 0.05
 			if not bare and not under:
-				made["fuel"] = 0.35 + 0.65 * clampf(float(s.get("forest", 0.0)), 0.0, 1.0)
+				made.fuel = 0.35 + 0.65 * clampf(float(s.get("forest", 0.0)), 0.0, 1.0)
 	else:
-		made["fuel"] = 0.5          # (no island: a test's bare floor burns as grass does)
+		made.fuel = 0.5          # (no island: a test's bare floor burns as grass does)
 	for zone: Array in _cleared:
 		var at: Vector3 = (zone[0] as Transform3D) * Vector3(m.x, (zone[2] as Vector3).y, m.y)
 		if absf(at.x) <= (zone[1] as Vector2).x and absf(at.z) <= (zone[1] as Vector2).y:
-			made["fuel"] = 0.0
-	made["full"] = made["fuel"]
-	made["wet"] = _soak
+			made.fuel = 0.0
+	made.full = made.fuel
 	cells[sq] = made
 	return made
+
+
+## How wet a square is now: what it was last wetted to, less what has dried off
+## since, or what the rain has made the whole island, whichever is more.
+func wetness(c: Sq) -> float:
+	var own := float(c.wet)
+	if own > 0.0:
+		own = maxf(own - DRIES * (_clock - c.wet_at), 0.0)
+	return maxf(own, _soak)
 
 
 ## Built-on ground does not burn (and is told to everything that grows: this is
@@ -199,19 +255,19 @@ func ignite(at: Vector3) -> bool:
 	# (A fire that is LIT, by hand or by a bolt, takes: the square it is lit on is
 	# three times as ready to pass it on as one the fire has merely reached, so a
 	# fire started is not a fire that fizzles more often than not.)
-	cells[sq]["keen"] = true
+	cells[sq].keen = true
 	return true
 
 
 func _light(sq: Vector2i) -> bool:
 	var c := cell(sq)
-	if bool(c["burnt"]) or float(c["fuel"]) <= 0.02 or float(c["wet"]) > 0.6:
+	if bool(c.burnt) or float(c.fuel) <= 0.02 or wetness(c) > 0.6:
 		return false
-	if float(c["heat"]) > 0.0:
+	if float(c.heat) > 0.0:
 		return true
 	if burning.size() >= most_burning:
 		return false
-	c["heat"] = 0.12
+	c.heat = 0.12
 	burning.append(sq)
 	_mark(sq, c)
 	_once("ignite", sq, 1.6, 70.0)
@@ -231,22 +287,28 @@ func douse(at: Vector3, radius: float, amount: float) -> void:
 			if not cells.has(sq) and amount < 0.2:
 				continue
 			var c := cell(sq)
-			c["wet"] = minf(float(c["wet"]) + amount, 1.0)
-			if float(c["heat"]) > 0.0:
-				c["heat"] = float(c["heat"]) - amount * 1.6
-				if float(c["heat"]) <= 0.0:
+			c.wet = minf(wetness(c) + amount, 1.0)
+			c.wet_at = _clock
+			if float(c.heat) > 0.0:
+				c.heat = float(c.heat) - amount * 1.6
+				if float(c.heat) <= 0.0:
 					_out(sq, c, false)
 
 
-func _out(sq: Vector2i, c: Dictionary, used_up: bool) -> void:
-	c["heat"] = 0.0
+func _out(sq: Vector2i, c: Sq, used_up: bool) -> void:
+	c.heat = 0.0
 	burning.erase(sq)
 	if used_up:
-		c["burnt"] = true
-		c["fuel"] = 0.0
-		c["out_at"] = Time.get_ticks_msec() * 0.001
+		c.burnt = true
+		c.fuel = 0.0
+		_cold.append([sq, _clock])
 	else:
 		_once("smoke_puff", sq, 2.2, 90.0)
+		# (It may be lit again: its neighbours have something to set light to after all.)
+		for way: Vector2i in NEAR:
+			var n: Sq = cells.get(sq + way)
+			if n != null:
+				n.shut = false
 	_mark(sq, c)
 
 
@@ -257,7 +319,7 @@ func _on_bolt() -> void:
 	for tries in 6:
 		var a := _rng.randf() * TAU
 		var at := _explorer.global_position + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(70.0, 260.0)
-		if float(cell(square_of(at))["full"]) > 0.7 and ignite(at):
+		if cell(square_of(at)).full > 0.7 and ignite(at):
 			return
 
 
@@ -301,81 +363,121 @@ func try_use(from: Vector3, dir: Vector3) -> bool:
 func _process(delta: float) -> void:
 	_tick += delta
 	if _tick >= 0.25:
-		_burn(_tick)
+		_weather(_tick)
 		_tick = 0.0
+	# THIS FRAME'S SHARE of the squares alight: enough that each comes round four
+	# twice a second, each worked on as half a second's burning.
+	var n := burning.size()
+	if n > 0:
+		var share := clampi(int(ceil(float(n) * delta / EVERY)), 1, n)
+		for i in share:
+			if burning.is_empty():
+				break
+			_cursor = _cursor % burning.size()
+			var sq: Vector2i = burning[_cursor]
+			if _burn_square(sq, EVERY):
+				_cursor += 1          # (one that went out has left the list: the next is in its place)
 	_show -= delta
 	if _show <= 0.0:
 		_show = 0.4
 		_draw_flames()
+	_sent += delta
 	_keep_map()
 	# Standing in it.
-	if _explorer != null and not burning.is_empty() and not Vitals.debug:
+	if _explorer != null and n > 0 and not Vitals.debug:
 		var c: Variant = cells.get(square_of(_explorer.global_position))
-		if c != null and float(c["heat"]) > 0.35 and absf(_explorer.global_position.y - float(c["y"])) < 3.0:
+		if c != null and float(c.heat) > 0.35 and absf(_explorer.global_position.y - float(c.y)) < 3.0:
 			var vitals := get_node_or_null(^"../Vitals")
 			if vitals != null:
-				vitals.call(&"hurt", burn_harm * float(c["heat"]) * delta, "YOU BURNED")
+				vitals.call(&"hurt", burn_harm * float(c.heat) * delta, "YOU BURNED")
 
 
+## All of it worked on at once for `dt` seconds (what a test steps the fire by;
+## the game does the same a share at a time, in `_process`).
 func _burn(dt: float) -> void:
-	_puffs = 0
-	var rain := 0.0
-	var wind := Vector2.ZERO
-	if _enviro != null:
-		rain = float((_enviro.get("_now") as Dictionary).get("rain", 0.0))
-		var blows: Vector3 = _enviro.call(&"wind_vector")
-		wind = Vector2(blows.x, blows.z)
-	# WATER: every jet followed to where it comes down.
-	var power := get_node_or_null(^"../Power")
-	if power != null and not (burning.is_empty() and cells.is_empty()):
-		for jet: Array in power.call(&"jets"):
-			douse(_landing(jet[0], jet[1], float(Power.JET_SPEED)), 2.6, 0.5 * dt / 0.25)
-	# RAIN wets what is kept (and everything else: `_soak`); the dry air dries it.
-	_soak = clampf(_soak + (rain * 0.09 if rain > 0.02 else -0.012) * dt, 0.0, 1.0)
-	for sq in cells:
-		var c: Dictionary = cells[sq]
-		if rain > 0.02:
-			c["wet"] = minf(float(c["wet"]) + rain * 0.09 * dt, 1.0)
-		elif float(c["wet"]) > 0.0:
-			c["wet"] = maxf(float(c["wet"]) - 0.012 * dt, 0.0)
+	_weather(dt)
 	for sq: Vector2i in burning.duplicate():
-		var c: Dictionary = cells[sq]
-		var wet := float(c["wet"])
-		# It gets going, unless it is being rained on or stands in the wet.
-		c["heat"] = clampf(float(c["heat"]) + (0.12 - wet * 0.9 - rain * 0.35) * dt, 0.0, 1.0)
-		if float(c["heat"]) <= 0.0:
-			_out(sq, c, false)
+		if float(cells[sq].heat) > 0.0:
+			_burn_square(sq, dt)
+
+
+## What is the same for every square, four times a second: the rain and the
+## wind, the water thrown, and the housekeeping.
+func _weather(dt: float) -> void:
+	_puffs = 0
+	_clock += dt
+	_rain = 0.0
+	_wind = Vector2.ZERO
+	if _enviro != null:
+		_rain = float((_enviro.get("_now") as Dictionary).get("rain", 0.0))
+		var blows: Vector3 = _enviro.call(&"wind_vector")
+		_wind = Vector2(blows.x, blows.z)
+	_soak = clampf(_soak + (_rain * 0.09 if _rain > 0.02 else -DRIES) * dt, 0.0, 1.0)
+	for k in NEAR.size():
+		_push[k] = clampf(1.0 + wind_drive * Vector2(NEAR[k]).normalized().dot(_wind), 0.12, 3.5) * (0.7 if k >= 4 else 1.0)
+	# WATER: every jet followed to where it comes down (only while there is a fire,
+	# or ground that has been one, for it to matter to).
+	if not burning.is_empty():
+		var power := get_node_or_null(^"../Power")
+		if power != null:
+			for jet: Array in power.call(&"jets"):
+				douse(_landing(power, jet[0], jet[1], float(Power.JET_SPEED)), 2.6, 0.5 * dt / 0.25)
+	# The lately burnt are lately burnt for a minute and a half.
+	while not _cold.is_empty() and _clock - float(_cold[0][1]) > 90.0:
+		_cold.pop_front()
+	# Records of squares the fire only looked at are thrown away when there are many.
+	if cells.size() > 9000 and burning.size() < 50:
+		for sq in cells.keys():
+			var c: Sq = cells[sq]
+			if not bool(c.burnt) and float(c.heat) <= 0.0 and float(c.fuel) >= float(c.full) and wetness(c) <= _soak:
+				cells.erase(sq)
+
+
+## One square alight, burnt for `dt` seconds. False if it went out.
+func _burn_square(sq: Vector2i, dt: float) -> bool:
+	var c: Sq = cells[sq]
+	# It gets going, unless it is being rained on or stands in the wet.
+	c.heat = clampf(float(c.heat) + (0.12 - wetness(c) * 0.9 - _rain * 0.35) * dt, 0.0, 1.0)
+	if float(c.heat) <= 0.0:
+		_out(sq, c, false)
+		return false
+	var lasts := burn_seconds * lerpf(1.0, wood_burns, clampf((float(c.full) - 0.35) / 0.65, 0.0, 1.0))
+	c.fuel = float(c.fuel) - float(c.full) * float(c.heat) * dt / lasts
+	if float(c.fuel) <= 0.0:
+		_out(sq, c, true)
+		return false
+	_mark(sq, c)
+	# (The inside of a fire: nothing round it left to light. Not asked again.)
+	if c.shut:
+		return true
+	var could := 0
+	var base := spread * c.heat * (1.0 - _rain * 0.7) * dt * (3.0 if c.keen else 1.0)
+	for k in 8:
+		var next: Vector2i = sq + NEAR[k]
+		var n: Sq = cells.get(next)
+		if n == null:
+			n = cell(next)
+		if n.burnt or n.heat > 0.0 or n.fuel <= 0.02:
 			continue
-		var lasts := burn_seconds * lerpf(1.0, wood_burns, clampf((float(c["full"]) - 0.35) / 0.65, 0.0, 1.0))
-		c["fuel"] = float(c["fuel"]) - float(c["full"]) * float(c["heat"]) * dt / lasts
-		if float(c["fuel"]) <= 0.0:
-			_out(sq, c, true)
-			continue
-		_mark(sq, c)
-		for way: Vector2i in NEAR:
-			var next := sq + way
-			var n := cell(next)
-			if bool(n["burnt"]) or float(n["heat"]) > 0.0 or float(n["fuel"]) <= 0.02:
-				continue
-			var along := Vector2(way).normalized()
-			var push := clampf(1.0 + wind_drive * along.dot(wind), 0.12, 3.5)
-			var chance := spread * float(c["heat"]) * float(n["fuel"]) * push * (1.0 - float(n["wet"])) * (1.0 - rain * 0.7) * dt
-			if c.has("keen"):
-				chance *= 3.0
-			if way.x != 0 and way.y != 0:
-				chance *= 0.7
-			if _rng.randf() < chance:
-				_light(next)
+		could += 1
+		# (The dry case, which is nearly all of them, without the working out.)
+		var dry := 1.0 if (n.wet <= 0.0 and _soak <= 0.0) else 1.0 - wetness(n)
+		if _rng.randf() < base * n.fuel * _push[k] * dry:
+			_light(next)
+	if could == 0:
+		c.shut = true
+	return true
 
 
 ## Where a jet of water comes down: thrown from `from` along `dir`, falling.
-func _landing(from: Vector3, dir: Vector3, speed: float) -> Vector3:
+func _landing(power: Node, from: Vector3, dir: Vector3, speed: float) -> Vector3:
 	var p := from
 	var v := dir.normalized() * speed
-	for step in 40:
-		v.y -= 9.8 * 0.05
-		p += v * 0.05
-		var ground := float(cell(square_of(p))["y"]) if _field != null else 0.0
+	for step in 20:
+		v.y -= 9.8 * 0.1
+		p += v * 0.1
+		# (The heights the cables lie on: kept, not asked of the island each time.)
+		var ground := maxf(float(power.call(&"_ground", p)), -1e8) if _field != null else 0.0
 		if p.y <= ground:
 			return Vector3(p.x, ground, p.z)
 	return p
@@ -407,7 +509,7 @@ func _draw_flames() -> void:
 	if cam == null:
 		return
 	var eye := cam.global_position
-	var now := Time.get_ticks_msec() * 0.001
+	var phone := OS.has_feature("mobile")
 	var near: Array = []
 	for sq: Vector2i in burning:
 		var m := middle_of(sq)
@@ -420,32 +522,30 @@ func _draw_flames() -> void:
 	var big := 0
 	for entry: Array in near:
 		var sq: Vector2i = entry[1]
-		var c: Dictionary = cells[sq]
-		var heat := float(c["heat"])
-		var wood := float(c["full"]) > 0.75
+		var c: Sq = cells[sq]
+		var heat := float(c.heat)
+		var wood := float(c.full) > 0.75
 		if fires.size() < most_flames and float(entry[0]) < 260.0:
-			if wood and heat > 0.55 and big < 7:
+			if wood and heat > 0.55 and big < (3 if phone else 7):
 				big += 1
 				fires[sq] = ["bonfire", lerpf(1.3, 2.0, heat)]
 			else:
 				fires[sq] = ["ground_fire", lerpf(1.2, 2.6, heat)]
-		if smokes.size() < 9 and heat > 0.5 and _lot(sq) % 5 == 0:
+		if smokes.size() < (5 if phone else 9) and heat > 0.5 and _lot(sq) % 5 == 0:
 			smokes[sq] = ["smoke_column_black" if wood else "smoke_column", 3.0 if wood else 2.2]
 	var left := {}
-	if not cells.is_empty():
+	if not _cold.is_empty():
 		var cold: Array = []
-		for sq in cells:
-			var c: Dictionary = cells[sq]
-			if bool(c["burnt"]) and now - float(c.get("out_at", -1e9)) < 90.0:
-				var m := middle_of(sq)
-				var d := Vector2(m.x - eye.x, m.y - eye.z).length()
-				if d < 160.0:
-					cold.append([d, sq])
+		for entry: Array in _cold:
+			var m := middle_of(entry[0])
+			var d := Vector2(m.x - eye.x, m.y - eye.z).length()
+			if d < 160.0:
+				cold.append([d, entry[0]])
 		cold.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
-		for i in mini(cold.size(), 14):
+		for i in mini(cold.size(), 8 if phone else 14):
 			var sq: Vector2i = cold[i][1]
 			left[sq] = ["smoulder" if _lot(sq) % 2 == 0 else "smoke_thin", 1.7]
-	_deal(_flames, fires, 4)
+	_deal(_flames, fires, 2 if phone else 4)
 	_deal(_smokes, smokes, 0)
 	_deal(_embers, left, 0)
 
@@ -465,9 +565,9 @@ func _deal(pool: Array, wanted: Dictionary, lights: int) -> void:
 			(have[0] as Node3D).scale = Vector3.ONE * float(wanted[have[1]][1])
 			wanted.erase(have[1])
 	for sq: Vector2i in wanted:
-		var c: Dictionary = cells[sq]
+		var c: Sq = cells[sq]
 		var m := middle_of(sq)
-		var at := Vector3(m.x + _rng.randf_range(-0.8, 0.8), float(c["y"]) + 0.05, m.y + _rng.randf_range(-0.8, 0.8))
+		var at := Vector3(m.x + _rng.randf_range(-0.8, 0.8), float(c.y) + 0.05, m.y + _rng.randf_range(-0.8, 0.8))
 		var made := Fx.spawn(self, String(wanted[sq][0]), at, float(wanted[sq][1]))
 		if made == null:
 			continue
@@ -493,7 +593,7 @@ func _once(effect: String, sq: Vector2i, size: float, within: float) -> void:
 	if Vector2(m.x - cam.global_position.x, m.y - cam.global_position.z).length() > within:
 		return
 	_puffs += 1
-	Fx.spawn(self, effect, Vector3(m.x, float(cells[sq]["y"]) + 0.1, m.y), size)
+	Fx.spawn(self, effect, Vector3(m.x, float(cells[sq].y) + 0.1, m.y), size)
 
 
 var _puffs := 0                  # once-only effects let off this tick (a few at most)
