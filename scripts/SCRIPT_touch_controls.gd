@@ -40,7 +40,8 @@ const THUMB := [
 	{"action": &"wv_run", "at": Vector2(-150, -450), "r": 60.0, "kind": "toggle", "label": "RUN"},
 	{"action": &"wv_down", "at": Vector2(-370, -330), "r": 60.0, "kind": "hold", "label": "DOWN", "aloft": true},
 ]
-# THE TOP ROW, right to left: action and label. Each is a tap.
+# THE MENU BUTTONS, top to bottom down the left edge (see `_row_rect`): action
+# and label. Each is a tap.
 const ROW := [
 	[&"wv_menu", "MENU"],
 	[&"wv_options", "OPT"],
@@ -161,11 +162,15 @@ func _lift() -> float:
 	return smoothstep(20.0, 130.0, short) * 190.0
 
 
+## The menu buttons stand in A COLUMN DOWN THE LEFT EDGE, the first at the top:
+## under the left thumb, which is the one that is free (the right is on the look
+## and the action buttons).
 func _row_rect(i: int) -> Rect2:
 	var k := _k()
-	var w := 112.0 * k
 	var edge := UiFit.insets(size)
-	return Rect2(Vector2(size.x - edge.z - 24.0 * k - (w + 12.0 * k) * float(i) - w, 22.0 * k + edge.y), Vector2(w, 60.0 * k))
+	var w := 112.0 * k
+	var h := 50.0 * k
+	return Rect2(Vector2(edge.x + 16.0 * k, edge.y + 20.0 * k + (h + 7.0 * k) * float(i)), Vector2(w, h))
 
 
 ## The strip along the bottom the hotbar and the bars live in: touches there are

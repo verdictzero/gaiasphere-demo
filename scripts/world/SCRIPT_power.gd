@@ -2296,7 +2296,9 @@ func _switch_rect() -> Rect2:
 	var k := UiFit.scale(_switch_pane.size)
 	var edge := UiFit.insets(_switch_pane.size)
 	var size := Vector2(330.0, 190.0) * k
-	return Rect2(Vector2(edge.x + 24.0 * k, (_switch_pane.size.y - size.y) * 0.5), size)
+	# (Clear of the column of menu buttons down the left edge of a touch screen.)
+	var column := 136.0 * k if DisplayServer.is_touchscreen_available() else 0.0
+	return Rect2(Vector2(edge.x + 24.0 * k + column, (_switch_pane.size.y - size.y) * 0.5), size)
 
 
 ## The switch's own track, in the pane: what a finger or a pointer presses.
