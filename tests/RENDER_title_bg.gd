@@ -128,12 +128,35 @@ func _process(_d: float) -> bool:
 		return false
 	_n += 1
 	if _n == 6:
-		# Toward the sun, now the hour has it where it will be: a little to one
-		# side of it and a little up, so it stands behind the trees and not in the
-		# middle of the picture.
+		# THE SUN IN THE UPPER RIGHT OF THE PICTURE, THROUGH A GAP IN THE TREES, so its
+		# light comes down through the wood in shafts and flares in the lens. The eye
+		# is turned so the sun stands a quarter of the way in from the right and a
+		# quarter of the way down from the top; and it is moved about (a few steps
+		# any way) until the line from it to the sun passes no tree's crown: a gap.
 		var sun: Vector3 = _scene.get_node("Enviro").get("sun_dir")
-		var flat := Vector3(sun.x, 0.0, sun.z).normalized().rotated(Vector3.UP, 0.22)
-		_cam.look_at(_cam.global_position + flat + Vector3.UP * 0.2)
+		var flora: Flora = _scene.get_node("Flora")
+		var base := _cam.global_position
+		var found := false
+		for ring in 9:
+			for k in (1 if ring == 0 else 10):
+				var a := TAU * float(k) / 10.0 + float(ring) * 0.37
+				var at := base + Vector3(cos(a), 0, sin(a)) * float(ring) * 1.6
+				at.y = _ground(at.x, at.z) + 1.75
+				if not bool(flora.call(&"tree_shade", at, sun, 120.0)) and flora.call(&"tree_on", at, Vector3(cos(a), 0, sin(a)), 1.5).is_empty():
+					_cam.global_position = at
+					(_scene.get_node("Explorer") as Node3D).global_position = at
+					found = true
+					break
+			if found:
+				break
+		print("title: a gap to the sun %s, %.1f m from where the picture was to be taken" % ["found" if found else "NOT found", _cam.global_position.distance_to(base)])
+		var bearing := atan2(sun.x, sun.z)
+		var height := asin(clampf(sun.y, -1.0, 1.0))
+		# (The view is 62 degrees tall and about 94 wide: a quarter in from the right
+		# is 23 degrees right of the middle, a quarter down from the top 15 above it.)
+		var yaw := bearing + deg_to_rad(23.0)
+		var pitch := height - deg_to_rad(15.0)
+		_cam.look_at(_cam.global_position + Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)))
 	if _n == 150:
 		var picture := root.get_viewport().get_texture().get_image()
 		print("title: the picture is %d x %d" % [picture.get_width(), picture.get_height()])

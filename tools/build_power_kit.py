@@ -51,6 +51,9 @@ SETS = {
         ["power_water_basecolor", "power_water_orm"],
         {"water_filter": "water_filter", "water_junctioon": "water_junction", "water_pipe_plug_end": "water_plug",
          "water_pump_needsToBe50%SubmergedToWork": "water_pump", "water_tank.001": "water_tank"}),
+    "fusion_reactor": (
+        ["power_reactor_basecolor", "power_reactor_orm"],
+        {"fusion_reactor": "fusion_reactor"}),
     "laser_ciws": (
         ["power_ciws_basecolor", "power_ciws_orm"],
         {"laser_CIWS_base": "ciws_base", "laser_CIWS_riser": "ciws_riser", "laser_CIWS_emitter": "ciws_emitter"}),
