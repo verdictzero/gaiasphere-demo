@@ -55,7 +55,7 @@ func _process(d: float) -> bool:
 		Blast.detonate(_world, Vector3.ZERO)
 		_shot = 1
 		_t = 0.0
-	var due := [0.0, 0.7, 4.0, 10.0, 18.0]
+	var due := [0.0, 0.5, 2.0, 5.0, 12.0]
 	if _shot >= 1 and _shot < due.size() and _t >= float(due[_shot]):
 		root.get_viewport().get_texture().get_image().save_png("res://renders/blast_%d.png" % _shot)
 		_shot += 1
