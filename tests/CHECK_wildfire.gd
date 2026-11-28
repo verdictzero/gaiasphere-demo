@@ -26,6 +26,7 @@ func _fresh(enviro: FakeEnviro) -> Wildfire:
 	root.add_child(fire)
 	fire.set("_enviro", enviro)
 	fire.set_process(false)
+	(fire.get("_rng") as RandomNumberGenerator).seed = 2027
 	return fire
 
 

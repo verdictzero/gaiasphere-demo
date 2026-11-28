@@ -193,7 +193,14 @@ func clear_ground(frame: Transform3D, half: Vector2, _spare := PackedStringArray
 
 ## Set light to the ground at `at`. False if nothing there will burn.
 func ignite(at: Vector3) -> bool:
-	return _light(square_of(at))
+	var sq := square_of(at)
+	if not _light(sq):
+		return false
+	# (A fire that is LIT, by hand or by a bolt, takes: the square it is lit on is
+	# three times as ready to pass it on as one the fire has merely reached, so a
+	# fire started is not a fire that fizzles more often than not.)
+	cells[sq]["keen"] = true
+	return true
 
 
 func _light(sq: Vector2i) -> bool:
@@ -250,7 +257,7 @@ func _on_bolt() -> void:
 	for tries in 6:
 		var a := _rng.randf() * TAU
 		var at := _explorer.global_position + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(70.0, 260.0)
-		if float(cell(square_of(at))["full"]) > 0.7 and _light(square_of(at)):
+		if float(cell(square_of(at))["full"]) > 0.7 and ignite(at):
 			return
 
 
@@ -353,6 +360,8 @@ func _burn(dt: float) -> void:
 			var along := Vector2(way).normalized()
 			var push := clampf(1.0 + wind_drive * along.dot(wind), 0.12, 3.5)
 			var chance := spread * float(c["heat"]) * float(n["fuel"]) * push * (1.0 - float(n["wet"])) * (1.0 - rain * 0.7) * dt
+			if c.has("keen"):
+				chance *= 3.0
 			if way.x != 0 and way.y != 0:
 				chance *= 0.7
 			if _rng.randf() < chance:
