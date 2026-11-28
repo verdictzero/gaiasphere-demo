@@ -23,6 +23,18 @@ extends Node3D
 # up as a fire passes, and nothing is asked of the fire per plant: a burning
 # wood costs one small texture and a texel read per plant.
 #
+# A FIRE BURNS ITSELF OUT BEFORE IT GOES FAR. Each square remembers how many
+# squares the fire had come to reach it, from where it was lit; the further a
+# fire has come, the less readily it passes on, and at `burn_reach` metres from
+# where it started it passes on not at all. So a fire is a patch of burnt wood
+# some tens of metres across (longer downwind), not the island; and one lit at
+# its edge is a new fire, with its own reach.
+#
+# AND RAIN ALWAYS COMES. Some while after a fire starts (`rain_after` seconds,
+# give or take), if it is still burning and it is not raining already, the
+# weather is turned to rain: it comes over as weather does (a front, from
+# upwind) and puts out what is left.
+#
 # WHAT STARTS ONE: a Fire Starter (made in the bag: in hand, use it on the
 # ground), and LIGHTNING in a storm, now and then, somewhere in the wood.
 #
@@ -69,6 +81,11 @@ extends Node3D
 @export var spread := 0.024
 ## How much the wind bends that: 0 none.
 @export var wind_drive := 1.5
+## How far from where it was lit a fire can get, metres, however the wind blows:
+## it weakens all the way out and at this distance sets light to nothing more.
+@export var burn_reach := 60.0
+## Seconds after a fire starts that the rain is sent for (the least and the most).
+@export var rain_after := Vector2(80.0, 140.0)
 ## Harm a second to someone standing in it.
 @export var burn_harm := 9.0
 ## The share of a storm's bolts that light the wood.
@@ -94,6 +111,7 @@ class Sq extends RefCounted:
 	var burnt := false
 	var shut := false            # alight, with nothing round it left to light
 	var keen := false            # lit by hand or by a bolt: readier to pass it on
+	var came := 0                # how many squares the fire had come, from where it was lit, to reach this one
 
 
 var cells := {}                  # square -> its Sq
@@ -116,6 +134,7 @@ var _wind := Vector2.ZERO
 var _cold: Array = []            # [square, when it burnt out]: lately burnt, for the smoulder
 var _water: Node
 var _sent := 0.0                 # seconds since the picture was last sent
+var _rain_due := -1.0            # when (by `_clock`) the rain is to be sent for; under 0, none is owed
 const DRIES := 0.012             # how much of its wet a square loses a second
 const EVERY := 0.5               # seconds between one look at a burning square and the next
 var _push := PackedFloat32Array([1, 1, 1, 1, 1, 1, 1, 1])     # the wind's hand in each of the eight ways (NEAR)
@@ -256,6 +275,9 @@ func ignite(at: Vector3) -> bool:
 	# three times as ready to pass it on as one the fire has merely reached, so a
 	# fire started is not a fire that fizzles more often than not.)
 	cells[sq].keen = true
+	cells[sq].came = 0
+	if _rain_due < 0.0:
+		_rain_due = _clock + _rng.randf_range(rain_after.x, rain_after.y)
 	return true
 
 
@@ -422,6 +444,14 @@ func _weather(dt: float) -> void:
 		if power != null:
 			for jet: Array in power.call(&"jets"):
 				douse(_landing(power, jet[0], jet[1], float(Power.JET_SPEED)), 2.6, 0.5 * dt / 0.25)
+	# THE RAIN THAT IS OWED: sent for when its time comes, if there is still a fire
+	# and it is not raining; and nothing owed once the fire is out.
+	if burning.is_empty():
+		_rain_due = -1.0
+	elif _rain_due >= 0.0 and _clock >= _rain_due:
+		_rain_due = -1.0
+		if _rain < 0.3 and _enviro != null and _enviro.has_method(&"set_weather"):
+			_enviro.call(&"set_weather", "rain", 45.0)
 	# The lately burnt are lately burnt for a minute and a half.
 	while not _cold.is_empty() and _clock - float(_cold[0][1]) > 90.0:
 		_cold.pop_front()
@@ -451,7 +481,12 @@ func _burn_square(sq: Vector2i, dt: float) -> bool:
 	if c.shut:
 		return true
 	var could := 0
-	var base := spread * c.heat * (1.0 - _rain * 0.7) * dt * (3.0 if c.keen else 1.0)
+	# (How much go the fire has left in it, this far from where it began.)
+	var go := clampf(1.0 - float(c.came + 1) * CELL / maxf(burn_reach, CELL), 0.0, 1.0)
+	if go <= 0.0:
+		c.shut = true
+		return true
+	var base := spread * c.heat * (1.0 - _rain * 0.7) * dt * (3.0 if c.keen else 1.0) * sqrt(go)
 	for k in 8:
 		var next: Vector2i = sq + NEAR[k]
 		var n: Sq = cells.get(next)
@@ -462,8 +497,8 @@ func _burn_square(sq: Vector2i, dt: float) -> bool:
 		could += 1
 		# (The dry case, which is nearly all of them, without the working out.)
 		var dry := 1.0 if (n.wet <= 0.0 and _soak <= 0.0) else 1.0 - wetness(n)
-		if _rng.randf() < base * n.fuel * _push[k] * dry:
-			_light(next)
+		if _rng.randf() < base * n.fuel * _push[k] * dry and _light(next):
+			n.came = c.came + 1
 	if could == 0:
 		c.shut = true
 	return true
