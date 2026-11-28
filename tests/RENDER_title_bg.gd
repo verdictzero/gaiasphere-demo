@@ -20,6 +20,8 @@ var _base := 0             # (ONLY=n in the environment: that one picture alone)
 func _initialize() -> void:
 	_scene = (load("res://scenes/SCENE_gaiasphere_demo.tscn") as PackedScene).instantiate()
 	root.add_child(_scene)
+	# (The picture is 1920 x 1080 whatever the window was opened at.)
+	DisplayServer.window_set_size(Vector2i(1920, 1080))
 
 
 func _ground(x: float, z: float) -> float:
@@ -78,6 +80,13 @@ func _process(_d: float) -> bool:
 				if layer.has("cross_reach"):
 					layer["cross_reach"] = float(layer["radius"]) * 1.3
 			layer["rebin"] = true
+		# (The banks of fog that catch the low sun are most of this picture. In the
+		# game none is drawn near the eye, where its flat sheets would show as you
+		# move; in a photograph nothing moves, so here they are let stand close.)
+		var banks := _scene.get_node_or_null("FogPatches")
+		if banks != null and banks.get("_mat") != null:
+			(banks.get("_mat") as ShaderMaterial).set_shader_parameter("near_start", 0.0)
+			(banks.get("_mat") as ShaderMaterial).set_shader_parameter("near_end", 0.01)
 		var world := _scene.get_node("GaiaSphere")
 		var lods := PackedFloat32Array()
 		for d: float in world.get("lod_distances"):
@@ -126,7 +135,9 @@ func _process(_d: float) -> bool:
 		var flat := Vector3(sun.x, 0.0, sun.z).normalized().rotated(Vector3.UP, 0.22)
 		_cam.look_at(_cam.global_position + flat + Vector3.UP * 0.2)
 	if _n == 150:
-		root.get_viewport().get_texture().get_image().save_png("res://renders/title_bg_%d.png" % (_shot + _base))
+		var picture := root.get_viewport().get_texture().get_image()
+		print("title: the picture is %d x %d" % [picture.get_width(), picture.get_height()])
+		picture.save_png("res://renders/title_bg_%d_fine.png" % (_shot + _base))
 		print("title: shot %d at %s, %.1f h" % [_shot, _spots[_shot], HOURS[_shot % HOURS.size()]])
 		_shot += 1
 		if _shot >= _spots.size():
