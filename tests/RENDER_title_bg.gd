@@ -14,6 +14,7 @@ var _cam: Camera3D
 var _n := -1
 var _shot := 0
 var _spots: Array = []
+var _base := 0             # (ONLY=n in the environment: that one picture alone)
 
 
 func _initialize() -> void:
@@ -27,7 +28,7 @@ func _ground(x: float, z: float) -> float:
 
 func _place() -> void:
 	var enviro := _scene.get_node("Enviro")
-	enviro.set("hour", HOURS[_shot % HOURS.size()])
+	enviro.set("hour", HOURS[(_shot + _base) % HOURS.size()])
 	var at: Vector2 = _spots[_shot]
 	var eye := Vector3(at.x, _ground(at.x, at.y) + 1.75, at.y)
 	_cam.global_position = eye
@@ -48,6 +49,42 @@ func _process(_d: float) -> bool:
 		menu.values["god_rays"] = true
 		menu.values["dof"] = false
 		menu.apply()
+		# EVERYTHING AT ITS FINEST, NO HAND-OVERS IN THE PICTURE. As the game is
+		# played, a tree a little way off is a coarser tree and one further off a
+		# flat picture of one, the grass thins with distance, the ground coarsens.
+		# For the photograph none of that: every tree, fern, bush and rock in view
+		# is its full model out to 750 m (far past what can be seen through a wood),
+		# the grass is at full count to the edge of where it is drawn, and the
+		# ground is at its finest for a long way round.
+		var flora: Flora = _scene.get_node("Flora")
+		for layer: Dictionary in flora.get("_layers"):
+			if String(layer["name"]) == "grass":
+				var reach := float(layer["radius"]) * 1.5
+				layer["radius"] = reach
+				var blades := flora.get("_blades") as ShaderMaterial
+				if blades != null:
+					blades.set_shader_parameter("thin_start", reach * 0.93)
+					blades.set_shader_parameter("thin_end", reach * 0.97)
+					blades.set_shader_parameter("fade_start", reach * 0.97)
+					blades.set_shader_parameter("fade_end", reach * 0.995)
+					blades.set_shader_parameter("keep_share", 1.0)
+			else:
+				var far := 750.0 if String(layer["name"]) == "trees" else maxf(float(layer["radius"]) * 1.5, 220.0)
+				var dists: Array = []
+				for k in (layer["dists"] as Array).size():
+					dists.append(far + float(k))
+				layer["dists"] = dists
+				layer["radius"] = far + float(dists.size()) + 20.0
+				if layer.has("cross_reach"):
+					layer["cross_reach"] = float(layer["radius"]) * 1.3
+			layer["rebin"] = true
+		var world := _scene.get_node("GaiaSphere")
+		var lods := PackedFloat32Array()
+		for d: float in world.get("lod_distances"):
+			lods.append(d * 6.0)
+		world.set("lod_distances", lods)
+		menu.values["cliff_lod"] = 10.0
+		menu.values["cliff_far"] = 4000.0
 		for hidden in ["Vitals", "Inventory", "MapMenu", "Watermark", "TouchLayer", "UniTruck"]:
 			var node := _scene.get_node_or_null(hidden)
 			if node != null:
@@ -70,6 +107,9 @@ func _process(_d: float) -> bool:
 				near = near or q.distance_to(p) < 150.0
 			if not near:
 				_spots.append(p)
+		if OS.has_environment("ONLY"):
+			_base = int(OS.get_environment("ONLY"))
+			_spots = [_spots[_base]]
 		_cam = Camera3D.new()
 		_cam.far = 6000.0
 		_cam.fov = 62.0
@@ -85,8 +125,8 @@ func _process(_d: float) -> bool:
 		var sun: Vector3 = _scene.get_node("Enviro").get("sun_dir")
 		var flat := Vector3(sun.x, 0.0, sun.z).normalized().rotated(Vector3.UP, 0.22)
 		_cam.look_at(_cam.global_position + flat + Vector3.UP * 0.2)
-	if _n == 110:
-		root.get_viewport().get_texture().get_image().save_png("res://renders/title_bg_%d.png" % _shot)
+	if _n == 260:
+		root.get_viewport().get_texture().get_image().save_png("res://renders/title_bg_%d.png" % (_shot + _base))
 		print("title: shot %d at %s, %.1f h" % [_shot, _spots[_shot], HOURS[_shot % HOURS.size()]])
 		_shot += 1
 		if _shot >= _spots.size():
