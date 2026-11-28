@@ -59,7 +59,7 @@ func _process(_d: float) -> bool:
 		var flora: Flora = _scene.get_node("Flora")
 		for layer: Dictionary in flora.get("_layers"):
 			if String(layer["name"]) == "grass":
-				var reach := float(layer["radius"]) * 1.5
+				var reach := float(layer["radius"]) * 1.2
 				layer["radius"] = reach
 				var blades := flora.get("_blades") as ShaderMaterial
 				if blades != null:
@@ -81,7 +81,7 @@ func _process(_d: float) -> bool:
 		var world := _scene.get_node("GaiaSphere")
 		var lods := PackedFloat32Array()
 		for d: float in world.get("lod_distances"):
-			lods.append(d * 6.0)
+			lods.append(d * 2.5)
 		world.set("lod_distances", lods)
 		menu.values["cliff_lod"] = 10.0
 		menu.values["cliff_far"] = 4000.0
