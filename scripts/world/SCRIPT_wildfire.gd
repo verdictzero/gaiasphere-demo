@@ -207,6 +207,7 @@ func _light(sq: Vector2i) -> bool:
 	c["heat"] = 0.12
 	burning.append(sq)
 	_mark(sq, c)
+	_once("ignite", sq, 1.6, 70.0)
 	return true
 
 
@@ -236,6 +237,9 @@ func _out(sq: Vector2i, c: Dictionary, used_up: bool) -> void:
 	if used_up:
 		c["burnt"] = true
 		c["fuel"] = 0.0
+		c["out_at"] = Time.get_ticks_msec() * 0.001
+	else:
+		_once("smoke_puff", sq, 2.2, 90.0)
 	_mark(sq, c)
 
 
@@ -307,6 +311,7 @@ func _process(delta: float) -> void:
 
 
 func _burn(dt: float) -> void:
+	_puffs = 0
 	var rain := 0.0
 	var wind := Vector2.ZERO
 	if _enviro != null:
@@ -367,46 +372,119 @@ func _landing(from: Vector3, dir: Vector3, speed: float) -> Vector3:
 	return p
 
 
-## The fires nearest the eye, each given a flame from the pool.
+## WHAT IS SEEN OF IT, from the effects there are (scripts/fx, assets/fx: the
+## gallery), each kind a small pool moved to wherever it is wanted:
+##
+##   the fires    on the burning squares nearest the eye: "ground_fire" (low
+##                flames over a patch of ground) on grass and on a square only
+##                starting; "bonfire" (tall flames, embers, heavy smoke) on the
+##                nearest squares of wood that are well alight
+##   the smoke    a tall column over some of the hot squares, seen from a long
+##                way off: "smoke_column" over grass, "smoke_column_black" over wood
+##   what is left "smoulder" (faint smoke, a few embers) on squares that burnt
+##                out in the last minute and a half, and "smoke_thin" on others
+## and once each: "ignite" where a square catches near you, "smoke_puff" where
+## one is put out (by water or by rain).
+var _smokes: Array = []
+var _embers: Array = []
+
+
+static func _lot(sq: Vector2i) -> int:
+	return absi(sq.x * 73856093 ^ sq.y * 19349663)
+
+
 func _draw_flames() -> void:
 	var cam := get_viewport().get_camera_3d()
-	if burning.is_empty() or cam == null:
-		for f: Array in _flames:
-			if is_instance_valid(f[0]):
-				Fx.stop(f[0])
-		_flames.clear()
+	if cam == null:
 		return
 	var eye := cam.global_position
+	var now := Time.get_ticks_msec() * 0.001
 	var near: Array = []
 	for sq: Vector2i in burning:
 		var m := middle_of(sq)
 		var d := Vector2(m.x - eye.x, m.y - eye.z).length()
-		if d < 260.0:
+		if d < 420.0:
 			near.append([d, sq])
 	near.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
-	var wanted := {}
-	for i in mini(near.size(), most_flames):
-		wanted[near[i][1]] = true
-	# Those no longer wanted go out; those wanted and without one get one.
-	for i in range(_flames.size() - 1, -1, -1):
-		var f: Array = _flames[i]
-		if not wanted.has(f[1]) or not is_instance_valid(f[0]):
-			if is_instance_valid(f[0]):
-				Fx.stop(f[0])
-			_flames.remove_at(i)
+	var fires := {}
+	var smokes := {}
+	var big := 0
+	for entry: Array in near:
+		var sq: Vector2i = entry[1]
+		var c: Dictionary = cells[sq]
+		var heat := float(c["heat"])
+		var wood := float(c["full"]) > 0.75
+		if fires.size() < most_flames and float(entry[0]) < 260.0:
+			if wood and heat > 0.55 and big < 7:
+				big += 1
+				fires[sq] = ["bonfire", lerpf(1.3, 2.0, heat)]
+			else:
+				fires[sq] = ["ground_fire", lerpf(1.2, 2.6, heat)]
+		if smokes.size() < 9 and heat > 0.5 and _lot(sq) % 5 == 0:
+			smokes[sq] = ["smoke_column_black" if wood else "smoke_column", 3.0 if wood else 2.2]
+	var left := {}
+	if not cells.is_empty():
+		var cold: Array = []
+		for sq in cells:
+			var c: Dictionary = cells[sq]
+			if bool(c["burnt"]) and now - float(c.get("out_at", -1e9)) < 90.0:
+				var m := middle_of(sq)
+				var d := Vector2(m.x - eye.x, m.y - eye.z).length()
+				if d < 160.0:
+					cold.append([d, sq])
+		cold.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+		for i in mini(cold.size(), 14):
+			var sq: Vector2i = cold[i][1]
+			left[sq] = ["smoulder" if _lot(sq) % 2 == 0 else "smoke_thin", 1.7]
+	_deal(_flames, fires, 4)
+	_deal(_smokes, smokes, 0)
+	_deal(_embers, left, 0)
+
+
+## A pool of effects ([the effect, its square, which effect it is]) dealt out to
+## the squares that want one: those no longer wanted (or wanting another kind) put
+## out, those wanted and without one given one. `lights`: how many may keep their
+## light (a light to every fire is too many).
+func _deal(pool: Array, wanted: Dictionary, lights: int) -> void:
+	for i in range(pool.size() - 1, -1, -1):
+		var have: Array = pool[i]
+		if not is_instance_valid(have[0]) or not wanted.has(have[1]) or String(wanted[have[1]][0]) != String(have[2]):
+			if is_instance_valid(have[0]):
+				Fx.stop(have[0])
+			pool.remove_at(i)
 		else:
-			wanted.erase(f[1])
-			(f[0] as Node3D).scale = Vector3.ONE * lerpf(1.2, 2.6, float(cells[f[1]]["heat"]))
+			(have[0] as Node3D).scale = Vector3.ONE * float(wanted[have[1]][1])
+			wanted.erase(have[1])
 	for sq: Vector2i in wanted:
 		var c: Dictionary = cells[sq]
 		var m := middle_of(sq)
 		var at := Vector3(m.x + _rng.randf_range(-0.8, 0.8), float(c["y"]) + 0.05, m.y + _rng.randf_range(-0.8, 0.8))
-		var flame := Fx.spawn(self, "ground_fire", at, lerpf(1.2, 2.6, float(c["heat"])))
-		if flame == null:
+		var made := Fx.spawn(self, String(wanted[sq][0]), at, float(wanted[sq][1]))
+		if made == null:
 			continue
-		# (A light to every fire is too many: the nearest few keep theirs.)
-		if _flames.size() >= 5:
-			for child in flame.get_children():
+		var lit := 0
+		for have: Array in pool:
+			if is_instance_valid(have[0]) and bool((have[0] as Node).get_meta(&"lit", false)):
+				lit += 1
+		if lit >= lights:
+			for child in made.get_children():
 				if child is Light3D:
 					child.queue_free()
-		_flames.append([flame, sq])
+		else:
+			made.set_meta(&"lit", true)
+		pool.append([made, sq, String(wanted[sq][0])])
+
+
+## One of the gallery's once-only effects on a square, if it is near enough to see.
+func _once(effect: String, sq: Vector2i, size: float, within: float) -> void:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam == null or _puffs >= 5:
+		return
+	var m := middle_of(sq)
+	if Vector2(m.x - cam.global_position.x, m.y - cam.global_position.z).length() > within:
+		return
+	_puffs += 1
+	Fx.spawn(self, effect, Vector3(m.x, float(cells[sq]["y"]) + 0.1, m.y), size)
+
+
+var _puffs := 0                  # once-only effects let off this tick (a few at most)
