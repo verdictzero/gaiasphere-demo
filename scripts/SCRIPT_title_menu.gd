@@ -507,6 +507,9 @@ func save_game() -> bool:
 	var power := root.get_node_or_null(^"Power")
 	if power != null:
 		data["power"] = power.call(&"saved")
+	var crystals := root.get_node_or_null(^"Gazebonium")
+	if crystals != null:
+		data["gazebonium"] = crystals.call(&"saved")
 	var flora := root.get_node_or_null(^"Flora")
 	if flora != null:
 		data["taken"] = (flora.get("taken") as Array).duplicate(true)
@@ -551,6 +554,9 @@ func load_game() -> bool:
 	var power := root.get_node_or_null(^"Power")
 	if power != null:
 		power.call(&"restore", data.get("power", {}))
+	var crystals := root.get_node_or_null(^"Gazebonium")
+	if crystals != null:
+		crystals.call(&"restore", data.get("gazebonium", []))
 	if truck != null and data.has("truck") and truck.get("body") != null:
 		var body := truck.get("body") as RigidBody3D
 		body.global_transform = data["truck"]

@@ -642,8 +642,11 @@ func _bite() -> void:
 			return
 	# The pickaxe is for rock and nothing else (SCRIPT_mining.gd).
 	if tool == "pickaxe":
+		# (The crystals on a boulder before the boulder under them: SCRIPT_gazebonium.gd.)
+		var crystals := get_node_or_null(^"../Gazebonium")
 		var mine := get_node_or_null(^"../Mining")
-		if mine != null and bool(mine.call(&"strike", _cam.global_position, -_cam.global_basis.z)):
+		if (crystals != null and bool(crystals.call(&"strike", _cam.global_position, -_cam.global_basis.z))) \
+				or (mine != null and bool(mine.call(&"strike", _cam.global_position, -_cam.global_basis.z))):
 			# Felt in the hand, where there is a hand to feel it.
 			for pad in Input.get_connected_joypads():
 				Input.start_joy_vibration(pad, 0.35, 0.7, 0.12)

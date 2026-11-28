@@ -15,6 +15,30 @@ const SHEET := "res://assets/debris/mech_bits.png"
 const COLUMNS := 8
 
 static var _look: StandardMaterial3D
+static var _crystal: StandardMaterial3D
+
+
+## BROKEN CRYSTAL, the same way: pieces off assets/crystal/crystal_bits.png (thirty
+## -two photographs of amethyst shards and little clusters), with a faint light of
+## their own, as gazebonium has. What flies when the pickaxe is at a cluster.
+static func shards(parent: Node, at: Vector3, count: int, speed: float, size := 0.16) -> GPUParticles3D:
+	if _crystal == null:
+		_crystal = StandardMaterial3D.new()
+		_crystal.albedo_texture = load("res://assets/crystal/crystal_bits.png")
+		_crystal.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		_crystal.alpha_scissor_threshold = 0.5
+		_crystal.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		_crystal.particles_anim_h_frames = 8
+		_crystal.particles_anim_v_frames = 4
+		_crystal.particles_anim_loop = false
+		_crystal.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_crystal.roughness = 0.25
+		_crystal.emission_enabled = true
+		_crystal.emission_texture = _crystal.albedo_texture
+		_crystal.emission_energy_multiplier = 0.5
+	var bits := burst(parent, at, count, speed, size)
+	(bits.draw_pass_1 as QuadMesh).material = _crystal
+	return bits
 
 
 ## `count` pieces from `at`, thrown at up to `speed` metres a second; each about

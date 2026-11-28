@@ -196,6 +196,7 @@ class Dev extends RefCounted:
 	var temp := 20.0              # ... its temperature, degrees
 	var cooled := 0.0             # ... how much of the water it wants it is getting, 0..1
 	var hot: Array = []           # ... its mesh instances that glow with it
+	var steam: Array = []         # ... the jets of steam it is letting off
 
 
 ## A cable: its two ends (each {"dev", "socket"}, or {"hand"}, or {"at"} lying
@@ -644,6 +645,39 @@ func remove(dev: Dev) -> void:
 	(dev["node"] as Node).queue_free()
 	devices.erase(dev)
 	_tick = 0.0
+
+
+## A REACTOR NEAR ITS LIMIT SHOWS IT. From a little over half way to going up it
+## SHAKES: a small shake (a couple of centimetres at the very end) but a hard one,
+## thrown about anew every frame, not swaying; and it LETS OFF STEAM, one jet from
+## its top to begin with and three by the end, bigger as it gets worse ("steam_vent"
+## from the effects there are). Both stop as it cools.
+func _strain(dev: Dev, _delta: float) -> void:
+	var danger := clampf((dev.temp - reactor_melts_at * 0.55) / (reactor_melts_at * 0.45), 0.0, 1.0)
+	var model := dev.node.get_child(0) as Node3D
+	if danger <= 0.0:
+		if model.position != Vector3.ZERO:
+			model.position = Vector3.ZERO
+			model.rotation = Vector3.ZERO
+		for jet: Node3D in dev.steam:
+			if is_instance_valid(jet):
+				Fx.stop(jet)
+		dev.steam.clear()
+		return
+	var hard := danger * danger
+	model.position = Vector3(randf_range(-1, 1), randf_range(-0.4, 0.4), randf_range(-1, 1)) * 0.024 * hard
+	model.rotation = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * deg_to_rad(0.7) * hard
+	var wanted := 1 if danger < 0.4 else (2 if danger < 0.7 else 3)
+	while dev.steam.size() < wanted:
+		var a := TAU * float(dev.steam.size()) / 3.0 + 0.6
+		var jet := Fx.spawn(dev.node, "steam_vent", Vector3(cos(a) * 0.7, 2.3, sin(a) * 0.7), 1.0)
+		if jet == null:
+			break
+		jet.rotation = Vector3(sin(a) * 0.5, 0, -cos(a) * 0.5)          # (leaning outward)
+		dev.steam.append(jet)
+	for jet: Node3D in dev.steam:
+		if is_instance_valid(jet):
+			jet.scale = Vector3.ONE * lerpf(0.8, 2.2, danger)
 
 
 ## A part broken up: bits of machine thrown and a cloud of dust, where it stood.
@@ -1915,6 +1949,7 @@ func _show_power(delta: float) -> void:
 	var sun := _daylight()
 	for dev: Dev in devices:
 		if not dev.hot.is_empty():
+			_strain(dev, delta)
 			var heat := clampf((dev.temp - 420.0) / (reactor_melts_at - 420.0), 0.0, 1.0)
 			if absf(heat - float(dev.node.get_meta(&"heat", -1.0))) > 0.004:
 				dev.node.set_meta(&"heat", heat)
@@ -2094,12 +2129,8 @@ func _say() -> void:
 				_show_ghost_plug(_drop_pose())
 			_:
 				_show_ghost_plug(Transform3D.IDENTITY, false)
-		if text == "" or String(plan.get("do", "")) in ["start", "plug", "drink", "switch"]:
-			var hit := _ray(from, dir, plug_reach + 4.0)
-			var dev: Dev = _device_of(hit["collider"]) if not hit.is_empty() else null
-			if dev != null and String(dev["state"]) != "":
-				var about := "%s: %s" % [String(KINDS[dev["kind"]]["name"]), String(dev["state"])]
-				text = about if text == "" else "%s   ·   %s" % [text, about]
+		# (What the part looked at is doing is not said here: that is what the panes
+		# at the sides of the screen are for.)
 	if text == "" and cam != null and not _menus() and not carrying() and holding() == "" \
 			and cable_at(cam.global_position, -cam.global_basis.z) != null:
 		text = "RIGHT CLICK: TAKE THE %s UP" % ("HOSE" if cable_at(cam.global_position, -cam.global_basis.z).water else "CABLE")
@@ -2264,7 +2295,7 @@ func _draw_meters() -> void:
 func _switch_rect() -> Rect2:
 	var k := UiFit.scale(_switch_pane.size)
 	var edge := UiFit.insets(_switch_pane.size)
-	var size := Vector2(330.0, 214.0) * k
+	var size := Vector2(330.0, 190.0) * k
 	return Rect2(Vector2(edge.x + 24.0 * k, (_switch_pane.size.y - size.y) * 0.5), size)
 
 
@@ -2324,8 +2355,6 @@ func _draw_switch() -> void:
 		fill.set_corner_radius_all(int(5.0 * k))
 		fill.anti_aliasing = true
 		_switch_pane.draw_style_box(fill, Rect2(bar.position, Vector2(maxf(bar.size.x * share, 10.0 * k), bar.size.y)))
-	_switch_pane.draw_string(font, pane.position + Vector2(18.0, 200.0) * k, "USE THE REACTOR, OR PRESS THE SWITCH", HORIZONTAL_ALIGNMENT_LEFT, -1, int(14.0 * k),
-			Color(ink.r, ink.g, ink.b, 0.5))
 
 
 # ------------------------------------------------------------------ saving
