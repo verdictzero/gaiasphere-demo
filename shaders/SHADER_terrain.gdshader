@@ -124,6 +124,9 @@ float height_of(vec3 c) {
 
 #include "res://shaders/SHADERINC_ground_lay.gdshaderinc"
 
+global uniform sampler2D wildfire_map : filter_linear, repeat_disable;
+global uniform vec4 wildfire_frame;
+
 void fragment() {
 	vec3 world_pos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 geo_n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -448,9 +451,23 @@ void fragment() {
 	albedo *= mix(1.0, 0.6, wet);
 	roughness = mix(roughness, 0.28, wet * 0.85);
 
+	// FIRE ON THE GROUND (SCRIPT_wildfire.gd, SHADERINC_burn): where it has burnt
+	// the ground is scorched black, and where it is burning now it glows, the
+	// glow crawling and breaking up as embers do.
+	vec3 scorch_glow = vec3(0.0);
+	if (wildfire_frame.w > 0.5) {
+		vec2 fire_uv = (world_pos.xz - wildfire_frame.xy) * wildfire_frame.z;
+		if (fire_uv.x > 0.0 && fire_uv.y > 0.0 && fire_uv.x < 1.0 && fire_uv.y < 1.0) {
+			vec2 fire = texture(wildfire_map, fire_uv).rg;
+			float patchy = 0.75 + 0.5 * macro2;
+			albedo = mix(albedo, vec3(0.022, 0.02, 0.018), clamp(fire.g * patchy, 0.0, 1.0) * 0.94);
+			float ember = smoothstep(0.45, 0.9, fract(macro * 7.0 + macro2 * 3.0 + TIME * 0.13)) * (0.6 + 0.4 * sin(TIME * 5.0 + world_pos.x * 3.1 + world_pos.z * 2.3));
+			scorch_glow = vec3(1.0, 0.3, 0.03) * fire.r * ember * 2.2;
+		}
+	}
 	ALBEDO = albedo * brightness * (1.0 + caustic * 1.6);
 	// Some of it as light of its own, so the web shows on a bed that is in shade.
-	EMISSION = albedo * brightness * caustic * (enviro_ambient.rgb * 1.5 + enviro_light_color.rgb * 0.25);
+	EMISSION = albedo * brightness * caustic * (enviro_ambient.rgb * 1.5 + enviro_light_color.rgb * 0.25) + scorch_glow;
 	ROUGHNESS = roughness;
 	METALLIC = 0.0;
 	SPECULAR = 0.4;

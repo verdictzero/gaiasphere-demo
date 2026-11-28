@@ -1469,6 +1469,23 @@ func _water(dt: float) -> void:
 			dev.state = dev.note
 
 
+const JET_SPEED := 8.5
+
+
+## EVERY JET OF WATER THERE IS NOW (a pump with no hose, a hose pouring from a
+## loose end, the one in your hand included): where each leaves and which way,
+## in the world. What a fire is put out by (SCRIPT_wildfire.gd).
+func jets() -> Array:
+	var out: Array = []
+	for dev: Dev in devices:
+		if dev.spray != null and dev.spray.emitting:
+			out.append([dev.spray.global_position, (dev.spray.global_basis * ((dev.spray.process_material as ParticleProcessMaterial).direction)).normalized()])
+	for hose: Line in cables:
+		if hose.spray != null and hose.spray.emitting:
+			out.append([hose.spray.global_position, (hose.spray.global_basis * ((hose.spray.process_material as ParticleProcessMaterial).direction)).normalized()])
+	return out
+
+
 ## Water thrown out: a jet of drops from `on`, out along its own +X.
 func _jet(on: Node3D, at: Vector3, out: Vector3) -> GPUParticles3D:
 	if _drop_tex == null:
@@ -1491,8 +1508,8 @@ func _jet(on: Node3D, at: Vector3, out: Vector3) -> GPUParticles3D:
 	var how := ParticleProcessMaterial.new()
 	how.direction = out
 	how.spread = 9.0
-	how.initial_velocity_min = 4.2
-	how.initial_velocity_max = 5.6
+	how.initial_velocity_min = JET_SPEED * 0.9
+	how.initial_velocity_max = JET_SPEED * 1.1
 	how.gravity = Vector3(0, -9.8, 0)
 	how.scale_min = 0.5
 	how.scale_max = 1.3

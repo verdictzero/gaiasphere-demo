@@ -16,9 +16,11 @@ uniform bool billboard = false;
 
 global uniform float enviro_wetness;
 #include "res://shaders/SHADERINC_lod_fade.gdshaderinc"
+#include "res://shaders/SHADERINC_burn.gdshaderinc"
 
 void vertex() {
 	lod_keep = lod_fade_window(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
+	burn_state = burn_read(MODEL_MATRIX[3].xz);
 	vec3 world;
 	vec3 n = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	if (billboard) {
@@ -46,7 +48,11 @@ void fragment() {
 	if (c.a * 1.6 < alpha_cut || lod_fade_discard(FRAGCOORD.xy)) {
 		discard;       // see SHADER_foliage: not the ALPHA scissor route
 	}
-	ALBEDO = c.rgb * tint * mix(1.0, 0.8, enviro_wetness);
+	if (burn_gone(burn_state, FRAGCOORD.xy, 0.7)) {
+		discard;
+	}
+	ALBEDO = burn_albedo(c.rgb * tint * mix(1.0, 0.8, enviro_wetness), burn_state);
+	EMISSION = burn_emission(burn_state, 1.0 - UV.y);
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.15;
 }

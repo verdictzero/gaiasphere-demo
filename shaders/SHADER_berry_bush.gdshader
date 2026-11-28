@@ -31,8 +31,10 @@ uniform float near_full = 0.0;
 
 #include "res://shaders/SHADERINC_wind.gdshaderinc"
 #include "res://shaders/SHADERINC_lod_fade.gdshaderinc"
+#include "res://shaders/SHADERINC_burn.gdshaderinc"
 
 varying float grown;
+varying float burn_up;
 
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
@@ -44,6 +46,8 @@ void vertex() {
 	}
 	lod_keep = lod_fade_window(root, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
 	float up = clamp((VERTEX.y - root.y) / (height * length(MODEL_MATRIX[1].xyz)), 0.0, 1.0);
+	burn_state = burn_read(root.xz);
+	burn_up = up;
 	// Each bush in its own time, and its outer twigs a little out of step with its middle.
 	float phase = fract(root.x * 0.137 + root.z * 0.291) + 0.15 * fract(dot(VERTEX.xz - root.xz, vec2(0.71, 0.53)));
 	VERTEX += wind_offset(VERTEX, vec2(up * up, phase), wind_bend, wind_flutter);
@@ -62,7 +66,11 @@ void fragment() {
 	if (dither >= grown || lod_fade_discard(FRAGCOORD.xy)) {
 		discard;
 	}
-	ALBEDO = c.rgb * tint;
+	if (burn_gone(burn_state, FRAGCOORD.xy, 0.75)) {
+		discard;
+	}
+	ALBEDO = burn_albedo(c.rgb * tint, burn_state);
+	EMISSION = burn_emission(burn_state, burn_up);
 	NORMAL_MAP = texture(normal_tex, UV).xyz;
 	ROUGHNESS = roughness;
 	METALLIC = 0.0;

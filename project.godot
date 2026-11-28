@@ -61,6 +61,14 @@ environment/glow/upscale_mode=0
 
 [shader_globals]
 
+wildfire_map={
+"type": "sampler2D",
+"value": ""
+}
+wildfire_frame={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 enviro_light_dir={
 "type": "vec3",
 "value": Vector3(0, 1, 0)

@@ -14,6 +14,8 @@ extends Node3D
 # Keys while playing: T / G time forward / back, F1-F7 the weather presets.
 
 signal weather_changed(name: String)
+## A bolt of lightning has come down (SCRIPT_wildfire.gd may light the wood by it).
+signal bolt_struck
 
 const WEATHERS := {
 	# coverage and density shape the clouds; fog is metres^-1; rain 0..1;
@@ -635,6 +637,7 @@ func _apply(dt: float) -> void:
 		_bolt_wait -= dt
 		if _bolt_wait <= 0.0:
 			_flash = _rng.randf_range(0.6, 1.0)
+			bolt_struck.emit()
 			_bolt_wait = _rng.randf_range(0.4, 2.0) * 60.0 / bolts
 	_flash = maxf(0.0, _flash - dt * 3.5) if dt > 0.0 else _flash
 	var flicker := _flash * (0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.09))

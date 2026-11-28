@@ -1617,8 +1617,10 @@ var _cleared: Array = []     # ground that has been built on: [world to its own 
 ## (`frame` is its middle and which way it faces, `half` half its width and depth,
 ## metres) goes: grass, ferns, bushes, trees, boulders and their colliders. It
 ## stays gone for the run, for tiles placed later as well as those here now.
-func clear_ground(frame: Transform3D, half: Vector2) -> void:
-	var zone := [frame.affine_inverse(), half, frame.origin, half.length()]
+## `spare`: the names of layers left standing there (a fire that takes the grass,
+## the ferns and the bushes and leaves the trees: ["trees", "boulders"]).
+func clear_ground(frame: Transform3D, half: Vector2, spare := PackedStringArray()) -> void:
+	var zone := [frame.affine_inverse(), half, frame.origin, half.length(), spare]
 	_cleared.append(zone)
 	for layer in _layers:
 		var tile := float(layer["tile"])
@@ -1638,6 +1640,8 @@ func _sweep(layer: Dictionary, key: Vector2i, zones: Array) -> void:
 	var near: Array = []
 	for zone in zones:
 		var c: Vector3 = zone[2]
+		if (zone[4] as PackedStringArray).has(String(layer["name"])):
+			continue
 		if Vector2(c.x - middle.x, c.z - middle.z).length() <= float(zone[3]) + tile * 0.7072:
 			near.append(zone)
 	if near.is_empty():
