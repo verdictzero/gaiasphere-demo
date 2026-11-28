@@ -14,7 +14,7 @@ extends CanvasLayer
 # panel of TABS, one to each kind of thing (TABS: building, camp, power,
 # defence), and under the tab chosen a row for each thing of that kind that can
 # be made, with what it takes. A row you have the makings of is lit; click it and
-# the makings leave the bag and the thing arrives in it. (1-4, or the wheel, go
+# the makings leave the bag and the thing arrives in it. (1-5, or the wheel, go
 # from tab to tab; B or TAB again, Escape, or a click outside shuts it.)
 
 const STACK := 64
@@ -46,11 +46,16 @@ const ITEMS := {
 	"light_pole": {"name": "Light Pole", "icon": "res://assets/ui/item_light_pole.png"},
 	"cable": {"name": "Cable", "icon": "res://assets/ui/item_cable.png"},
 	"laser_ciws": {"name": "Laser CIWS", "icon": "res://assets/ui/item_laser_ciws.png"},
+	"water_pump": {"name": "Water Pump", "icon": "res://assets/ui/item_water_pump.png"},
+	"water_filter": {"name": "Water Filter", "icon": "res://assets/ui/item_water_filter.png"},
+	"water_junction": {"name": "Water Junction", "icon": "res://assets/ui/item_water_junction.png"},
+	"water_tank": {"name": "Water Tank", "icon": "res://assets/ui/item_water_tank.png"},
+	"hose": {"name": "Hose", "icon": "res://assets/ui/item_hose.png"},
 }
 
 ## What can be made, in the order the list shows it, and what each takes.
 ## The crafting menu's tabs, in order; each recipe says which it is under ("tab").
-const TABS := ["BUILDING", "CAMP", "POWER", "DEFENCE"]
+const TABS := ["BUILDING", "CAMP", "POWER", "WATER", "DEFENCE"]
 const RECIPES := [
 	# (Beef is cooked on the fire, not in the bag: SCRIPT_cooking.gd.)
 	{"makes": "campfire", "tab": 1, "needs": {"log": 3, "stone": 6}},
@@ -68,7 +73,12 @@ const RECIPES := [
 	{"makes": "junction", "tab": 2, "needs": {"log": 2, "stone": 6}},
 	{"makes": "light_pole", "tab": 2, "needs": {"log": 6, "stone": 6}},
 	{"makes": "cable", "tab": 2, "needs": {"log": 1, "stone": 2}},
-	{"makes": "laser_ciws", "tab": 3, "needs": {"log": 8, "stone": 20}},
+	{"makes": "water_pump", "tab": 3, "needs": {"log": 4, "stone": 10}},
+	{"makes": "water_filter", "tab": 3, "needs": {"log": 3, "stone": 8}},
+	{"makes": "water_junction", "tab": 3, "needs": {"log": 2, "stone": 6}},
+	{"makes": "water_tank", "tab": 3, "needs": {"log": 6, "stone": 14}},
+	{"makes": "hose", "tab": 3, "needs": {"log": 1, "stone": 2}},
+	{"makes": "laser_ciws", "tab": 4, "needs": {"log": 8, "stone": 20}},
 ]
 
 const PANEL := Color(0.075, 0.085, 0.1, 0.9)
@@ -333,7 +343,7 @@ func _panel_rect() -> Rect2:
 	return Rect2(Vector2((_view.size.x - w) * 0.5, (_view.size.y - h) * 0.5), Vector2(w, h))
 
 
-const CRAFT_W := 640.0
+const CRAFT_W := 720.0
 const CRAFT_ROW := 56.0
 const CRAFT_TOP := 138.0      # the title and the tabs, above the first row
 

@@ -32,6 +32,8 @@ extends CanvasLayer
 @export var explorer_path: NodePath = ^"../Explorer"
 ## Real minutes for a full stomach to empty doing nothing at all.
 @export var minutes_to_starve := 30.0
+## Minutes from watered to dry, standing still.
+@export var minutes_to_parch := 22.0
 ## Below this much food, stamina starts to suffer.
 @export var hungry_at := 40.0
 ## Stamina a second: spent running, and got back at rest on a full stomach.
@@ -93,6 +95,13 @@ var hunger := 100.0
 var stamina := 100.0
 ## Air, 0 to 100: goes down with the head under water, comes back fast above it.
 var oxygen := 100.0
+## HYDRATION, 0 to 100: how watered you are. It runs down by itself (faster
+## running), and comes back by DRINKING from a water tank (SCRIPT_power.gd): a
+## little for unfiltered water, a lot for filtered. Run dry, you tire: stamina
+## comes back at half its rate until you drink. (It does not kill: water is not
+## yet to be had everywhere.)
+var hydration := 100.0
+var _wet_flash := 0.0
 ## True from running stamina out until `second_wind` of it is back.
 ## GOD MODE, for trying things out (F3, or the tick in the options panel, SCRIPT_options_menu.gd):
 ## nothing hurts, no breath runs out, nothing tires or starves, and building is
@@ -158,7 +167,8 @@ func ceiling() -> float:
 
 
 func recovery() -> float:
-	return lerpf(0.25, 1.0, clampf(hunger / maxf(hungry_at, 1.0), 0.0, 1.0))
+	# (Hungry, it comes back slower; run dry, at half of that again.)
+	return lerpf(0.25, 1.0, clampf(hunger / maxf(hungry_at, 1.0), 0.0, 1.0)) * (0.5 if hydration <= 0.0 else 1.0)
 
 
 ## An effort made: a swing, a jump. Returns false (and takes nothing) only when
@@ -212,6 +222,7 @@ func _revive(put_back: bool) -> void:
 	health = 100.0
 	oxygen = 100.0
 	hunger = maxf(hunger, 45.0)
+	hydration = maxf(hydration, 45.0)
 	stamina = ceiling()
 	spent = false
 	_dropping = 0.0
@@ -232,6 +243,11 @@ func eat(food: float) -> void:
 	_flash = 1.0
 
 
+func drink(water: float) -> void:
+	hydration = minf(hydration + water, 100.0)
+	_wet_flash = 1.0
+
+
 func _process(delta: float) -> void:
 	if _explorer == null or not bool(_explorer.get("arrived")) or _dead:
 		return
@@ -241,6 +257,7 @@ func _process(delta: float) -> void:
 		health = 100.0
 		oxygen = 100.0
 		hunger = 100.0
+		hydration = 100.0
 		stamina = 100.0
 		spent = false
 		under = false
@@ -296,6 +313,8 @@ func _process(delta: float) -> void:
 	# Hunger: always, a little; more for the effort of running.
 	var idle := 100.0 / maxf(minutes_to_starve * 60.0, 1.0)
 	hunger = maxf(hunger - idle * (2.0 if running else 1.0) * delta, 0.0)
+	hydration = maxf(hydration - 100.0 / maxf(minutes_to_parch * 60.0, 1.0) * (2.0 if running else 1.0) * delta, 0.0)
+	_wet_flash = maxf(_wet_flash - delta * 1.5, 0.0)
 	if not flying and Input.is_action_just_pressed(&"wv_up") and _on_ground():
 		spend(jump_cost)
 	if running:
@@ -370,6 +389,20 @@ func _draw_view() -> void:
 		var air_at := Vector2(air.position.x + 2.0 * k, air.position.y - 7.0 * k)
 		_view.draw_string(_font, air_at + Vector2(1, 1) * k, "OXYGEN", HORIZONTAL_ALIGNMENT_LEFT, -1, int(16.0 * k), Color(0, 0, 0, 0.6))
 		_view.draw_string(_font, air_at, "OXYGEN", HORIZONTAL_ALIGNMENT_LEFT, -1, int(16.0 * k), Color(INK.r, INK.g, INK.b, 0.85))
+	# WATER: over the health bar, in the same row as the air and the boost.
+	var wet := Rect2(Vector2(left, top - 40.0 * k), Vector2(wide, 16.0 * k))
+	_box(wet, PANEL, 8.0 * k, EDGE, 1.5 * k)
+	var wet_in := wet.grow(-3.0 * k)
+	var wet_colour := Color(0.36, 0.66, 1.0)
+	if hydration < 20.0:
+		wet_colour = wet_colour.lerp(Color(1.0, 0.25, 0.2), pulse * 0.7)
+	if _wet_flash > 0.0:
+		wet_colour = wet_colour.lerp(Color(1, 1, 1), _wet_flash * 0.6)
+	if hydration > 0.5:
+		_box(Rect2(wet_in.position, Vector2(wet_in.size.x * hydration / 100.0, wet_in.size.y)), wet_colour, 5.0 * k)
+	var wet_at := Vector2(wet.position.x + 2.0 * k, wet.position.y - 7.0 * k)
+	_view.draw_string(_font, wet_at + Vector2(1, 1) * k, "WATER", HORIZONTAL_ALIGNMENT_LEFT, -1, int(16.0 * k), Color(0, 0, 0, 0.6))
+	_view.draw_string(_font, wet_at, "WATER", HORIZONTAL_ALIGNMENT_LEFT, -1, int(16.0 * k), Color(INK.r, INK.g, INK.b, 0.85))
 	# BOOST: the truck's jets, a bar of its own over the stamina's while it is
 	# driven (SCRIPT_uni_truck.gd's `boost_left`).
 	var truck := get_node_or_null(^"../UniTruck")

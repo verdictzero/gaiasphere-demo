@@ -16,6 +16,25 @@ extends Node3D
 #                 leaves the head, and the arc it can fire through, are kept
 #                 here for that: `muzzle`, CIWS_ARC.)
 #
+# AND WATER, which is plumbed the same way with its own parts and its own lines:
+#
+#   water pump     stood HALF UNDER WATER and given power, pushes water out of
+#                  its outlet. With no hose on the outlet it just shoots it out.
+#   water filter   water that passes through one that HAS POWER is filtered;
+#                  without power it passes as it came
+#   water junction four ports: where hoses meet
+#   water tank     holds what reaches it, and remembers how much of what it
+#                  holds was filtered. YOU CAN DRINK FROM A TANK (use it):
+#                  filtered water does far more for thirst than unfiltered
+#                  (SCRIPT_vitals.gd's `hydration`).
+#
+# A HOSE is to water what a cable is to power: orange where a cable is black, with
+# a brass plug at each end that fits a WATER PORT (the brass fitting on a side of
+# each water part) and nothing else, as a cable's plug fits only a socket. It is
+# run, put down, taken up and coiled exactly as a cable is. The pump and the
+# filter have sockets as well as ports: they want power too. A hose with a loose
+# end, on a pump that is running, pours out of that end.
+#
 # Each is made in the bag and set down where you point with it in hand (the turn
 # key turns it), as a cooking fire is; the axe takes one down again.
 #
@@ -56,10 +75,26 @@ extends Node3D
 @export var ciws_draw := 2.0
 ## How near a part its meters come up.
 @export var meter_reach := 5.0
+## WATER. What a pump and a filter draw; what a running pump moves a second; what
+## a tank holds; what a drink takes out of one, and what it does for thirst when
+## the water is unfiltered and when it is filtered.
+@export var pump_draw := 1.5
+@export var filter_draw := 0.5
+@export var pump_flow := 2.0
+@export var tank_holds := 100.0
+@export var drink_takes := 5.0
+@export var drink_gives := Vector2(10.0, 32.0)
 ## Nights of one light that a full battery holds.
 @export var battery_nights := 2.0
 
 const CABLE := "cable"
+const HOSE := "hose"
+const HOSE_THICK := 0.045         # a hose's radius (a cable's is THICK)
+## A water port's fitting stands out of its face: its rim is this far from the
+## part's middle (as made), and a water plug's shoulder sits just outside it, its
+## nose in the fitting. And where the hose leaves a water plug.
+const PORT_OUT := 1.4
+const WATER_PLUG_OUT := 0.236 * SCALE
 ## THE KIT IS DRAWN AT HALF THE SIZE IT WAS MADE: a junction box a metre across.
 const SCALE := 0.5
 const SEG := 0.3                  # metres of cable between two of its points
@@ -76,7 +111,21 @@ const KINDS := {
 	"light_pole": {"name": "LIGHT POLE", "stand": 1.034, "sockets": 4, "box": [Vector3(1, 1, 1), Vector3.ZERO]},
 	# (Its base is twice as wide as a box, with two sockets a side.)
 	"laser_ciws": {"name": "LASER CIWS", "stand": 0.4985, "sockets": 8, "box": [Vector3(2, 1, 2), Vector3.ZERO]},
+	# THE WATER PARTS. Each is a box 2.67 across (as made; half that here) with its
+	# sockets and ports 1.5 up from its foot: "ports" lists them, each the way it
+	# faces and "power" (a socket, 1.04 out to its floor) or "water" (a brass
+	# fitting, PORT_OUT out to where a plug's shoulder sits).
+	"water_pump": {"name": "WATER PUMP", "stand": 0.903, "box": [Vector3(1.34, 2.14, 1.25), Vector3(0, 0.168, 0)], "port_y": 0.75,
+		"ports": [[Vector3(1, 0, 0), "water"], [Vector3(0, 0, 1), "power"], [Vector3(0, 0, -1), "power"]]},
+	"water_filter": {"name": "WATER FILTER", "stand": 0.9075, "box": [Vector3(1.34, 2.23, 1.25), Vector3(0, 0.207, 0)], "port_y": 0.75,
+		"ports": [[Vector3(1, 0, 0), "water"], [Vector3(-1, 0, 0), "water"], [Vector3(0, 0, 1), "power"], [Vector3(0, 0, -1), "power"]]},
+	"water_junction": {"name": "WATER JUNCTION", "stand": 0.75, "box": [Vector3(1.34, 1.5, 1.34), Vector3.ZERO], "port_y": 0.75,
+		"ports": [[Vector3(1, 0, 0), "water"], [Vector3(-1, 0, 0), "water"], [Vector3(0, 0, 1), "water"], [Vector3(0, 0, -1), "water"]]},
+	"water_tank": {"name": "WATER TANK", "stand": 2.6985, "box": [Vector3(1.66, 5.08, 1.66), Vector3(0, -0.16, 0)], "port_y": 0.75,
+		"ports": [[Vector3(1, 0, 0), "water"], [Vector3(-1, 0, 0), "water"], [Vector3(0, 0, 1), "power"], [Vector3(0, 0, -1), "power"]]},
 }
+## What each piece of the kit a kind is drawn from is called.
+const PIECE_OF := {"water_pump": "water_pump", "water_filter": "water_filter", "water_junction": "water_junction", "water_tank": "water_tank"}
 ## How far out from a box's middle the floor of a socket is: the face is a metre
 ## out as the kit was made, the socket's well 0.2 deep, and the prongs' own holes
 ## go on in from there. A plug's shoulder sits on that floor, its prongs in the holes.
@@ -110,6 +159,12 @@ class Dev extends RefCounted:
 	var turn: Node3D              # the turret's head (its riser stands still)
 	var sun := 1.0                # how much of the panel the sun reaches, 0..1
 	var flow := 0.0               # what it is giving the circuit now (taking from it, if under 0)
+	var water := 0.0              # a tank: what is in it
+	var clean := 0.0              # ... and how much of that was filtered
+	var wet := false              # a pump: it stands at least half under water
+	var pours := 0.0              # water it is moving now, a second
+	var spray: GPUParticles3D     # a pump with nothing on its outlet: the water it throws
+	var note := ""                # what it is doing about water, said
 
 
 ## A cable: its two ends (each {"dev", "socket"}, or {"hand"}, or {"at"} lying
@@ -123,6 +178,8 @@ class Line extends RefCounted:
 	var reel_wait := 0                    # steps to the next look at its slack
 	var tight := 0                        # steps on end it has been found pulled tight
 	var box := AABB()                     # what holds all of it (for finding it under the eye)
+	var water := false                    # a hose, not a cable
+	var spray: GPUParticles3D             # a hose pouring out of a loose end
 	var node: MeshInstance3D
 	var plugs: Array = []
 	var live := true
@@ -152,6 +209,9 @@ var _dark_lamp := {}              # a lit material -> the same with its glow off
 var _step_left := 0.0
 var _sun_wait := 0.0
 var _plug_ghost: MeshInstance3D
+var _hose_mat: StandardMaterial3D
+var _drop_tex: Texture2D
+var _water_tick := 0.0
 var _meters: Control
 var _meter_dev: Dev
 var _nets := {}                   # each circuit's sums, by its number: see `_circuits`
@@ -214,7 +274,15 @@ func holding() -> String:
 
 
 func _holding_cable() -> bool:
-	return _bag != null and _bag.slots[_bag.selected] != null and String(_bag.slots[_bag.selected][0]) == CABLE
+	return _holding_line() != ""
+
+
+## The line in hand to be run: "power" (a cable), "water" (a hose), or "".
+func _holding_line() -> String:
+	if _bag == null or _bag.slots[_bag.selected] == null:
+		return ""
+	var id := String(_bag.slots[_bag.selected][0])
+	return "power" if id == CABLE else ("water" if id == HOSE else "")
 
 
 ## A plug is in hand.
@@ -306,6 +374,9 @@ static func model(kind: String, plain := false) -> Node3D:
 			pieces = [["light_pole", Vector3.ZERO, true]]
 		"laser_ciws":
 			pieces = [["ciws_base", Vector3.ZERO, true]]
+		_:
+			if PIECE_OF.has(kind):
+				pieces = [[PIECE_OF[kind], Vector3.ZERO, true]]
 	for p: Array in pieces:
 		var node := _piece(String(p[0]), bool(p[2]), plain)
 		node.position = p[1]
@@ -355,17 +426,23 @@ static func _piece(piece: String, with_impostor: bool, plain: bool) -> Node3D:
 func _socket_list(kind: String) -> Array:
 	var out: Array = []
 	var box: Array = KINDS[kind]["box"]
+	if KINDS[kind].has("ports"):
+		for port: Array in KINDS[kind]["ports"]:
+			var water := String(port[1]) == "water"
+			out.append({"at": Vector3(0, float(KINDS[kind]["port_y"]), 0) + (port[0] as Vector3) * ((PORT_OUT if water else 1.04) * SCALE),
+				"way": port[0], "cable": null, "medium": String(port[1])})
+		return out
 	if kind == "laser_ciws":
 		# Two a side, a metre (as made) either way of the side's middle; the wells
 		# as deep as a box's, in a face twice as far out.
 		for way: Vector3 in SOCKET_WAYS:
 			for along: float in [-1.0, 1.0]:
 				out.append({"at": Vector3(0, float(KINDS[kind]["stand"]), 0) + (way * 1.8 + way.cross(Vector3.UP) * along) * SCALE,
-					"way": way, "cable": null})
+					"way": way, "cable": null, "medium": "power"})
 		return out
 	for i in int(KINDS[kind]["sockets"]):
 		var way: Vector3 = SOCKET_WAYS[i]
-		out.append({"at": Vector3(0, float(KINDS[kind]["stand"]), 0) + way * SOCKET_IN, "way": way, "cable": null})
+		out.append({"at": Vector3(0, float(KINDS[kind]["stand"]), 0) + way * SOCKET_IN, "way": way, "cable": null, "medium": "power"})
 	return out
 
 
@@ -418,6 +495,8 @@ func set_down(kind: String, at: Transform3D, charge := 0.0) -> Dev:
 		head.shape = hs
 		head.position = Vector3(0, 0.4985, 0) + Vector3(0, 1.0 + 2.8, 0) * SCALE
 		body.add_child(head)
+	elif kind == "water_pump":
+		dev.wet = _half_under(at.origin)
 	elif kind == "solar_panel":
 		dev.sun = sun_share(at)
 		dev.tilt = body.find_child("Tilt", true, false) as Node3D
@@ -536,10 +615,13 @@ func _aim(from: Vector3, dir: Vector3) -> Dictionary:
 	var hit := _ray(from, dir, plug_reach)
 	var dev: Dev = _device_of(hit["collider"]) if not hit.is_empty() else null
 	var socket := -1
-	if dev != null:
+	# (A cable's plug goes in a socket and a hose's in a water port: only those of
+	# the kind in hand are looked at.)
+	var medium := ("water" if _carry.water else "power") if carrying() else _holding_line()
+	if dev != null and medium != "":
 		var nearest := 1.5
 		for i in (dev["sockets"] as Array).size():
-			if dev["sockets"][i]["cable"] != null:
+			if dev["sockets"][i]["cable"] != null or String(dev["sockets"][i]["medium"]) != medium:
 				continue
 			var d := _socket_world(dev, i).origin.distance_to(hit["position"])
 			if d < nearest:
@@ -551,6 +633,9 @@ func _aim(from: Vector3, dir: Vector3) -> Dictionary:
 		return {"do": "drop", "hit": hit}
 	if socket >= 0 and _holding_cable():
 		return {"do": "start", "dev": dev, "socket": socket}
+	# A tank with water in it, and nothing in hand to plumb with: a drink.
+	if dev != null and dev.kind == "water_tank" and dev.water >= drink_takes * 0.5 and holding() == "" and not _holding_cable():
+		return {"do": "drink", "dev": dev}
 	# A plug looked at: in a socket, or lying loose.
 	var best := {}
 	var best_dot := 0.965
@@ -583,6 +668,8 @@ func use_label() -> String:
 			return "UNPLUG"
 		"drop":
 			return "DROP"
+		"drink":
+			return "DRINK"
 	return "USE"
 
 
@@ -592,7 +679,7 @@ func try_use(from: Vector3, dir: Vector3) -> bool:
 		"start":
 			if not Vitals.debug and not _bag.take_selected():
 				return false
-			var cable := _new_cable()
+			var cable := _new_cable(_holding_line() == "water")
 			_plug(cable, 0, plan["dev"] as Dev, int(plan["socket"]))
 			_take_up(cable, 1)
 			var start := _end_point(cable, 0)
@@ -610,24 +697,47 @@ func try_use(from: Vector3, dir: Vector3) -> bool:
 		"take":
 			_take_up(plan["cable"] as Line, int(plan["end"]))
 			return true
+		"drink":
+			return drink(plan["dev"] as Dev)
 	return false
+
+
+## A drink out of a tank: some of its water gone (filtered and unfiltered alike,
+## as they are mixed in it), and thirst eased by how much of it was filtered.
+func drink(tank: Dev) -> bool:
+	var took := minf(drink_takes, tank.water)
+	if took <= 0.0:
+		return false
+	var pure := clampf(tank.clean / maxf(tank.water, 1e-4), 0.0, 1.0)
+	tank.clean = maxf(tank.clean - took * pure, 0.0)
+	tank.water -= took
+	var vitals := get_node_or_null(^"../Vitals")
+	if vitals != null and vitals.has_method(&"drink"):
+		vitals.call(&"drink", lerpf(drink_gives.x, drink_gives.y, pure) * took / drink_takes)
+	_water_tick = 0.0
+	return true
 
 
 # ------------------------------------------------------------------ cables
 
-func _new_cable() -> Line:
+func _new_cable(water := false) -> Line:
 	var node := MeshInstance3D.new()
 	node.mesh = ArrayMesh.new()
-	node.material_override = _rubber
+	if water and _hose_mat == null:
+		_hose_mat = StandardMaterial3D.new()
+		_hose_mat.albedo_color = Color(0.95, 0.42, 0.06)
+		_hose_mat.roughness = 0.5
+	node.material_override = _hose_mat if water else _rubber
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 	node.global_transform = Transform3D.IDENTITY
 	var plugs: Array = []
 	for e in 2:
-		var plug := part("plug_end")
+		var plug := part("water_plug" if water else "plug_end")
 		add_child(plug)
 		plugs.append(plug)
 	var cable := Line.new()
+	cable.water = water
 	cable.node = node
 	cable.plugs = plugs
 	cables.append(cable)
@@ -663,7 +773,7 @@ func _lead_round(cable: Line, e: int) -> void:
 	var box: Array = KINDS[dev.kind]["box"]
 	var half := Vector2((box[0] as Vector3).x, (box[0] as Vector3).z) * 0.5 + Vector2(0.24, 0.24)
 	var out_frame := _socket_world(dev, int(end["socket"]))
-	var exit := out_frame.origin + out_frame.basis.x * PLUG_OUT
+	var exit := out_frame.origin + out_frame.basis.x * (WATER_PLUG_OUT if cable.water else PLUG_OUT)
 	var lead := exit + out_frame.basis.x * SEG
 	# Where the cable is first well clear of the part.
 	var j := seq.size() - 1
@@ -818,7 +928,7 @@ func coil(cable: Line) -> void:
 	cables.erase(cable)
 	_stamp += 1
 	if _bag != null and not Vitals.debug:
-		_bag.add(CABLE, 1)
+		_bag.add(HOSE if cable.water else CABLE, 1)
 
 
 func _wake(cable: Line) -> void:
@@ -847,7 +957,7 @@ func _end_frame(cable: Line, e: int) -> Transform3D:
 
 func _end_point(cable: Line, e: int) -> Vector3:
 	var f := _end_frame(cable, e)
-	return f.origin + f.basis.x * PLUG_OUT
+	return f.origin + f.basis.x * (WATER_PLUG_OUT if cable.water else PLUG_OUT)
 
 
 ## THE GROUND'S HEIGHT, KEPT. Asking the island for a height is dear (some 0.18 ms:
@@ -1143,7 +1253,7 @@ func _draw_cable(cable: Line) -> void:
 		for s in SIDES:
 			var ang := TAU * float(s) / float(SIDES)
 			var out := side * cos(ang) + other * sin(ang)
-			verts[i * SIDES + s] = pts[i] + out * THICK
+			verts[i * SIDES + s] = pts[i] + out * (HOSE_THICK if cable.water else THICK)
 			normals[i * SIDES + s] = out
 	for i in n - 1:
 		for s in SIDES:
@@ -1208,6 +1318,191 @@ func _run_cables(delta: float) -> void:
 			cable["live"] = false
 			_stamp += 1
 			cable["old"] = (cable["pts"] as PackedVector3Array).duplicate()
+
+
+# ------------------------------------------------------------------ the water
+
+## Does a pump standing at `foot` have the water at least half way up it?
+func _half_under(foot: Vector3) -> bool:
+	var water := get_node_or_null(^"../RiverWater")
+	if water == null or not water.has_method(&"world_level_at"):
+		return false
+	var level := float(water.call(&"world_level_at", foot))
+	var body: Vector3 = KINDS["water_pump"]["box"][0]
+	return not is_nan(level) and level >= foot.y + body.y * 0.5
+
+
+## THE WATER, twice a second. From each pump that is running (powered, and half
+## under water) the water goes out along the hoses to every tank it can reach,
+## shared between those with room. On the way it is FILTERED if every way it
+## can take to that tank passes through a filter that has power; a tank it can
+## also reach without one gets it unfiltered. A pump with no hose on its outlet
+## throws its water away, and so does a hose on it with a loose end: nothing
+## reaches a tank while water is pouring out somewhere.
+func _water(dt: float) -> void:
+	var joined := {}             # a part -> the parts a hose joins it to
+	var loose := {}              # a part -> the hoses on it whose other end is in no port
+	for hose: Line in cables:
+		if not hose.water:
+			continue
+		var d0 := hose.ends[0].get("dev") as Dev
+		var d1 := hose.ends[1].get("dev") as Dev
+		if d0 != null and d1 != null:
+			if not joined.has(d0):
+				joined[d0] = []
+			if not joined.has(d1):
+				joined[d1] = []
+			(joined[d0] as Array).append(d1)
+			(joined[d1] as Array).append(d0)
+		elif d0 != null or d1 != null:
+			var on: Dev = d0 if d0 != null else d1
+			if not loose.has(on):
+				loose[on] = []
+			(loose[on] as Array).append(hose)
+	var pouring := {}            # hoses pouring out of a loose end
+	for dev: Dev in devices:
+		dev.pours = 0.0
+		match dev.kind:
+			"water_filter":
+				dev.note = "filtering what passes" if dev.lit > 0.5 else "no power: water passes unfiltered"
+			"water_junction":
+				dev.note = "%d of %d ports in use" % [_in_use(dev), dev.sockets.size()]
+			"water_tank":
+				var pure := clampf(dev.clean / maxf(dev.water, 1e-4), 0.0, 1.0)
+				dev.note = "empty" if dev.water < 0.05 else "%d%% full   ·   %s" % [int(round(dev.water / tank_holds * 100.0)),
+						"filtered" if pure > 0.97 else ("unfiltered" if pure < 0.03 else "%d%% filtered" % int(round(pure * 100.0)))]
+	for pump: Dev in devices:
+		if pump.kind != "water_pump":
+			continue
+		var throws := false
+		if not pump.wet:
+			pump.note = "not in the water: it must stand half under"
+		elif pump.lit < 0.05:
+			pump.note = "no power"
+		else:
+			# Everywhere the water can get to: [a part, filtered on the way there?].
+			var seen := {}
+			var todo: Array = [[pump, false]]
+			var tanks := {}          # a tank -> whether the water reaches it filtered (false wins)
+			var open_ends: Array = []
+			while not todo.is_empty():
+				var here: Array = todo.pop_back()
+				var at: Dev = here[0]
+				var filtered: bool = here[1]
+				var key := [at.get_instance_id(), filtered]
+				if seen.has(key):
+					continue
+				seen[key] = true
+				if at.kind == "water_tank":
+					tanks[at] = bool(tanks.get(at, true)) and filtered
+				for hose: Line in loose.get(at, []):
+					open_ends.append(hose)
+				var onward := filtered or (at.kind == "water_filter" and at.lit > 0.5)
+				for next: Dev in joined.get(at, []):
+					todo.append([next, onward])
+			var moves := pump_flow * pump.lit
+			pump.pours = moves
+			if pump.sockets[0]["cable"] == null:
+				throws = true
+				pump.note = "no hose on it: shooting water out"
+			elif not open_ends.is_empty():
+				for hose: Line in open_ends:
+					pouring[hose] = true
+				pump.note = "pumping out of a loose hose"
+			else:
+				var room: Array = []
+				for tank: Dev in tanks:
+					if tank.water < tank_holds - 0.001:
+						room.append(tank)
+				if tanks.is_empty():
+					pump.note = "pumping, but no tank on the line"
+					pump.pours = 0.0
+				elif room.is_empty():
+					pump.note = "every tank is full"
+					pump.pours = 0.0
+				else:
+					for tank: Dev in room:
+						var got := minf(moves * dt / float(room.size()), tank_holds - tank.water)
+						tank.water += got
+						tank.pours += got / maxf(dt, 1e-4)
+						if bool(tanks[tank]):
+							tank.clean += got
+					pump.note = "pumping %.1f a second" % moves
+		_set_spray(pump, throws)
+	for hose: Line in cables:
+		if hose.water:
+			_set_hose_spray(hose, pouring.has(hose))
+	for dev: Dev in devices:
+		if dev.note != "":
+			dev.state = dev.note
+
+
+## Water thrown out: a jet of drops from `on`, out along its own +X.
+func _jet(on: Node3D, at: Vector3, out: Vector3) -> GPUParticles3D:
+	if _drop_tex == null:
+		var soft := GradientTexture2D.new()
+		soft.fill = GradientTexture2D.FILL_RADIAL
+		soft.fill_from = Vector2(0.5, 0.5)
+		soft.fill_to = Vector2(0.5, 0.0)
+		var ramp := Gradient.new()
+		ramp.set_color(0, Color(1, 1, 1, 0.9))
+		ramp.set_color(1, Color(1, 1, 1, 0.0))
+		soft.gradient = ramp
+		soft.width = 32
+		soft.height = 32
+		_drop_tex = soft
+	var jet := GPUParticles3D.new()
+	jet.amount = 90
+	jet.lifetime = 1.15
+	jet.local_coords = false
+	jet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var how := ParticleProcessMaterial.new()
+	how.direction = out
+	how.spread = 9.0
+	how.initial_velocity_min = 4.2
+	how.initial_velocity_max = 5.6
+	how.gravity = Vector3(0, -9.8, 0)
+	how.scale_min = 0.5
+	how.scale_max = 1.3
+	how.color = Color(0.78, 0.9, 1.0, 0.8)
+	jet.process_material = how
+	var drop := QuadMesh.new()
+	drop.size = Vector2(0.16, 0.16)
+	var look := StandardMaterial3D.new()
+	look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	look.albedo_texture = _drop_tex
+	look.vertex_color_use_as_albedo = true
+	look.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	look.render_priority = 4
+	drop.material = look
+	jet.draw_pass_1 = drop
+	on.add_child(jet)
+	jet.position = at
+	return jet
+
+
+func _set_spray(pump: Dev, on: bool) -> void:
+	if on and pump.spray == null:
+		var port: Dictionary = pump.sockets[0]
+		pump.spray = _jet(pump.node, port["at"], (port["way"] as Vector3 + Vector3(0, 0.25, 0)).normalized())
+	if pump.spray != null:
+		pump.spray.emitting = on
+
+
+func _set_hose_spray(hose: Line, on: bool) -> void:
+	if not on:
+		if hose.spray != null:
+			hose.spray.emitting = false
+		return
+	# Out of whichever end is in no port (its plug's nose is its -X).
+	var e := 0 if hose.ends[0].get("dev") == null else 1
+	var plug := hose.plugs[e] as Node3D
+	if hose.spray == null or hose.spray.get_parent() != plug:
+		if hose.spray != null:
+			hose.spray.queue_free()
+		hose.spray = _jet(plug, Vector3(-0.3, 0, 0), Vector3(-1, 0.15, 0).normalized())
+	hose.spray.emitting = true
 
 
 ## A CABLE OUT OF THE HAND TAKES ITS OWN SLACK IN. What was paid out walking about
@@ -1299,7 +1594,7 @@ func _circuits(dt: float) -> void:
 		for cable: Line in cables:
 			var d0 := cable.ends[0].get("dev") as Dev
 			var d1 := cable.ends[1].get("dev") as Dev
-			if d0 == null or d1 == null or d0.net == d1.net:
+			if cable.water or d0 == null or d1 == null or d0.net == d1.net:
 				continue
 			var low := mini(d0.net, d1.net)
 			d0.net = low
@@ -1321,6 +1616,7 @@ func _circuits(dt: float) -> void:
 		var batteries: Array = []
 		var lamps: Array = []
 		var turrets: Array = []
+		var plumbing: Array = []
 		var panels := 0
 		for dev: Dev in nets[key]:
 			match String(dev["kind"]):
@@ -1341,6 +1637,14 @@ func _circuits(dt: float) -> void:
 				"laser_ciws":
 					turrets.append(dev)
 					wanted += ciws_draw
+				"water_pump", "water_filter":
+					# (A pump out of the water has nothing to pump and draws nothing.)
+					if dev.kind == "water_filter" or dev.wet:
+						plumbing.append(dev)
+						wanted += pump_draw if dev.kind == "water_pump" else filter_draw
+					else:
+						dev.lit = 0.0
+						dev.flow = 0.0
 				"junction":
 					dev["state"] = "%d of %d in use" % [_in_use(dev), dev.sockets.size()]
 		var can := made + stored / maxf(dt, 1e-4)
@@ -1369,6 +1673,9 @@ func _circuits(dt: float) -> void:
 				var rate := made - wanted * share
 				b["state"] = "%d%%%s" % [int(round(float(b["charge"]) / full * 100.0)),
 						"  charging" if rate > 0.01 and float(b["charge"]) < full else ("  in use" if rate < -0.01 else "")]
+		for part_w: Dev in plumbing:
+			part_w.lit = share
+			part_w.flow = -(pump_draw if part_w.kind == "water_pump" else filter_draw) * share
 		for turret: Dev in turrets:
 			turret.flow = -ciws_draw * share
 			turret.lit = share
@@ -1472,9 +1779,14 @@ func _process(delta: float) -> void:
 		drop()
 	_run_cables(delta)
 	_tick -= delta
+	_water_tick -= delta
 	if _tick <= 0.0:
 		_circuits(0.5)
 		_tick = 0.5
+		_water_tick = 0.0
+	if _water_tick <= 0.0:
+		_water(0.5)
+		_water_tick = 0.5
 	_show_power(delta)
 	_look_at_sun(delta)
 	_place()
@@ -1543,10 +1855,12 @@ func _say() -> void:
 		match String(plan.get("do", "")):
 			"start", "plug":
 				text = "PLUG INTO THE %s" % String(KINDS[plan["dev"]["kind"]]["name"])
+			"drink":
+				text = "DRINK"
 			"take":
-				text = "TAKE THE PLUG   ·   RIGHT CLICK: TAKE THE CABLE UP"
+				text = "TAKE THE PLUG   ·   RIGHT CLICK: TAKE THE %s UP" % ("HOSE" if (plan["cable"] as Line).water else "CABLE")
 			"drop":
-				text = "PUT THE PLUG DOWN   ·   TURN: COIL THE CABLE UP"
+				text = "PUT THE PLUG DOWN   ·   TURN: COIL THE %s UP" % ("HOSE" if _carry.water else "CABLE")
 		# THE GHOST OF THE PLUG, where using would put it: in the socket looked at,
 		# or on the ground.
 		match String(plan.get("do", "")):
@@ -1556,7 +1870,7 @@ func _say() -> void:
 				_show_ghost_plug(_drop_pose())
 			_:
 				_show_ghost_plug(Transform3D.IDENTITY, false)
-		if text == "" or String(plan.get("do", "")) in ["start", "plug"]:
+		if text == "" or String(plan.get("do", "")) in ["start", "plug", "drink"]:
 			var hit := _ray(from, dir, plug_reach + 4.0)
 			var dev: Dev = _device_of(hit["collider"]) if not hit.is_empty() else null
 			if dev != null and String(dev["state"]) != "":
@@ -1564,7 +1878,7 @@ func _say() -> void:
 				text = about if text == "" else "%s   ·   %s" % [text, about]
 	if text == "" and cam != null and not _menus() and not carrying() and holding() == "" \
 			and cable_at(cam.global_position, -cam.global_basis.z) != null:
-		text = "RIGHT CLICK: TAKE THE CABLE UP"
+		text = "RIGHT CLICK: TAKE THE %s UP" % ("HOSE" if cable_at(cam.global_position, -cam.global_basis.z).water else "CABLE")
 	# A panel in hand: how much sun there is where it would stand.
 	if text == "" and holding() == "solar_panel" and not _plan.is_empty() and bool(_plan["free"]):
 		_ghost_sun_wait -= get_process_delta_time()
@@ -1579,6 +1893,10 @@ func _say() -> void:
 
 
 func _show_ghost_plug(at: Transform3D, shown := true) -> void:
+	var water := (_carry.water if carrying() else _holding_line() == "water")
+	if shown and _plug_ghost != null and bool(_plug_ghost.get_meta(&"water", false)) != water:
+		_plug_ghost.mesh = PowerKit.lods("water_plug" if water else "plug_end")[0]
+		_plug_ghost.set_meta(&"water", water)
 	if not shown:
 		if _plug_ghost != null:
 			_plug_ghost.visible = false
@@ -1645,6 +1963,20 @@ func _draw_meters() -> void:
 			var want := lamp_draw if dev.kind == "light_pole" else ciws_draw
 			rows.append(["LOAD", "%.1f of %.1f kW" % [-dev.flow, want], -dev.flow / want, amber if -dev.flow > want * 0.99 or dev.flow == 0.0 else red])
 			rows.append(["STATE", dev.state.to_upper(), -1.0, amber])
+		"water_pump":
+			rows.append(["LOAD", "%.1f of %.1f kW" % [-dev.flow, pump_draw], -dev.flow / pump_draw, amber if dev.lit > 0.99 else red])
+			rows.append(["PUMPING", "%.1f of %.1f a second" % [dev.pours, pump_flow], dev.pours / pump_flow, blue])
+			rows.append(["STATE", ("IN THE WATER" if dev.wet else "NOT IN THE WATER"), -1.0, blue])
+		"water_filter":
+			rows.append(["LOAD", "%.1f of %.1f kW" % [-dev.flow, filter_draw], -dev.flow / filter_draw, amber if dev.lit > 0.99 else red])
+			rows.append(["STATE", ("FILTERING" if dev.lit > 0.5 else "NOT FILTERING"), -1.0, blue])
+		"water_tank":
+			rows.append(["WATER", "%d%%" % int(round(dev.water / tank_holds * 100.0)), dev.water / tank_holds, blue])
+			var pure := clampf(dev.clean / maxf(dev.water, 1e-4), 0.0, 1.0) if dev.water > 0.05 else 0.0
+			rows.append(["FILTERED", "%d%%" % int(round(pure * 100.0)), pure, green])
+			rows.append(["FILLING" if dev.pours > 0.005 else "STILL", "%.1f a second" % dev.pours, -1.0, blue])
+		"water_junction":
+			rows.append(["PORTS", "%d of %d in use" % [_in_use(dev), dev.sockets.size()], float(_in_use(dev)) / float(dev.sockets.size()), blue])
 		"junction":
 			rows.append(["PORTS", "%d of %d in use" % [_in_use(dev), dev.sockets.size()], float(_in_use(dev)) / float(dev.sockets.size()), blue])
 	var system: Array = []
@@ -1702,7 +2034,8 @@ func _draw_meters() -> void:
 func saved() -> Dictionary:
 	var parts: Array = []
 	for dev: Dev in devices:
-		parts.append({"kind": dev["kind"], "at": (dev["node"] as Node3D).global_transform, "charge": dev["charge"]})
+		parts.append({"kind": dev["kind"], "at": (dev["node"] as Node3D).global_transform, "charge": dev["charge"],
+			"water": dev.water, "clean": dev.clean})
 	var lines: Array = []
 	for cable: Line in cables:
 		var ends: Array = []
@@ -1713,7 +2046,7 @@ func saved() -> Dictionary:
 			else:
 				# (An end in hand is saved lying where it is.)
 				ends.append({"at": _end_frame(cable, e)})
-		lines.append({"ends": ends, "pts": (cable["pts"] as PackedVector3Array).duplicate()})
+		lines.append({"ends": ends, "pts": (cable["pts"] as PackedVector3Array).duplicate(), "water": cable.water})
 	return {"parts": parts, "cables": lines}
 
 
@@ -1729,9 +2062,13 @@ func restore(data: Dictionary) -> void:
 		(dev["node"] as Node).queue_free()
 	devices.clear()
 	for p: Dictionary in data.get("parts", []):
-		set_down(String(p["kind"]), p["at"], float(p.get("charge", 0.0)))
+		if not KINDS.has(String(p["kind"])):
+			continue
+		var put := set_down(String(p["kind"]), p["at"], float(p.get("charge", 0.0)))
+		put.water = float(p.get("water", 0.0))
+		put.clean = float(p.get("clean", 0.0))
 	for line: Dictionary in data.get("cables", []):
-		var cable := _new_cable()
+		var cable := _new_cable(bool(line.get("water", false)))
 		for e in 2:
 			var end: Dictionary = line["ends"][e]
 			if end.has("dev") and int(end["dev"]) >= 0 and int(end["dev"]) < devices.size():

@@ -47,6 +47,10 @@ SETS = {
         {"4wayJunctionBox": "junction_box", "light_pole": "light_pole", "batteryBox": "battery_box", "plugEnd": "plug_end",
          "solarPanel": "solar_panel", "solarPanelAngleActuator": "solar_actuator",
          "solarPanelActuatorSupport": "solar_support", "solarPanelBox": "solar_box"}),
+    "water_stuff": (
+        ["power_water_basecolor", "power_water_orm"],
+        {"water_filter": "water_filter", "water_junctioon": "water_junction", "water_pipe_plug_end": "water_plug",
+         "water_pump_needsToBe50%SubmergedToWork": "water_pump", "water_tank.001": "water_tank"}),
     "laser_ciws": (
         ["power_ciws_basecolor", "power_ciws_orm"],
         {"laser_CIWS_base": "ciws_base", "laser_CIWS_riser": "ciws_riser", "laser_CIWS_emitter": "ciws_emitter"}),

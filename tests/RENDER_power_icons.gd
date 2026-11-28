@@ -6,7 +6,8 @@ extends SceneTree
 #   godot --path . --script res://tests/RENDER_power_icons.gd
 # Writes assets/ui/item_<part>.png (256 square).
 
-const ITEMS := ["solar_panel", "battery", "junction", "light_pole", "cable", "laser_ciws"]
+const ITEMS := ["solar_panel", "battery", "junction", "light_pole", "cable", "laser_ciws",
+	"water_pump", "water_filter", "water_junction", "water_tank", "hose"]
 
 var _i := 0
 var _port: SubViewport
@@ -46,10 +47,10 @@ func _next() -> void:
 	if _model != null:
 		_model.free()
 	var item: String = ITEMS[_i]
-	if item == "cable":
+	if item == "cable" or item == "hose":
 		_model = Node3D.new()
 		var mi := MeshInstance3D.new()
-		mi.mesh = PowerKit.lods("plug_end")[0]
+		mi.mesh = PowerKit.lods("plug_end" if item == "cable" else "water_plug")[0]
 		_model.add_child(mi)
 	else:
 		_model = Power.model(item, true)

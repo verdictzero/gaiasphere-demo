@@ -491,7 +491,7 @@ func save_game() -> bool:
 	var vitals := root.get_node_or_null(^"Vitals")
 	if vitals != null:
 		data["vitals"] = {"health": vitals.get("health"), "hunger": vitals.get("hunger"), "stamina": vitals.get("stamina"),
-			"oxygen": vitals.get("oxygen"), "god": Vitals.debug}
+			"oxygen": vitals.get("oxygen"), "hydration": vitals.get("hydration"), "god": Vitals.debug}
 	var bag := root.get_node_or_null(^"Inventory")
 	if bag != null:
 		data["bag"] = {"slots": (bag.get("slots") as Array).duplicate(true), "selected": bag.get("selected")}
@@ -566,8 +566,8 @@ func load_game() -> bool:
 		bag.set("selected", int(data["bag"]["selected"]))
 	var vitals := root.get_node_or_null(^"Vitals")
 	if vitals != null and data.has("vitals"):
-		for key in ["health", "hunger", "stamina", "oxygen"]:
-			vitals.set(key, float(data["vitals"][key]))
+		for key in ["health", "hunger", "stamina", "oxygen", "hydration"]:
+			vitals.set(key, float(data["vitals"].get(key, 100.0)))
 		Vitals.debug = bool(data["vitals"].get("god", false))
 	var player: Dictionary = data["player"]
 	explorer.global_position = player["at"]
