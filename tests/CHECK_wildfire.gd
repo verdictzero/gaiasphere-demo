@@ -31,6 +31,9 @@ func _fresh(enviro: FakeEnviro) -> Wildfire:
 	fire.set("_enviro", enviro)
 	fire.set_process(false)
 	(fire.get("_rng") as RandomNumberGenerator).seed = 2027
+	# (No rain sent for, but in the test of that: the others are of the fire alone.)
+	fire.rain_after = Vector2(1e9, 1e9)
+	enviro._now["rain"] = 0.0
 	return fire
 
 
@@ -99,6 +102,7 @@ func _initialize() -> void:
 	enviro._now["rain"] = 0.0
 	enviro.asked = ""
 	fire = _fresh(enviro)
+	fire.rain_after = Vector2(80.0, 140.0)
 	fire.burn_reach = 400.0
 	fire.ignite(Vector3.ZERO)
 	var sent_at := -1.0
