@@ -82,6 +82,12 @@ func _process(_d: float) -> bool:
 	if _step == 240:
 		_check("cabled to a battery: armed, drawing it down, the head sweeping", _turret.state == "armed" and _battery.charge < _was
 				and absf(_turret.turn.rotation.y) > 0.3, "(%s, battery %s, head turned %.2f)" % [_turret.state, _battery.state, _turret.turn.rotation.y])
+		_turret.on = false
+		_was = _turret.turn.rotation.y
+	if _step == 300:
+		_check("switched off: it stands down, draws nothing, its head still", _turret.state == "off" and _turret.flow == 0.0
+				and absf(_turret.turn.rotation.y - _was) < 0.01, "(%s)" % _turret.state)
+		_check("parts are set down switched on, but a reactor", _battery.on and not _power.set_down("fusion_reactor", Transform3D(Basis(), Vector3(0, 0, 20))).on)
 		print("turret: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
 		return true
 	return false

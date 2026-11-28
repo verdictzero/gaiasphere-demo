@@ -152,6 +152,12 @@ const KINDS := {
 		"ports": [[Vector3(1, 0, 0), "water"], [Vector3(-1, 0, 0), "water"], [Vector3(0, 0, 1), "power"], [Vector3(0, 0, -1), "power"]]},
 }
 ## What each piece of the kit a kind is drawn from is called.
+## THE PARTS WITH A SWITCH: looked at and used (with nothing in hand to plumb or
+## build with), each is switched off or on, and its switch is shown at the left of
+## the screen. All but the reactor are ON when set down. Off: a panel gives
+## nothing, a battery neither takes nor gives, a light is dark, a turret stands
+## down, a pump does not pump and a filter does not filter (water still passes).
+const SWITCHED := ["fusion_reactor", "solar_panel", "battery", "light_pole", "laser_ciws", "water_pump", "water_filter"]
 const PIECE_OF := {"fusion_reactor": "fusion_reactor", "water_pump": "water_pump", "water_filter": "water_filter", "water_junction": "water_junction", "water_tank": "water_tank"}
 ## How far out from a box's middle the floor of a socket is: the face is a metre
 ## out as the kit was made, the socket's well 0.2 deep, and the prongs' own holes
@@ -192,7 +198,7 @@ class Dev extends RefCounted:
 	var pours := 0.0              # water it is moving now, a second
 	var spray: GPUParticles3D     # a pump with nothing on its outlet: the water it throws
 	var note := ""                # what it is doing about water, said
-	var on := false               # a reactor: switched on
+	var on := true                # its switch (see SWITCHED; a reactor is set down off)
 	var temp := 20.0              # ... its temperature, degrees
 	var cooled := 0.0             # ... how much of the water it wants it is getting, 0..1
 	var hot: Array = []           # ... its mesh instances that glow with it
@@ -342,7 +348,7 @@ func _input(event: InputEvent) -> void:
 	if _menus():
 		return
 	# A press on the switch itself, where there is a pointer on the screen or a finger.
-	if _meter_dev != null and _meter_dev.kind == "fusion_reactor" and devices.has(_meter_dev):
+	if _meter_dev != null and SWITCHED.has(_meter_dev.kind) and devices.has(_meter_dev):
 		var at := Vector2.INF
 		if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
 			at = (event as InputEventScreenTouch).position
@@ -519,6 +525,7 @@ func set_down(kind: String, at: Transform3D, charge := 0.0) -> Dev:
 	body.add_child(shape)
 	var dev := Dev.new()
 	dev.kind = kind
+	dev.on = kind != "fusion_reactor"
 	dev.node = body
 	dev.sockets = _socket_list(kind)
 	dev.charge = charge
@@ -770,8 +777,8 @@ func _aim(from: Vector3, dir: Vector3) -> Dictionary:
 		return {"do": "drop", "hit": hit}
 	if socket >= 0 and _holding_cable():
 		return {"do": "start", "dev": dev, "socket": socket}
-	# A reactor, and nothing in hand to plumb or build with: its switch.
-	if dev != null and dev.kind == "fusion_reactor" and holding() == "" and not _holding_cable():
+	# A part with a switch, and nothing in hand to plumb or build with: its switch.
+	if dev != null and SWITCHED.has(dev.kind) and holding() == "" and not _holding_cable():
 		return {"do": "switch", "dev": dev}
 	# A tank with water in it, and nothing in hand to plumb with: a drink.
 	if dev != null and dev.kind == "water_tank" and dev.water >= drink_takes * 0.5 and holding() == "" and not _holding_cable():
@@ -1543,7 +1550,7 @@ func _water(dt: float) -> void:
 		dev.pours = 0.0
 		match dev.kind:
 			"water_filter":
-				dev.note = "filtering what passes" if dev.lit > 0.5 else "no power: water passes unfiltered"
+				dev.note = "off: water passes unfiltered" if not dev.on else ("filtering what passes" if dev.lit > 0.5 else "no power: water passes unfiltered")
 			"water_junction":
 				dev.note = "%d of %d ports in use" % [_in_use(dev), dev.sockets.size()]
 			"water_tank":
@@ -1554,7 +1561,9 @@ func _water(dt: float) -> void:
 		if pump.kind != "water_pump":
 			continue
 		var throws := false
-		if not pump.wet:
+		if not pump.on:
+			pump.note = "off"
+		elif not pump.wet:
 			pump.note = "not in the water: it must stand half under"
 		elif pump.lit < 0.05:
 			pump.note = "no power"
@@ -1871,24 +1880,29 @@ func _circuits(dt: float) -> void:
 					other_made += reactor_power
 				"solar_panel":
 					panels += 1
-					made += solar_power * sun * dev.sun
-					dev.flow = solar_power * sun * dev.sun
-					dev["state"] = "no sun" if sun <= 0.02 else ("%.1f kW%s" % [solar_power * sun * dev.sun,
+					dev.flow = solar_power * sun * dev.sun if dev.on else 0.0
+					made += dev.flow
+					dev["state"] = "off" if not dev.on else "no sun" if sun <= 0.02 else ("%.1f kW%s" % [solar_power * sun * dev.sun,
 							"" if dev.sun > 0.99 else ("   ·   all in shade" if dev.sun < 0.01 else "   ·   %d%% in shade" % int(round((1.0 - dev.sun) * 100.0)))])
 				"battery":
 					dev["charge"] = clampf(float(dev["charge"]), 0.0, full)
-					batteries.append(dev)
-					stored += float(dev["charge"])
+					if dev.on:
+						batteries.append(dev)
+						stored += float(dev["charge"])
+					else:
+						dev.flow = 0.0
+						dev.state = "%d%%   ·   off" % int(round(dev.charge / full * 100.0))
 				"light_pole":
 					lamps.append(dev)
-					if dark:
+					if dark and dev.on:
 						wanted += lamp_draw
 				"laser_ciws":
 					turrets.append(dev)
-					wanted += ciws_draw
+					if dev.on:
+						wanted += ciws_draw
 				"water_pump", "water_filter":
 					# (A pump out of the water has nothing to pump and draws nothing.)
-					if dev.kind == "water_filter" or dev.wet:
+					if dev.on and (dev.kind == "water_filter" or dev.wet):
 						plumbing.append(dev)
 						wanted += pump_draw if dev.kind == "water_pump" else filter_draw
 					else:
@@ -1926,12 +1940,15 @@ func _circuits(dt: float) -> void:
 			part_w.lit = share
 			part_w.flow = -(pump_draw if part_w.kind == "water_pump" else filter_draw) * share
 		for turret: Dev in turrets:
-			turret.flow = -ciws_draw * share
-			turret.lit = share
-			turret.state = "armed" if share > 0.99 else ("short of power" if share > 0.01 else "no power")
+			turret.flow = -ciws_draw * share if turret.on else 0.0
+			turret.lit = share if turret.on else 0.0
+			turret.state = "off" if not turret.on else ("armed" if share > 0.99 else ("short of power" if share > 0.01 else "no power"))
 		for lamp: Dev in lamps:
-			lamp.flow = -lamp_draw * share if dark else 0.0
-			lamp["lit"] = share if dark else 0.0
+			lamp.flow = -lamp_draw * share if dark and lamp.on else 0.0
+			lamp["lit"] = share if dark and lamp.on else 0.0
+			if not lamp.on:
+				lamp.state = "off"
+				continue
 			lamp["state"] = ("lit" if share > 0.99 else ("dim: short of power" if share > 0.01 else "no power")) if dark \
 					else ("waiting for dark" if (made > 0.0 or stored > 0.0) else "no power")
 
@@ -2115,7 +2132,7 @@ func _say() -> void:
 			"drink":
 				text = "DRINK"
 			"switch":
-				text = "SWITCH THE REACTOR %s" % ("OFF" if (plan["dev"] as Dev).on else "ON")
+				text = "SWITCH THE %s %s" % [String(KINDS[(plan["dev"] as Dev).kind]["name"]), "OFF" if (plan["dev"] as Dev).on else "ON"]
 			"take":
 				text = "TAKE THE PLUG   ·   RIGHT CLICK: TAKE THE %s UP" % ("HOSE" if (plan["cable"] as Line).water else "CABLE")
 			"drop":
@@ -2305,16 +2322,22 @@ func _switch_rect() -> Rect2:
 func _switch_track() -> Rect2:
 	var k := UiFit.scale(_switch_pane.size)
 	var pane := _switch_rect()
-	return Rect2(pane.position + Vector2(18.0, 66.0) * k, Vector2(150.0, 62.0) * k)
+	var down := 0.0 if _meter_dev == null or _meter_dev.kind == "fusion_reactor" else 24.0
+	return Rect2(pane.position + Vector2(18.0, 66.0 + down) * k, Vector2(150.0, 62.0) * k)
 
 
 func _draw_switch() -> void:
 	var dev := _meter_dev
-	if dev == null or dev.kind != "fusion_reactor" or not devices.has(dev):
+	if dev == null or not SWITCHED.has(dev.kind) or not devices.has(dev):
 		return
 	var k := UiFit.scale(_switch_pane.size)
 	var font := _hint.get_theme_font(&"font")
 	var pane := _switch_rect()
+	var reactor := dev.kind == "fusion_reactor"
+	if not reactor:
+		# (Only a reactor has a temperature to show: the others' pane is the switch alone.)
+		pane.position.y += 24.0 * k
+		pane.size.y = 142.0 * k
 	var ink := Color(0.93, 0.95, 0.97)
 	var back := StyleBoxFlat.new()
 	back.bg_color = Color(0.075, 0.085, 0.1, 0.86)
@@ -2323,7 +2346,7 @@ func _draw_switch() -> void:
 	back.border_color = Color(1, 1, 1, 0.14)
 	back.anti_aliasing = true
 	_switch_pane.draw_style_box(back, pane)
-	_switch_pane.draw_string(font, pane.position + Vector2(18.0, 36.0) * k, "FUSION REACTOR", HORIZONTAL_ALIGNMENT_LEFT, -1, int(22.0 * k), ink)
+	_switch_pane.draw_string(font, pane.position + Vector2(18.0, 36.0) * k, String(KINDS[dev.kind]["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(22.0 * k), ink)
 	_switch_pane.draw_string(font, pane.position + Vector2(18.0, 57.0) * k, "POWER", HORIZONTAL_ALIGNMENT_LEFT, -1, int(16.0 * k), Color(ink.r, ink.g, ink.b, 0.6))
 	# The switch: a track with a knob at one end or the other.
 	var track := _switch_track()
@@ -2339,6 +2362,8 @@ func _draw_switch() -> void:
 	_switch_pane.draw_circle(knob_at, track.size.y * 0.5 - 6.0 * k, Color(0.96, 0.97, 0.98))
 	_switch_pane.draw_string(font, Vector2(track.end.x + 16.0 * k, track.get_center().y + 9.0 * k), "ON" if dev.on else "OFF", HORIZONTAL_ALIGNMENT_LEFT, -1,
 			int(28.0 * k), on_colour if dev.on else Color(ink.r, ink.g, ink.b, 0.7))
+	if not reactor:
+		return
 	# How hot it is, in the colours it glows.
 	var share := clampf(dev.temp / reactor_melts_at, 0.0, 1.0)
 	var bar := Rect2(pane.position + Vector2(18.0, 162.0) * k, Vector2(pane.size.x - 36.0 * k, 11.0 * k))
@@ -2397,7 +2422,7 @@ func restore(data: Dictionary) -> void:
 		var put := set_down(String(p["kind"]), p["at"], float(p.get("charge", 0.0)))
 		put.water = float(p.get("water", 0.0))
 		put.clean = float(p.get("clean", 0.0))
-		put.on = bool(p.get("on", false))
+		put.on = bool(p.get("on", String(p["kind"]) != "fusion_reactor"))
 		put.temp = float(p.get("temp", 20.0))
 	for line: Dictionary in data.get("cables", []):
 		var cable := _new_cable(bool(line.get("water", false)))

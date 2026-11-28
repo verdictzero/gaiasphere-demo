@@ -107,6 +107,11 @@ func _process(_d: float) -> bool:
 		_check("a hose with a loose end: the water pours out of it and no tank fills", _hose.spray != null and _hose.spray.emitting
 				and absf(_clean.water - _drank) < 0.01, "(%s)" % _pump.state)
 		_power.coil(_hose)
+		_pump.on = false
+		_drank = _clean.water
+	if _step == 580:
+		_check("switched off: the pump pumps nothing and draws nothing", absf(_clean.water - _drank) < 0.01 and _pump.flow == 0.0, "(%s)" % _pump.state)
+		_pump.on = true
 		_pump.wet = false
 		_drank = _clean.water
 	if _step == 640:
