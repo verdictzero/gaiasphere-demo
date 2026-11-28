@@ -426,7 +426,7 @@ func set_down(kind: String, at: Transform3D, charge := 0.0) -> Dev:
 	body.global_transform = at
 	body.set_meta(&"power_device", true)
 	devices.append(dev)
-	for grower in [get_node_or_null(^"../Flora"), get_node_or_null(^"../BerryBushes")]:
+	for grower in [get_node_or_null(^"../Flora"), get_node_or_null(^"../BerryBushes"), get_node_or_null(^"../Understory")]:
 		if grower != null:
 			# (Nothing grows under a part or within a good step of it: the grass and
 			# ferns would stand up through it and hide its sockets and its cables.)

@@ -155,7 +155,7 @@ func set_down(at: Transform3D) -> Node3D:
 	fire.global_transform = at
 	Fx.spawn(fire, "campfire_small", _fire_at, 0.75 * fire_width / 1.15)
 	_fires.append({"node": fire, "cooking": []})
-	for grower in [get_node_or_null(^"../Flora"), get_node_or_null(^"../BerryBushes")]:
+	for grower in [get_node_or_null(^"../Flora"), get_node_or_null(^"../BerryBushes"), get_node_or_null(^"../Understory")]:
 		if grower != null:
 			grower.call(&"clear_ground", at, Vector2(fire_width * 0.6, fire_width * 0.6))
 	return fire

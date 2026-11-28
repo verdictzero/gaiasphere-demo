@@ -21,6 +21,13 @@ uniform float wind_bend = 0.3;
 uniform float wind_flutter = 0.035;
 // The model's height, metres: the top of the bush swings its full share.
 uniform float height = 2.5;
+// A BUSH THE EYE IS IN IS NOT DRAWN. A big bush right in front of the camera is
+// a screen full of leaves; so (for the bushes that ask for it: 0 is "never")
+// one whose middle is within `near_full` metres of the eye thins out through the
+// same dither, and within `near_gone` it is not there. Both by the bush's own
+// size (its instance's scale), so a bigger one gives way from further off.
+uniform float near_gone = 0.0;
+uniform float near_full = 0.0;
 
 #include "res://shaders/SHADERINC_wind.gdshaderinc"
 #include "res://shaders/SHADERINC_lod_fade.gdshaderinc"
@@ -30,6 +37,11 @@ varying float grown;
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
 	grown = INSTANCE_CUSTOM.x;
+	if (near_full > 0.0) {
+		float size = length(MODEL_MATRIX[0].xyz);
+		vec3 eye = MAIN_CAM_INV_VIEW_MATRIX[3].xyz;
+		grown *= smoothstep(near_gone * size, near_full * size, distance(root.xz, eye.xz) + abs(eye.y - root.y - height * 0.5) * 0.5);
+	}
 	lod_keep = lod_fade_window(root, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
 	float up = clamp((VERTEX.y - root.y) / (height * length(MODEL_MATRIX[1].xyz)), 0.0, 1.0);
 	// Each bush in its own time, and its outer twigs a little out of step with its middle.

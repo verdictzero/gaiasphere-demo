@@ -366,7 +366,7 @@ func build(plan: Dictionary) -> Node3D:
 	piece.global_transform = at
 	(_buildings[b]["slots"] as Dictionary)[key] = piece
 	if item == "foundation" or item == "steps":
-		for grower in [get_node_or_null(^"../Flora"), get_node_or_null(^"../BerryBushes")]:
+		for grower in [get_node_or_null(^"../Flora"), get_node_or_null(^"../BerryBushes"), get_node_or_null(^"../Understory")]:
 			if grower != null:
 				grower.call(&"clear_ground", at, Vector2(1.3, 1.3))
 	# It drops into place.
