@@ -52,7 +52,7 @@ var _chunks: Array = []          # [the chunk's node, where it comes to rest, se
 var _chunk_looks: Array = []     # a material to each of the sheet's cells used for chunks
 ## The cells of the crystal sheet (eight across, four down, counted along the
 ## rows) that are good as chunks lying on the ground: whole pieces, big.
-const CHUNK_CELLS := [0, 1, 2, 3, 4, 5, 6, 7]
+const CHUNK_CELLS := [0, 1, 2, 3, 4, 5, 6, 7, 10, 12]
 const SHEET := "res://assets/crystal/crystal_bits.png"
 
 

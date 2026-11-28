@@ -9,7 +9,9 @@ square cell, for particles to pick from at random (scripts/fx/SCRIPT_debris.gd).
 Writes assets/debris/mech_bits.png: COLUMNS x COLUMNS cells of CELL pixels.
 And, the same way, the broken crystal (assets/crystal/source, photographed on
 green) as assets/crystal/crystal_bits.png, eight cells by four: what flies off
-gazebonium under the pickaxe. The
+gazebonium under the pickaxe. That sheet is left biggest piece first: its first
+cells are the big whole pieces, which are the chunks that lie on the ground to be
+gathered (SCRIPT_gazebonium.gd's CHUNK_CELLS). The
 magenta is keyed out and taken off the pieces' edges; each piece is whatever
 holds together in a photograph once the magenta is gone; the biggest
 COLUMNS * COLUMNS of them are kept, each fitted to its cell.
@@ -57,7 +59,7 @@ def pieces(path, screen="magenta"):
     return out
 
 
-def sheet_of(sources, screen, columns, rows, out, ground):
+def sheet_of(sources, screen, columns, rows, out, ground, mixed=True):
     found = []
     for path in sources:
         got = pieces(path, screen)
@@ -65,8 +67,11 @@ def sheet_of(sources, screen, columns, rows, out, ground):
         found += got
     found.sort(key=lambda p: -p[0])
     keep = [p[1] for p in found[:columns * rows]]
-    rng = np.random.default_rng(7)
-    rng.shuffle(keep)
+    # (Mixed up, so that any run of cells is a fair lot of pieces; or left biggest
+    # first, so that the first cells are the big ones.)
+    if mixed:
+        rng = np.random.default_rng(7)
+        rng.shuffle(keep)
     sheet = Image.new("RGBA", (columns * CELL, rows * CELL), ground + (0,))
     for i in range(columns * rows):
         piece = keep[i % len(keep)]
@@ -82,7 +87,7 @@ def sheet_of(sources, screen, columns, rows, out, ground):
 def main():
     sheet_of(sorted(SRC.glob("*.jpg")), "magenta", COLUMNS, COLUMNS, ROOT / "assets" / "debris" / "mech_bits.png", (90, 85, 80))
     sheet_of(sorted((ROOT / "assets" / "crystal" / "source").glob("*.jpg")), "green", 8, 4,
-             ROOT / "assets" / "crystal" / "crystal_bits.png", (150, 120, 190))
+             ROOT / "assets" / "crystal" / "crystal_bits.png", (150, 120, 190), mixed=False)
 
 
 if __name__ == "__main__":
