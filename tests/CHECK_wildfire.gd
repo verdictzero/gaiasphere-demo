@@ -32,7 +32,7 @@ func _fresh(enviro: FakeEnviro) -> Wildfire:
 	fire.set_process(false)
 	(fire.get("_rng") as RandomNumberGenerator).seed = 2027
 	# (No rain sent for, but in the test of that: the others are of the fire alone.)
-	fire.rain_after = Vector2(1e9, 1e9)
+	fire.rain_at = 1 << 30
 	enviro._now["rain"] = 0.0
 	return fire
 
@@ -98,20 +98,30 @@ func _initialize() -> void:
 	_check("heavy rain, 40 s: out", fire.burning.is_empty(), "(%d still burning)" % fire.burning.size())
 	_check("... and soaked ground will not light", not fire.ignite(Vector3(far_east * 4.0 + 6.0, 0, 0)))
 	fire.free()
-	# 3b. Rain is sent for, some while after a fire starts, and puts it out.
+	# 3b. A small fire brings no rain; a big one does, and it puts it out.
 	enviro._now["rain"] = 0.0
 	enviro.asked = ""
 	fire = _fresh(enviro)
-	fire.rain_after = Vector2(80.0, 140.0)
-	fire.burn_reach = 400.0
+	fire.rain_at = 70
+	fire.burn_reach = 14.0
 	fire.ignite(Vector3.ZERO)
-	var sent_at := -1.0
 	for step in 4 * 400:
 		fire.call(&"_burn", 0.25)
-		if sent_at < 0.0 and enviro.asked != "":
-			sent_at = float(step) * 0.25
-	_check("rain is sent for after a fire starts, and it is out", enviro.asked == "rain" and sent_at >= 80.0 and sent_at <= 141.0 and fire.burning.is_empty(),
-			"(asked for \"%s\" %.0f s after it was lit; %d still burning)" % [enviro.asked, sent_at, fire.burning.size()])
+	var small := int(_burnt(fire).size())
+	_check("a small fire burns out and no rain is sent for", enviro.asked == "" and fire.burning.is_empty() and small > 0 and small < 70,
+			"(%d squares burnt)" % small)
+	fire.free()
+	fire = _fresh(enviro)
+	fire.rain_at = 70
+	fire.burn_reach = 400.0
+	fire.ignite(Vector3.ZERO)
+	var size_at := -1
+	for step in 4 * 500:
+		fire.call(&"_burn", 0.25)
+		if size_at < 0 and enviro.asked != "":
+			size_at = int(fire.get("_taken"))
+	_check("a big one: rain is sent for when it has taken 70 squares, and it is out", enviro.asked == "rain" and size_at >= 70 and size_at < 90 and fire.burning.is_empty(),
+			"(asked for \"%s\" at %d squares; %d still burning)" % [enviro.asked, size_at, fire.burning.size()])
 	fire.free()
 	# 4. Water thrown on it.
 	enviro._now["rain"] = 0.0

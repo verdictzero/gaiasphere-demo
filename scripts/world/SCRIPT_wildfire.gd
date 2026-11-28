@@ -30,8 +30,9 @@ extends Node3D
 # some tens of metres across (longer downwind), not the island; and one lit at
 # its edge is a new fire, with its own reach.
 #
-# AND RAIN ALWAYS COMES. Some while after a fire starts (`rain_after` seconds,
-# give or take), if it is still burning and it is not raining already, the
+# AND A BIG FIRE BRINGS RAIN. A small fire is left to burn itself out. Once a
+# fire has taken `rain_at` squares (counted from when the first of them was lit
+# to when the last is out), and it is still burning and not raining already, the
 # weather is turned to rain: it comes over as weather does (a front, from
 # upwind) and puts out what is left.
 #
@@ -84,8 +85,9 @@ extends Node3D
 ## How far from where it was lit a fire can get, metres, however the wind blows:
 ## it weakens all the way out and at this distance sets light to nothing more.
 @export var burn_reach := 60.0
-## Seconds after a fire starts that the rain is sent for (the least and the most).
-@export var rain_after := Vector2(80.0, 140.0)
+## How many squares a fire must have taken before the rain is sent for (each is
+## four metres square: 70 of them is a patch some thirty-five metres across).
+@export var rain_at := 70
 ## Harm a second to someone standing in it.
 @export var burn_harm := 9.0
 ## The share of a storm's bolts that light the wood.
@@ -134,7 +136,8 @@ var _wind := Vector2.ZERO
 var _cold: Array = []            # [square, when it burnt out]: lately burnt, for the smoulder
 var _water: Node
 var _sent := 0.0                 # seconds since the picture was last sent
-var _rain_due := -1.0            # when (by `_clock`) the rain is to be sent for; under 0, none is owed
+var _taken := 0                  # squares lit since there was last no fire at all
+var _rain_sent := false          # the rain has been sent for, for this fire
 const DRIES := 0.012             # how much of its wet a square loses a second
 const EVERY := 0.5               # seconds between one look at a burning square and the next
 var _push := PackedFloat32Array([1, 1, 1, 1, 1, 1, 1, 1])     # the wind's hand in each of the eight ways (NEAR)
@@ -276,8 +279,6 @@ func ignite(at: Vector3) -> bool:
 	# fire started is not a fire that fizzles more often than not.)
 	cells[sq].keen = true
 	cells[sq].came = 0
-	if _rain_due < 0.0:
-		_rain_due = _clock + _rng.randf_range(rain_after.x, rain_after.y)
 	return true
 
 
@@ -290,6 +291,7 @@ func _light(sq: Vector2i) -> bool:
 	if burning.size() >= most_burning:
 		return false
 	c.heat = 0.12
+	_taken += 1
 	burning.append(sq)
 	_mark(sq, c)
 	_once("ignite", sq, 1.6, 70.0)
@@ -444,12 +446,13 @@ func _weather(dt: float) -> void:
 		if power != null:
 			for jet: Array in power.call(&"jets"):
 				douse(_landing(power, jet[0], jet[1], float(Power.JET_SPEED)), 2.6, 0.5 * dt / 0.25)
-	# THE RAIN THAT IS OWED: sent for when its time comes, if there is still a fire
-	# and it is not raining; and nothing owed once the fire is out.
+	# THE RAIN A BIG FIRE BRINGS: sent for once it has taken enough squares, if it
+	# is still burning and not raining; and the count begun again once it is out.
 	if burning.is_empty():
-		_rain_due = -1.0
-	elif _rain_due >= 0.0 and _clock >= _rain_due:
-		_rain_due = -1.0
+		_taken = 0
+		_rain_sent = false
+	elif not _rain_sent and _taken >= rain_at:
+		_rain_sent = true
 		if _rain < 0.3 and _enviro != null and _enviro.has_method(&"set_weather"):
 			_enviro.call(&"set_weather", "rain", 45.0)
 	# The lately burnt are lately burnt for a minute and a half.
