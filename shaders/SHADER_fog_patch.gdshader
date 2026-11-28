@@ -14,6 +14,13 @@ uniform float near_fade = 26.0;
 uniform float sun_colour = 1.35;
 uniform float far_start = 260.0;
 uniform float far_end = 360.0;
+// NO BANK NEAR THE EYE. A bank is a few flat sheets turned to the camera, and
+// close to that shows: they swing as you turn and you walk through a picture. So a
+// bank whose MIDDLE is within `near_end` metres of the eye is fading, and within
+// `near_start` it is not there at all (the whole bank by its middle, not each
+// sheet by its own distance: it goes as one thing, a long way off).
+uniform float near_start = 75.0;
+uniform float near_end = 135.0;
 
 global uniform vec3 enviro_light_dir;
 global uniform vec4 enviro_light_color;
@@ -23,10 +30,12 @@ global uniform vec4 enviro_wind;
 
 varying float seed;
 varying vec3 world_centre;
+varying float keep_near;
 
 void vertex() {
 	seed = INSTANCE_CUSTOM.x;
 	world_centre = MODEL_MATRIX[3].xyz;
+	keep_near = smoothstep(near_start, near_end, distance(world_centre.xz, INV_VIEW_MATRIX[3].xz));
 	// Billboarded to the camera's PLANE, not toward its position: every sheet lies
 	// parallel to the screen, so sheets do not fan round as the player walks past
 	// them, and none is ever seen edge-on. Kept upright.
@@ -56,7 +65,7 @@ void fragment() {
 	// Close to, the bank thins away and is gone (culled) by the time the camera is in
 	// it. A smooth fade, not a screen-door dither: on a sheet that is already
 	// translucent, a dither shows as a field of dots.
-	a *= smoothstep(near_fade * 0.3, near_fade, here);
+	a *= smoothstep(near_fade * 0.3, near_fade, here) * keep_near;
 	if (a < 0.004) {
 		discard;
 	}

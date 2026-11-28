@@ -90,6 +90,7 @@ var _hover := -1
 var _craft_hover := -1
 var _tab := 0                # the crafting menu's tab
 var _tab_hover := -1
+var _reticle: Control
 ## True while the menu that is up is the crafting one (and `menu_open` with it).
 static var crafting := false
 var _made := -1              # the recipe just made, and how long ago: its row flashes
@@ -129,6 +130,18 @@ func _ready() -> void:
 	_view.draw.connect(_draw_view)
 	_view.gui_input.connect(_on_gui_input)
 	add_child(_view)
+	# THE POINTER: a small pale dot with a dark rim in the middle of the screen,
+	# where the eye is pointed (what is looked at is what is worked, plugged, cut).
+	_reticle = Control.new()
+	_reticle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reticle.draw.connect(func() -> void:
+		var k := UiFit.scale(_reticle.size)
+		var mid := _reticle.size * 0.5
+		_reticle.draw_circle(mid, 3.6 * k, Color(0, 0, 0, 0.28))
+		_reticle.draw_circle(mid, 2.2 * k, Color(1, 1, 1, 0.62)))
+	add_child(_reticle)
+	move_child(_reticle, 0)
 
 
 func _exit_tree() -> void:
@@ -136,6 +149,8 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
+	_reticle.visible = not (menu_open or GraphicsMenu.menu_open or EnvironmentMenu.menu_open or OptionsMenu.menu_open
+			or MapMenu.menu_open or TitleMenu.menu_open or UniTruck.driving)
 	var want := 1.0 if menu_open else 0.0
 	if _shown != want:
 		_shown = move_toward(_shown, want, delta * 7.0)

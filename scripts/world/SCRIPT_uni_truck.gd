@@ -979,6 +979,9 @@ func _jet(tex: Texture2D, at: Vector3, size: float, speed: float, life: float, a
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	# (Drawn after the water, which is see-through too and would otherwise be drawn
+	# over a flame that has water behind it.)
+	mat.render_priority = 4
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	mat.vertex_color_use_as_albedo = true
 	mat.albedo_texture = tex

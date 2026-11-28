@@ -119,6 +119,10 @@ class Line extends RefCounted:
 	var pts := PackedVector3Array()
 	var old := PackedVector3Array()
 	var mark := PackedVector3Array()      # where it was when last looked at for stillness
+	var reel := 0.0                       # seconds it may still go on taking its slack in
+	var reel_wait := 0                    # steps to the next look at its slack
+	var tight := 0                        # steps on end it has been found pulled tight
+	var box := AABB()                     # what holds all of it (for finding it under the eye)
 	var node: MeshInstance3D
 	var plugs: Array = []
 	var live := true
@@ -218,8 +222,25 @@ func carrying() -> bool:
 	return _carry != null
 
 
+## The frame in which the other button (right click) last took a cable up: the
+## hand's own use of that button stands aside for it (SCRIPT_sword_play.gd).
+static var alt_frame := -10
+
+
 func _input(event: InputEvent) -> void:
-	if not event.is_action_pressed(&"wv_turn") or _menus():
+	if _menus():
+		return
+	# THE OTHER BUTTON (right click) on a cable takes the whole cable up, wherever
+	# along it the eye is; so does the turn key.
+	if (event.is_action_pressed(&"wv_charge") or event.is_action_pressed(&"wv_turn")) and not carrying() and holding() == "":
+		var cam := get_viewport().get_camera_3d()
+		var cable: Line = cable_at(cam.global_position, -cam.global_basis.z) if cam != null else null
+		if cable != null:
+			coil(cable)
+			alt_frame = Engine.get_process_frames()
+			get_viewport().set_input_as_handled()
+			return
+	if not event.is_action_pressed(&"wv_turn"):
 		return
 	if carrying():
 		coil(_carry)
@@ -305,7 +326,7 @@ static func model(kind: String, plain := false) -> Node3D:
 	if kind == "solar_panel":
 		# AS THE PART IS LAYERED: the box; on it the SHAFT (the support), which turns
 		# about the upright; on the shaft the actuator, and on that the panel, which
-		# TILT about the one level axis along the panel's length. Two turns at two
+		# TILT about the actuator's own axle (the cylinder, lying along Z). Two turns at two
 		# places, one axis each.
 		var shaft := Node3D.new()
 		shaft.name = "Shaft"
@@ -805,6 +826,9 @@ func _wake(cable: Line) -> void:
 	cable["live"] = true
 	cable["still"] = 0.0
 	cable["age"] = 0.0
+	cable.reel = 15.0
+	cable.reel_wait = 20
+	cable.tight = 0
 
 
 ## Where an end's plug is, in the world.
@@ -1001,6 +1025,8 @@ func _step_cable(cable: Line, dt: float) -> float:
 	var floor_at := PackedFloat32Array()
 	floor_at.resize(n)
 	var touching := PackedInt32Array()
+	# (What lies on something drags on it; less while the cable is taking itself in.)
+	var drag := 0.2 if cable.reel > 0.0 and not held else 0.55
 	for round_i in 2:
 		for pass_i in (8 if round_i == 0 else 3):
 			pts[0] = a
@@ -1033,7 +1059,7 @@ func _step_cable(cable: Line, dt: float) -> float:
 				if not hit.is_empty():
 					var on: Vector3 = (hit["position"] as Vector3) + (hit["normal"] as Vector3) * THICK
 					pts[i] = on
-					old[i] = old[i].lerp(on, 0.55)
+					old[i] = old[i].lerp(on, drag)
 					touching.append(i)
 					was[i] = on
 		else:
@@ -1058,11 +1084,11 @@ func _step_cable(cable: Line, dt: float) -> float:
 			var g := floor_at[i]
 			if p.y < g:
 				p.y = g
-				if round_i == 1 and Vector2(p.x - was[i].x, p.z - was[i].z).length_squared() < 0.000012:
+				if round_i == 1 and cable.reel <= 0.0 and Vector2(p.x - was[i].x, p.z - was[i].z).length_squared() < 0.000012:
 					p.x = was[i].x
 					p.z = was[i].z
 				var before := old[i]
-				old[i] = Vector3(lerpf(before.x, p.x, 0.55), p.y, lerpf(before.z, p.z, 0.55))
+				old[i] = Vector3(lerpf(before.x, p.x, drag), p.y, lerpf(before.z, p.z, drag))
 			pts[i] = p
 	# NO LENGTH OF IT MAY HAVE SOMETHING BETWEEN ITS TWO ENDS (a corner, an edge, a
 	# post: its points either side and the thing in the middle). A length that
@@ -1134,6 +1160,10 @@ func _draw_cable(cable: Line) -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	for e in 2:
 		(cable["plugs"][e] as Node3D).global_transform = _end_frame(cable, e).scaled_local(Vector3.ONE * SCALE)
+	var box := AABB(pts[0], Vector3.ZERO)
+	for p: Vector3 in pts:
+		box = box.expand(p)
+	cable.box = box
 
 
 func _run_cables(delta: float) -> void:
@@ -1151,6 +1181,8 @@ func _run_cables(delta: float) -> void:
 				break
 		if not cables.has(cable):
 			continue
+		if cable != _carry and steps > 0 and cable.reel > 0.0:
+			_take_in(cable, steps)
 		_draw_cable(cable)
 		if cable == _carry or steps == 0:
 			continue
@@ -1159,6 +1191,8 @@ func _run_cables(delta: float) -> void:
 		var dt := float(steps) / 60.0
 		# (Still: nowhere has it gone four centimetres from where it was when last
 		# marked. A cable lying on things is never quite at rest step to step.)
+		if cable.reel > 0.0:
+			continue                      # (still taking its slack in: not yet to be set)
 		cable["age"] = float(cable["age"]) + dt
 		cable["still"] = float(cable["still"]) + dt
 		var far := cable.mark.size() != cable.pts.size()
@@ -1174,6 +1208,70 @@ func _run_cables(delta: float) -> void:
 			cable["live"] = false
 			_stamp += 1
 			cable["old"] = (cable["pts"] as PackedVector3Array).duplicate()
+
+
+## A CABLE OUT OF THE HAND TAKES ITS OWN SLACK IN. What was paid out walking about
+## is more than the run needs: loops on the ground, a long way round. So while it
+## settles it is shortened, a point at a time (the most folded place first), and
+## the rest pulls up after it; when taking one more out leaves it pulled tight
+## (round whatever it lies against) and it stays tight, that is the length it
+## needs, and a little is given back so that it lies easy and not like a wire.
+func _take_in(cable: Line, steps: int) -> void:
+	cable.reel -= float(steps) / 60.0
+	cable.reel_wait -= steps
+	var n := cable.pts.size()
+	if n <= 7:
+		cable.reel = 0.0
+	if cable.reel <= 0.0 or cable.reel_wait > 0:
+		return
+	var total := 0.0
+	for i in n - 1:
+		total += cable.pts[i].distance_to(cable.pts[i + 1])
+	# (One point out of a taut cable leaves it a whole length short: half of that
+	# is the line between slack that has been taken up and a cable with none.)
+	if total > float(n - 1) * SEG * (1.0 + 0.5 / float(n - 1)):
+		cable.tight += steps
+		if cable.tight > 80:
+			var give := 2 + int(float(n) * 0.05)
+			var mid := n / 2
+			for k in give:
+				cable.pts.insert(mid, cable.pts[mid])
+				cable.old.insert(mid, cable.old[mid])
+			cable.reel = 0.0
+			cable.age = 0.0
+		return
+	cable.tight = 0
+	var at := -1
+	var least := 1e9
+	for i in range(3, n - 3):
+		var d := cable.pts[i - 1].distance_squared_to(cable.pts[i + 1])
+		if d < least:
+			least = d
+			at = i
+	if at < 0:
+		cable.reel = 0.0
+		return
+	cable.pts.remove_at(at)
+	cable.old.remove_at(at)
+	cable.reel_wait = 3
+
+
+## The cable under the eye (some length of it within a hand's breadth of where
+## the eye is pointed, in reach), or null.
+func cable_at(from: Vector3, dir: Vector3) -> Line:
+	var to := from + dir.normalized() * (plug_reach + 1.5)
+	var best: Line = null
+	var nearest := 0.2
+	for cable: Line in cables:
+		if cable == _carry or not cable.box.grow(0.3).intersects_segment(from, to):
+			continue
+		for i in cable.pts.size() - 1:
+			var near := Geometry3D.get_closest_points_between_segments(from, to, cable.pts[i], cable.pts[i + 1])
+			var d := near[0].distance_to(near[1])
+			if d < nearest:
+				nearest = d
+				best = cable
+	return best
 
 
 # ------------------------------------------------------------------ the circuits
@@ -1312,9 +1410,13 @@ func _show_power(delta: float) -> void:
 			if sun > 0.05:
 				var local := (dev.node.global_basis.inverse() * sun_dir).normalized()
 				if Vector2(local.x, local.z).length() > 0.05:
-					dev.shaft.rotation.y = lerp_angle(dev.shaft.rotation.y, atan2(local.x, local.z), clampf(delta * 0.5, 0.0, 1.0))
+					dev.shaft.rotation.y = lerp_angle(dev.shaft.rotation.y, atan2(-local.z, local.x), clampf(delta * 0.5, 0.0, 1.0))
 				lean = minf(acos(clampf(local.y, -1.0, 1.0)), deg_to_rad(58.0))
-			dev.tilt.rotation.x = lerp_angle(dev.tilt.rotation.x, lean, clampf(delta * 0.5, 0.0, 1.0))
+			# (The panel pitches ABOUT THE ACTUATOR'S OWN AXLE: the actuator is a
+			# cylinder lying along the part's Z, and that is the hinge. Pitched about
+			# Z, the panel's face leans toward the shaft's +X, which is what the shaft
+			# turns to the sun.)
+			dev.tilt.rotation.z = lerp_angle(dev.tilt.rotation.z, -lean, clampf(delta * 0.5, 0.0, 1.0))
 
 
 ## HOW MUCH OF A PANEL THE SUN REACHES, 0..1, for one standing at `frame` (its
@@ -1442,7 +1544,7 @@ func _say() -> void:
 			"start", "plug":
 				text = "PLUG INTO THE %s" % String(KINDS[plan["dev"]["kind"]]["name"])
 			"take":
-				text = "TAKE THE PLUG"
+				text = "TAKE THE PLUG   ·   RIGHT CLICK: TAKE THE CABLE UP"
 			"drop":
 				text = "PUT THE PLUG DOWN   ·   TURN: COIL THE CABLE UP"
 		# THE GHOST OF THE PLUG, where using would put it: in the socket looked at,
@@ -1460,6 +1562,9 @@ func _say() -> void:
 			if dev != null and String(dev["state"]) != "":
 				var about := "%s: %s" % [String(KINDS[dev["kind"]]["name"]), String(dev["state"])]
 				text = about if text == "" else "%s   ·   %s" % [text, about]
+	if text == "" and cam != null and not _menus() and not carrying() and holding() == "" \
+			and cable_at(cam.global_position, -cam.global_basis.z) != null:
+		text = "RIGHT CLICK: TAKE THE CABLE UP"
 	# A panel in hand: how much sun there is where it would stand.
 	if text == "" and holding() == "solar_panel" and not _plan.is_empty() and bool(_plan["free"]):
 		_ghost_sun_wait -= get_process_delta_time()

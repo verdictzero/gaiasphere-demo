@@ -240,7 +240,8 @@ func _process(delta: float) -> void:
 		return
 	var hold := Input.is_action_pressed(&"wv_charge") and _bladed()
 	if not _swinging() and not _charging:
-		if hold and Input.is_action_just_pressed(&"wv_charge"):
+		# (A right click that has just taken a cable up is not a blow begun.)
+		if hold and Input.is_action_just_pressed(&"wv_charge") and Engine.get_process_frames() - Power.alt_frame > 2:
 			_charging = true
 			_charge = 0.0
 		elif Input.is_action_just_pressed(&"wv_attack") and _mouse_ready():

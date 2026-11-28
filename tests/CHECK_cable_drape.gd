@@ -48,7 +48,13 @@ func _process(_d: float) -> bool:
 			pts.append(p0.lerp(p1, t) + Vector3(0, 3.0 * sin(PI * t), 0))
 		_line.pts = pts
 		_line.old = pts.duplicate()
-	if _step == 480:
+		_power.call(&"_wake", _line)
+	if _line != null and _step < 1100 and _step % 60 == 0:
+		var total := 0.0
+		for i in _line.pts.size() - 1:
+			total += _line.pts[i].distance_to(_line.pts[i + 1])
+		print("reel: step %d: %d points, %.3f m over its own length, reel %.1f, tight %d" % [_step, _line.pts.size(), total - float(_line.pts.size() - 1) * Power.SEG, _line.reel, _line.tight])
+	if _step == 1100:
 		var inside := 0
 		var on_top := 0
 		var under := 0
@@ -61,6 +67,7 @@ func _process(_d: float) -> bool:
 				on_top += 1
 			if absf(p.x) < 0.7:
 				print("drape:   %.2f across, %.2f up" % [p.x, p.y])
+		print("drape: the cable is %.1f m long now (%.1f m let fall, 8.4 m the shortest way over the wall)" % [float(_line.pts.size() - 1) * Power.SEG, 12.0])
 		print("drape: %s  %d inside the wall, %d under the floor, %d on the wall's top, set %s (age %.1f)" % [
 				"ok" if inside == 0 and under == 0 and on_top > 0 else "FAIL", inside, under, on_top, not _line.live, _line.age])
 		# A SECOND CABLE let fall across the first where that lies on the floor.
@@ -76,7 +83,7 @@ func _process(_d: float) -> bool:
 			pts.append(p0.lerp(p1, t) + Vector3(0, 1.0 * sin(PI * t), 0))
 		_cross.pts = pts
 		_cross.old = pts.duplicate()
-	if _step == 960:
+	if _step == 1700:
 		var nearest := 1e9
 		var top := 0.0
 		for p: Vector3 in _cross.pts:
