@@ -47,7 +47,6 @@ const ROW := [
 	[&"wv_map", "MAP"],
 	[&"wv_environment", "ENV"],
 	[&"wv_graphics", "GFX"],
-	[&"wv_fly", "FLY"],
 	[&"wv_light", "LIGHT"],
 	[&"wv_bag", "BAG"],
 	[&"wv_craft", "CRAFT"],

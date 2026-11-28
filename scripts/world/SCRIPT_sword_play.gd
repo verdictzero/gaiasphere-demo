@@ -123,6 +123,10 @@ func _ready() -> void:
 		var pad := InputEventJoypadButton.new()
 		pad.button_index = JOY_BUTTON_X
 		InputMap.action_add_event(&"wv_attack", pad)
+		# INTERACT, a button of its own on the controller: Y uses whatever is looked at.
+		var interact := InputEventJoypadButton.new()
+		interact.button_index = JOY_BUTTON_Y
+		InputMap.action_add_event(&"wv_attack", interact)
 	if not InputMap.has_action(&"wv_charge"):
 		InputMap.add_action(&"wv_charge", 0.3)
 		var rmb := InputEventMouseButton.new()

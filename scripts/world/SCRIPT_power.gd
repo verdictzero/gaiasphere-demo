@@ -16,6 +16,15 @@ extends Node3D
 #                 leaves the head, and the arc it can fire through, are kept
 #                 here for that: `muzzle`, CIWS_ARC.)
 #
+#   fusion reactor  makes a great deal of power when it is SWITCHED ON (look at
+#                 it and use it; the switch is shown at the left of the screen).
+#                 It must be COOLED: water must reach it by hose, from a pump
+#                 that is running or from a tank with water in it (which it
+#                 uses up). Switched on without, it heats: it glows from its
+#                 foot up, dull red to white, and when it is hot enough IT
+#                 EXPLODES (SCRIPT_blast.gd): a mushroom cloud, parts thrown,
+#                 the wood round it set alight, anything built near it gone.
+#
 # AND WATER, which is plumbed the same way with its own parts and its own lines:
 #
 #   water pump     stood HALF UNDER WATER and given power, pushes water out of
@@ -84,6 +93,18 @@ extends Node3D
 @export var tank_holds := 100.0
 @export var drink_takes := 5.0
 @export var drink_gives := Vector2(10.0, 32.0)
+## THE REACTOR. What it makes switched on; the water it wants a second to stay
+## cool; the temperature it runs at cooled, and the one it goes up at; how fast it
+## heats uncooled and cools again, degrees a second; how far its blast sets the
+## wood alight and how far it wrecks what is built.
+@export var reactor_power := 40.0
+@export var reactor_drinks := 1.0
+@export var reactor_runs_at := 320.0
+@export var reactor_melts_at := 2400.0
+@export var reactor_heats := 55.0
+@export var reactor_cools := 90.0
+@export var blast_fire := 40.0
+@export var blast_wrecks := 10.0
 ## Nights of one light that a full battery holds.
 @export var battery_nights := 2.0
 
@@ -115,6 +136,12 @@ const KINDS := {
 	# sockets and ports 1.5 up from its foot: "ports" lists them, each the way it
 	# faces and "power" (a socket, 1.04 out to its floor) or "water" (a brass
 	# fitting, PORT_OUT out to where a plug's shoulder sits).
+	# (Its sockets and ports are two a side, 1.2 either way of the side's middle as
+	# made, in faces 2.4 out: "ports" has that as a third number.)
+	"fusion_reactor": {"name": "FUSION REACTOR", "stand": 0.0, "box": [Vector3(2.4, 2.4, 2.4), Vector3(0, 1.2, 0)], "port_y": 0.6,
+		"port_out": {"water": 2.4, "power": 2.04},
+		"ports": [[Vector3(1, 0, 0), "water", 1.2], [Vector3(1, 0, 0), "water", -1.2], [Vector3(-1, 0, 0), "water", 1.2], [Vector3(-1, 0, 0), "water", -1.2],
+			[Vector3(0, 0, 1), "power", 1.2], [Vector3(0, 0, 1), "power", -1.2], [Vector3(0, 0, -1), "power", 1.2], [Vector3(0, 0, -1), "power", -1.2]]},
 	"water_pump": {"name": "WATER PUMP", "stand": 0.903, "box": [Vector3(1.34, 2.14, 1.25), Vector3(0, 0.168, 0)], "port_y": 0.75,
 		"ports": [[Vector3(1, 0, 0), "water"], [Vector3(0, 0, 1), "power"], [Vector3(0, 0, -1), "power"]]},
 	"water_filter": {"name": "WATER FILTER", "stand": 0.9075, "box": [Vector3(1.34, 2.23, 1.25), Vector3(0, 0.207, 0)], "port_y": 0.75,
@@ -125,7 +152,7 @@ const KINDS := {
 		"ports": [[Vector3(1, 0, 0), "water"], [Vector3(-1, 0, 0), "water"], [Vector3(0, 0, 1), "power"], [Vector3(0, 0, -1), "power"]]},
 }
 ## What each piece of the kit a kind is drawn from is called.
-const PIECE_OF := {"water_pump": "water_pump", "water_filter": "water_filter", "water_junction": "water_junction", "water_tank": "water_tank"}
+const PIECE_OF := {"fusion_reactor": "fusion_reactor", "water_pump": "water_pump", "water_filter": "water_filter", "water_junction": "water_junction", "water_tank": "water_tank"}
 ## How far out from a box's middle the floor of a socket is: the face is a metre
 ## out as the kit was made, the socket's well 0.2 deep, and the prongs' own holes
 ## go on in from there. A plug's shoulder sits on that floor, its prongs in the holes.
@@ -165,6 +192,10 @@ class Dev extends RefCounted:
 	var pours := 0.0              # water it is moving now, a second
 	var spray: GPUParticles3D     # a pump with nothing on its outlet: the water it throws
 	var note := ""                # what it is doing about water, said
+	var on := false               # a reactor: switched on
+	var temp := 20.0              # ... its temperature, degrees
+	var cooled := 0.0             # ... how much of the water it wants it is getting, 0..1
+	var hot: Array = []           # ... its mesh instances that glow with it
 
 
 ## A cable: its two ends (each {"dev", "socket"}, or {"hand"}, or {"at"} lying
@@ -210,6 +241,8 @@ var _step_left := 0.0
 var _sun_wait := 0.0
 var _plug_ghost: MeshInstance3D
 var _hose_mat: StandardMaterial3D
+var _hot_mat: ShaderMaterial
+var _switch_pane: Control
 var _drop_tex: Texture2D
 var _water_tick := 0.0
 var _meters: Control
@@ -254,6 +287,14 @@ func _ready() -> void:
 	_hint.offset_right = 500.0
 	_hint.visible = false
 	layer.add_child(_hint)
+	# THE SWITCH: at the left of the screen while a reactor is the part the meters
+	# are for. Worked by using the reactor (look at it); and, where there is a
+	# pointer or a finger, by pressing the switch itself.
+	_switch_pane = Control.new()
+	_switch_pane.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_switch_pane.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_switch_pane.draw.connect(_draw_switch)
+	layer.add_child(_switch_pane)
 	_meters = Control.new()
 	_meters.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_meters.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -293,11 +334,26 @@ func carrying() -> bool:
 ## The frame in which the other button (right click) last took a cable up: the
 ## hand's own use of that button stands aside for it (SCRIPT_sword_play.gd).
 static var alt_frame := -10
+var _switched_at := 0
 
 
 func _input(event: InputEvent) -> void:
 	if _menus():
 		return
+	# A press on the switch itself, where there is a pointer on the screen or a finger.
+	if _meter_dev != null and _meter_dev.kind == "fusion_reactor" and devices.has(_meter_dev):
+		var at := Vector2.INF
+		if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
+			at = (event as InputEventScreenTouch).position
+		elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT \
+				and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			at = (event as InputEventMouseButton).position
+		if at != Vector2.INF and _switch_track().grow(14.0).has_point(at) and Time.get_ticks_msec() - _switched_at > 300:
+			_switched_at = Time.get_ticks_msec()
+			_meter_dev.on = not _meter_dev.on
+			_tick = 0.0
+			get_viewport().set_input_as_handled()
+			return
 	# THE OTHER BUTTON (right click) on a cable takes the whole cable up, wherever
 	# along it the eye is; so does the turn key.
 	if (event.is_action_pressed(&"wv_charge") or event.is_action_pressed(&"wv_turn")) and not carrying() and holding() == "":
@@ -427,10 +483,12 @@ func _socket_list(kind: String) -> Array:
 	var out: Array = []
 	var box: Array = KINDS[kind]["box"]
 	if KINDS[kind].has("ports"):
+		var far: Dictionary = KINDS[kind].get("port_out", {"water": PORT_OUT, "power": 1.04})
 		for port: Array in KINDS[kind]["ports"]:
-			var water := String(port[1]) == "water"
-			out.append({"at": Vector3(0, float(KINDS[kind]["port_y"]), 0) + (port[0] as Vector3) * ((PORT_OUT if water else 1.04) * SCALE),
-				"way": port[0], "cable": null, "medium": String(port[1])})
+			var way: Vector3 = port[0]
+			var along := float(port[2]) if port.size() > 2 else 0.0
+			out.append({"at": Vector3(0, float(KINDS[kind]["port_y"]), 0) + (way * float(far[String(port[1])]) + way.cross(Vector3.UP) * along) * SCALE,
+				"way": way, "cable": null, "medium": String(port[1])})
 		return out
 	if kind == "laser_ciws":
 		# Two a side, a metre (as made) either way of the side's middle; the wells
@@ -497,6 +555,18 @@ func set_down(kind: String, at: Transform3D, charge := 0.0) -> Dev:
 		body.add_child(head)
 	elif kind == "water_pump":
 		dev.wet = _half_under(at.origin)
+	elif kind == "fusion_reactor":
+		# Its near levels in the shader that glows with its heat.
+		if _hot_mat == null:
+			_hot_mat = ShaderMaterial.new()
+			_hot_mat.shader = load("res://shaders/SHADER_hot_metal.gdshader")
+			_hot_mat.set_shader_parameter("albedo_tex", load(PowerKit.FOLDER + "power_reactor_basecolor.jpg"))
+			_hot_mat.set_shader_parameter("orm_tex", load(PowerKit.FOLDER + "power_reactor_orm.jpg"))
+			_hot_mat.set_shader_parameter("height", 4.8 * SCALE)
+		var levels := body.find_children("*", "MeshInstance3D", true, false)
+		for k in mini(int(PowerKit.about("fusion_reactor").get("textured", 2)), levels.size()):
+			(levels[k] as MeshInstance3D).material_override = _hot_mat
+			dev.hot.append(levels[k])
 	elif kind == "solar_panel":
 		dev.sun = sun_share(at)
 		dev.tilt = body.find_child("Tilt", true, false) as Node3D
@@ -576,6 +646,38 @@ func remove(dev: Dev) -> void:
 	_tick = 0.0
 
 
+## A part broken up: bits of machine thrown and a cloud of dust, where it stood.
+func _wreckage(dev: Dev, pieces := 16, speed := 5.5) -> void:
+	var at := dev.node.global_position + Vector3(0, float((KINDS[dev.kind]["box"][0] as Vector3).y) * 0.5, 0)
+	MechDebris.burst(self, at, pieces, speed)
+	Fx.spawn(self, "dust_cloud", dev.node.global_position + Vector3(0, 0.2, 0), 1.6)
+
+
+## A REACTOR GOES UP: the blast and its cloud; the reactor and everything built
+## within `blast_wrecks` of it gone (in pieces, nothing given back); the wood set
+## alight out to `blast_fire`; and whoever is near hurt by how near.
+func detonate(reactor: Dev) -> void:
+	var at := reactor.node.global_position
+	Blast.detonate(self, at)
+	for dev: Dev in devices.duplicate():
+		if dev.node.global_position.distance_to(at) <= blast_wrecks:
+			if dev != reactor:
+				_wreckage(dev, 24, 16.0)
+			remove(dev)
+	var fire := get_node_or_null(^"../Wildfire")
+	if fire != null and fire.has_method(&"ignite"):
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		for k in 22:
+			var a := rng.randf() * TAU
+			fire.call(&"ignite", at + Vector3(cos(a), 0, sin(a)) * sqrt(rng.randf()) * blast_fire)
+	if _explorer != null and not Vitals.debug:
+		var d := _explorer.global_position.distance_to(at)
+		var vitals := get_node_or_null(^"../Vitals")
+		if vitals != null and d < blast_fire * 1.4:
+			vitals.call(&"hurt", 170.0 * (1.0 - d / (blast_fire * 1.4)), "THE REACTOR WENT UP")
+
+
 ## The axe on a part: true if one was hit.
 func strike(from: Vector3, dir: Vector3) -> bool:
 	var hit := _ray(from, dir, 4.5)
@@ -586,6 +688,7 @@ func strike(from: Vector3, dir: Vector3) -> bool:
 		return false
 	if _bag != null:
 		_bag.add(String(dev["kind"]), 1)
+	_wreckage(dev)
 	remove(dev)
 	return true
 
@@ -633,6 +736,9 @@ func _aim(from: Vector3, dir: Vector3) -> Dictionary:
 		return {"do": "drop", "hit": hit}
 	if socket >= 0 and _holding_cable():
 		return {"do": "start", "dev": dev, "socket": socket}
+	# A reactor, and nothing in hand to plumb or build with: its switch.
+	if dev != null and dev.kind == "fusion_reactor" and holding() == "" and not _holding_cable():
+		return {"do": "switch", "dev": dev}
 	# A tank with water in it, and nothing in hand to plumb with: a drink.
 	if dev != null and dev.kind == "water_tank" and dev.water >= drink_takes * 0.5 and holding() == "" and not _holding_cable():
 		return {"do": "drink", "dev": dev}
@@ -670,6 +776,9 @@ func use_label() -> String:
 			return "DROP"
 		"drink":
 			return "DRINK"
+		"switch":
+			var looked := _metered()
+			return "SWITCH OFF" if looked != null and looked.on else "SWITCH ON"
 	return "USE"
 
 
@@ -699,6 +808,10 @@ func try_use(from: Vector3, dir: Vector3) -> bool:
 			return true
 		"drink":
 			return drink(plan["dev"] as Dev)
+		"switch":
+			(plan["dev"] as Dev).on = not (plan["dev"] as Dev).on
+			_tick = 0.0
+			return true
 	return false
 
 
@@ -1461,6 +1574,54 @@ func _water(dt: float) -> void:
 							tank.clean += got
 					pump.note = "pumping %.1f a second" % moves
 		_set_spray(pump, throws)
+	# THE REACTORS: cooled by whatever water reaches them, and hotter or cooler for it.
+	for reactor: Dev in devices.duplicate():
+		if reactor.kind != "fusion_reactor":
+			continue
+		reactor.cooled = 0.0
+		if reactor.on:
+			var seen := {}
+			var todo: Array = [reactor]
+			var tanks: Array = []
+			var pumped := false
+			while not todo.is_empty():
+				var at: Dev = todo.pop_back()
+				if seen.has(at):
+					continue
+				seen[at] = true
+				if at.kind == "water_tank" and at.water > 0.0:
+					tanks.append(at)
+				elif at.kind == "water_pump" and at.wet and at.lit > 0.05:
+					pumped = true
+				for next: Dev in joined.get(at, []):
+					todo.append(next)
+			if pumped:
+				reactor.cooled = 1.0
+			elif not tanks.is_empty():
+				var want := reactor_drinks * dt
+				var have := 0.0
+				for tank: Dev in tanks:
+					have += tank.water
+				var take := minf(want, have)
+				for tank: Dev in tanks:
+					var mine := take * tank.water / maxf(have, 1e-4)
+					tank.clean = maxf(tank.clean - mine * tank.clean / maxf(tank.water, 1e-4), 0.0)
+					tank.water = maxf(tank.water - mine, 0.0)
+				reactor.cooled = take / maxf(want, 1e-4)
+			var target := lerpf(reactor_melts_at * 1.25, reactor_runs_at, reactor.cooled)
+			reactor.temp = move_toward(reactor.temp, target, (reactor_heats if target > reactor.temp else reactor_cools) * dt)
+		else:
+			reactor.temp = move_toward(reactor.temp, 20.0, reactor_cools * 0.4 * dt)
+		if not reactor.on:
+			reactor.note = "off" if reactor.temp < 60.0 else "off   ·   cooling down, %d°" % int(reactor.temp)
+		elif reactor.temp > reactor_melts_at * 0.75:
+			reactor.note = "ABOUT TO GO: %d°" % int(reactor.temp)
+		elif reactor.cooled < 0.99:
+			reactor.note = "OVERHEATING: %d°, %s" % [int(reactor.temp), "no cooling water" if reactor.cooled < 0.01 else "short of cooling water"]
+		else:
+			reactor.note = "running, %d kW   ·   %d°" % [int(reactor_power), int(reactor.temp)]
+		if reactor.temp >= reactor_melts_at:
+			detonate(reactor)
 	for hose: Line in cables:
 		if hose.water:
 			_set_hose_spray(hose, pouring.has(hose))
@@ -1667,8 +1828,13 @@ func _circuits(dt: float) -> void:
 		var turrets: Array = []
 		var plumbing: Array = []
 		var panels := 0
+		var other_made := 0.0
 		for dev: Dev in nets[key]:
 			match String(dev["kind"]):
+				"fusion_reactor":
+					dev.flow = reactor_power if dev.on else 0.0
+					made += dev.flow
+					other_made += reactor_power
 				"solar_panel":
 					panels += 1
 					made += solar_power * sun * dev.sun
@@ -1701,7 +1867,7 @@ func _circuits(dt: float) -> void:
 		var flow := (made - wanted * share) * dt          # into the batteries (out of them, if under 0)
 		for b: Dev in batteries:
 			b.flow = 0.0
-		_nets[key] = {"made": made, "made_max": solar_power * float(panels), "wanted": wanted, "served": wanted * share,
+		_nets[key] = {"made": made, "made_max": solar_power * float(panels) + other_made, "wanted": wanted, "served": wanted * share,
 			"stored": stored, "room": full * float(batteries.size()), "parts": (nets[key] as Array).size()}
 		if not batteries.is_empty():
 			# Shared between them, as each has room (or has any).
@@ -1748,6 +1914,12 @@ func _show_power(delta: float) -> void:
 	var sun_dir: Vector3 = _enviro.get("sun_dir") if _enviro != null else Vector3.UP
 	var sun := _daylight()
 	for dev: Dev in devices:
+		if not dev.hot.is_empty():
+			var heat := clampf((dev.temp - 420.0) / (reactor_melts_at - 420.0), 0.0, 1.0)
+			if absf(heat - float(dev.node.get_meta(&"heat", -1.0))) > 0.004:
+				dev.node.set_meta(&"heat", heat)
+				for mi: MeshInstance3D in dev.hot:
+					mi.set_instance_shader_parameter(&"heat", heat)
 		if dev.lamp != null:
 			var lamp := dev["lamp"] as OmniLight3D
 			var to := float(dev["lit"]) * 10.0
@@ -1844,6 +2016,7 @@ func _process(delta: float) -> void:
 	if metered != _meter_dev or metered != null:
 		_meter_dev = metered
 		_meters.queue_redraw()
+		_switch_pane.queue_redraw()
 
 
 ## The part in hand: shown where it would go, and set down on the use button.
@@ -1906,6 +2079,8 @@ func _say() -> void:
 				text = "PLUG INTO THE %s" % String(KINDS[plan["dev"]["kind"]]["name"])
 			"drink":
 				text = "DRINK"
+			"switch":
+				text = "SWITCH THE REACTOR %s" % ("OFF" if (plan["dev"] as Dev).on else "ON")
 			"take":
 				text = "TAKE THE PLUG   ·   RIGHT CLICK: TAKE THE %s UP" % ("HOSE" if (plan["cable"] as Line).water else "CABLE")
 			"drop":
@@ -1919,7 +2094,7 @@ func _say() -> void:
 				_show_ghost_plug(_drop_pose())
 			_:
 				_show_ghost_plug(Transform3D.IDENTITY, false)
-		if text == "" or String(plan.get("do", "")) in ["start", "plug", "drink"]:
+		if text == "" or String(plan.get("do", "")) in ["start", "plug", "drink", "switch"]:
 			var hit := _ray(from, dir, plug_reach + 4.0)
 			var dev: Dev = _device_of(hit["collider"]) if not hit.is_empty() else null
 			if dev != null and String(dev["state"]) != "":
@@ -2012,6 +2187,14 @@ func _draw_meters() -> void:
 			var want := lamp_draw if dev.kind == "light_pole" else ciws_draw
 			rows.append(["LOAD", "%.1f of %.1f kW" % [-dev.flow, want], -dev.flow / want, amber if -dev.flow > want * 0.99 or dev.flow == 0.0 else red])
 			rows.append(["STATE", dev.state.to_upper(), -1.0, amber])
+		"fusion_reactor":
+			rows.append(["OUTPUT", "%d of %d kW" % [int(dev.flow), int(reactor_power)], dev.flow / reactor_power, green])
+			var share := clampf(dev.temp / reactor_melts_at, 0.0, 1.0)
+			rows.append(["TEMPERATURE", "%d° of %d°" % [int(dev.temp), int(reactor_melts_at)], share,
+					green if dev.temp < reactor_runs_at * 1.3 else (amber if share < 0.6 else red)])
+			rows.append(["COOLING", "%d%%" % int(round(dev.cooled * 100.0)), dev.cooled, blue if dev.cooled > 0.99 or not dev.on else red])
+			rows.append(["STATE", "OFF" if not dev.on else ("ABOUT TO GO" if dev.temp > reactor_melts_at * 0.75 else ("OVERHEATING" if dev.cooled < 0.99 else "RUNNING")),
+					-1.0, amber])
 		"water_pump":
 			rows.append(["LOAD", "%.1f of %.1f kW" % [-dev.flow, pump_draw], -dev.flow / pump_draw, amber if dev.lit > 0.99 else red])
 			rows.append(["PUMPING", "%.1f of %.1f a second" % [dev.pours, pump_flow], dev.pours / pump_flow, blue])
@@ -2078,13 +2261,80 @@ func _draw_meters() -> void:
 			y += row_h
 
 
+func _switch_rect() -> Rect2:
+	var k := UiFit.scale(_switch_pane.size)
+	var edge := UiFit.insets(_switch_pane.size)
+	var size := Vector2(330.0, 214.0) * k
+	return Rect2(Vector2(edge.x + 24.0 * k, (_switch_pane.size.y - size.y) * 0.5), size)
+
+
+## The switch's own track, in the pane: what a finger or a pointer presses.
+func _switch_track() -> Rect2:
+	var k := UiFit.scale(_switch_pane.size)
+	var pane := _switch_rect()
+	return Rect2(pane.position + Vector2(18.0, 66.0) * k, Vector2(150.0, 62.0) * k)
+
+
+func _draw_switch() -> void:
+	var dev := _meter_dev
+	if dev == null or dev.kind != "fusion_reactor" or not devices.has(dev):
+		return
+	var k := UiFit.scale(_switch_pane.size)
+	var font := _hint.get_theme_font(&"font")
+	var pane := _switch_rect()
+	var ink := Color(0.93, 0.95, 0.97)
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.075, 0.085, 0.1, 0.86)
+	back.set_corner_radius_all(int(18.0 * k))
+	back.set_border_width_all(maxi(1, int(1.5 * k)))
+	back.border_color = Color(1, 1, 1, 0.14)
+	back.anti_aliasing = true
+	_switch_pane.draw_style_box(back, pane)
+	_switch_pane.draw_string(font, pane.position + Vector2(18.0, 36.0) * k, "FUSION REACTOR", HORIZONTAL_ALIGNMENT_LEFT, -1, int(22.0 * k), ink)
+	_switch_pane.draw_string(font, pane.position + Vector2(18.0, 57.0) * k, "POWER", HORIZONTAL_ALIGNMENT_LEFT, -1, int(16.0 * k), Color(ink.r, ink.g, ink.b, 0.6))
+	# The switch: a track with a knob at one end or the other.
+	var track := _switch_track()
+	var on_colour := Color(0.45, 0.85, 0.5)
+	var body := StyleBoxFlat.new()
+	body.bg_color = Color(on_colour.r, on_colour.g, on_colour.b, 0.85) if dev.on else Color(1, 1, 1, 0.1)
+	body.set_corner_radius_all(int(track.size.y * 0.5))
+	body.set_border_width_all(maxi(1, int(2.0 * k)))
+	body.border_color = on_colour if dev.on else Color(1, 1, 1, 0.3)
+	body.anti_aliasing = true
+	_switch_pane.draw_style_box(body, track)
+	var knob_at := Vector2(track.end.x - track.size.y * 0.5 if dev.on else track.position.x + track.size.y * 0.5, track.get_center().y)
+	_switch_pane.draw_circle(knob_at, track.size.y * 0.5 - 6.0 * k, Color(0.96, 0.97, 0.98))
+	_switch_pane.draw_string(font, Vector2(track.end.x + 16.0 * k, track.get_center().y + 9.0 * k), "ON" if dev.on else "OFF", HORIZONTAL_ALIGNMENT_LEFT, -1,
+			int(28.0 * k), on_colour if dev.on else Color(ink.r, ink.g, ink.b, 0.7))
+	# How hot it is, in the colours it glows.
+	var share := clampf(dev.temp / reactor_melts_at, 0.0, 1.0)
+	var bar := Rect2(pane.position + Vector2(18.0, 162.0) * k, Vector2(pane.size.x - 36.0 * k, 11.0 * k))
+	_switch_pane.draw_string(font, bar.position + Vector2(0, -8.0 * k), "TEMPERATURE", HORIZONTAL_ALIGNMENT_LEFT, -1, int(16.0 * k), Color(ink.r, ink.g, ink.b, 0.6))
+	var reading := "%d°" % int(dev.temp)
+	var rw := font.get_string_size(reading, HORIZONTAL_ALIGNMENT_LEFT, -1, int(17.0 * k)).x
+	_switch_pane.draw_string(font, Vector2(bar.end.x - rw, bar.position.y - 8.0 * k), reading, HORIZONTAL_ALIGNMENT_LEFT, -1, int(17.0 * k), ink)
+	var trough := StyleBoxFlat.new()
+	trough.bg_color = Color(1, 1, 1, 0.1)
+	trough.set_corner_radius_all(int(5.0 * k))
+	trough.anti_aliasing = true
+	_switch_pane.draw_style_box(trough, bar)
+	if share > 0.01:
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = Color(0.45, 0.85, 0.5).lerp(Color(1.0, 0.72, 0.3), smoothstep(0.15, 0.45, share)).lerp(Color(1.0, 0.3, 0.2), smoothstep(0.45, 0.8, share))
+		fill.set_corner_radius_all(int(5.0 * k))
+		fill.anti_aliasing = true
+		_switch_pane.draw_style_box(fill, Rect2(bar.position, Vector2(maxf(bar.size.x * share, 10.0 * k), bar.size.y)))
+	_switch_pane.draw_string(font, pane.position + Vector2(18.0, 200.0) * k, "USE THE REACTOR, OR PRESS THE SWITCH", HORIZONTAL_ALIGNMENT_LEFT, -1, int(14.0 * k),
+			Color(ink.r, ink.g, ink.b, 0.5))
+
+
 # ------------------------------------------------------------------ saving
 
 func saved() -> Dictionary:
 	var parts: Array = []
 	for dev: Dev in devices:
 		parts.append({"kind": dev["kind"], "at": (dev["node"] as Node3D).global_transform, "charge": dev["charge"],
-			"water": dev.water, "clean": dev.clean})
+			"water": dev.water, "clean": dev.clean, "on": dev.on, "temp": dev.temp})
 	var lines: Array = []
 	for cable: Line in cables:
 		var ends: Array = []
@@ -2116,6 +2366,8 @@ func restore(data: Dictionary) -> void:
 		var put := set_down(String(p["kind"]), p["at"], float(p.get("charge", 0.0)))
 		put.water = float(p.get("water", 0.0))
 		put.clean = float(p.get("clean", 0.0))
+		put.on = bool(p.get("on", false))
+		put.temp = float(p.get("temp", 20.0))
 	for line: Dictionary in data.get("cables", []):
 		var cable := _new_cable(bool(line.get("water", false)))
 		for e in 2:

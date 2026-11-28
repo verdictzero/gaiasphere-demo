@@ -343,7 +343,8 @@ func _actions() -> void:
 	_axis(&"wv_look_down", JOY_AXIS_RIGHT_Y, 1.0)
 	_button(&"wv_up", JOY_BUTTON_A)
 	_button(&"wv_down", JOY_BUTTON_B)
-	_button(&"wv_fly", JOY_BUTTON_Y)
+	# (Flying is not on the controller: it is the keyboard's F. The controller's Y
+	# is INTERACT: it uses what is looked at, as its X does; see SCRIPT_sword_play.gd.)
 	_button(&"wv_run", JOY_BUTTON_LEFT_STICK)
 	_button(&"wv_home", JOY_BUTTON_BACK)
 	_button(&"wv_faster", JOY_BUTTON_RIGHT_SHOULDER)
