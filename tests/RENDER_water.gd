@@ -93,6 +93,9 @@ func _process(_d: float) -> bool:
 		_line(join, 3, raw, 0, true)
 	if _n == 420:
 		root.get_viewport().get_texture().get_image().save_png("res://renders/water_0.png")
+		return true
+	if _n == 99999:
+		root.get_viewport().get_texture().get_image().save_png("res://renders/water_0.png")
 		_power.coil(_first)
 		_cam.global_position = Vector3(1.2, 1.6, 4.0)
 		_cam.look_at(Vector3(1.2, 0.7, 0.0))

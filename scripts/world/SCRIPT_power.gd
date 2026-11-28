@@ -1230,8 +1230,40 @@ func _step_cable(cable: Line, dt: float) -> float:
 
 
 ## The cable's mesh from its points: a tube.
+## THE LINE A CABLE IS DRAWN ALONG: not the points it is worked out at (a point
+## every SEG, joined straight, which shows as a row of corners wherever it bends)
+## but a curve through them. The points are first eased toward their neighbours,
+## twice over (which takes out the small zigzags a cable is left with where it
+## has been pulled tight over things), and then a smooth curve is run through
+## what is left, three lengths drawn for each one worked out. The two points at
+## each end are left exactly where they are: that is the plug, and the cable's
+## straight run out of it.
+func _smoothed(raw: PackedVector3Array) -> PackedVector3Array:
+	var n := raw.size()
+	if n < 5:
+		return raw
+	var eased := raw.duplicate()
+	for pass_i in 2:
+		var from := eased.duplicate()
+		for i in range(2, n - 2):
+			eased[i] = from[i - 1] * 0.25 + from[i] * 0.5 + from[i + 1] * 0.25
+	var out := PackedVector3Array()
+	for i in n - 1:
+		var p0 := eased[maxi(i - 1, 0)]
+		var p1 := eased[i]
+		var p2 := eased[i + 1]
+		var p3 := eased[mini(i + 2, n - 1)]
+		for k in 3:
+			var t := float(k) / 3.0
+			var t2 := t * t
+			var t3 := t2 * t
+			out.append(0.5 * ((2.0 * p1) + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t3))
+	out.append(eased[n - 1])
+	return out
+
+
 func _draw_cable(cable: Line) -> void:
-	var pts: PackedVector3Array = cable["pts"]
+	var pts := _smoothed(cable.pts)
 	var mesh := (cable["node"] as MeshInstance3D).mesh as ArrayMesh
 	mesh.clear_surfaces()
 	var n := pts.size()
