@@ -16,6 +16,9 @@ uniform float fury = 0.0;
 // how far it is thrown off true (a share of the screen).
 uniform float pixel_grid = 44.0;
 uniform float bend = 0.13;
+// The snow's colour searching and seen: the outline's own (SHADER_watcher_outline).
+uniform vec3 line_color : source_color = vec3(0.75, 0.95, 1.0);
+uniform vec3 seen_color : source_color = vec3(1.0, 0.1, 0.06);
 
 varying vec4 throw_of;
 
@@ -67,6 +70,8 @@ void fragment() {
 	share = max(share, step(0.93, h2(vec2(throw_of.g * 71.0, tick * 0.37))));
 	// (ADDED to what the glass bends, not laid over it: the world is still seen
 	// through every cube, with the snow alight on top of it.)
-	vec3 shown = glass + tv * share * 0.85;
-	ALBEDO = mix(shown, shown * vec3(1.5, 0.45, 0.4), fury * 0.6);
+	// (The snow is the colour of the line round the mass: pale while it
+	// searches, RED when it has seen you, as the line is.)
+	vec3 shown = glass + tv * share * 0.85 * mix(line_color, seen_color * 1.6, fury);
+	ALBEDO = mix(shown, shown * vec3(1.4, 0.3, 0.25), fury * 0.7);
 }
