@@ -569,13 +569,20 @@ func _apply(dt: float) -> void:
 	var moon_lit := 1.0 - absf(moon_phase - 0.5) * 2.0
 	var moon_energy := smoothstep(-0.02, 0.16, moon_dir.y) * (1.0 - day) * (0.4 + 0.55 * moon_lit)
 
-	# One shadowed light: whichever is stronger owns it, and it dips through zero
-	# at the hand-over so the shadows never jump.
+	# One shadowed light, the sun's by day and the moon's by night, and THE HAND-
+	# OVER IS SLOW AND GOES THROUGH DARK: as the sun comes up toward the horizon
+	# the moonlight dies away to nothing (over the sun's last sixth of a turn of
+	# height under it), only then is the light the sun's, and the sunlight comes
+	# up from nothing in its turn; the same backwards at dusk. So the light's
+	# direction changes while there is no light to see it by, and neither its
+	# strength nor its colour ever steps. (It used to go to whichever was the
+	# stronger, with a dip a moment wide: a blink.)
 	var direct := 1.0 - dim
-	var use_sun := sun_energy >= moon_energy
+	moon_energy *= 1.0 - smoothstep(-0.17, -0.05, sun_dir.y)
+	sun_energy *= smoothstep(-0.05, 0.1, sun_dir.y)
+	var use_sun := sun_dir.y > -0.05
 	light_dir = sun_dir if use_sun else moon_dir
 	var energy := (sun_energy if use_sun else moon_energy) * (0.12 + 0.88 * direct)
-	energy *= smoothstep(0.0, 0.06, absf(sun_energy - moon_energy) + 0.02)
 	var tint := sun_tint if use_sun else moon_tint
 	light_color = Color(tint.r * energy, tint.g * energy, tint.b * energy)
 	_light.light_color = tint
