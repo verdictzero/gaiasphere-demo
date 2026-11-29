@@ -396,7 +396,9 @@ func build_mesh(field: IslandField, hub: IslandField.Island, flows: FlowTerrain)
 		for i in range(n):
 			var p := r.points[i]
 			var tan := (r.points[mini(i + 1, n - 1)] - r.points[maxi(i - 1, 0)]).normalized()
-			var level := hub.base_y + flows.water_level(field, hub, r, i) + lift
+			# (Down the island's edge the ground falls away, IslandField's
+			# `edge_slope_band`, and a river that reaches it falls with it.)
+			var level := hub.base_y + flows.water_level(field, hub, r, i) + lift - field.edge_drop(hub, field.mask_for(hub, p.x, p.y))
 			levels.append(level)
 			var ease := flows.shore_ease(field, hub, p)
 			var fade := 1.0 if r.lake else smoothstep(0.0, source_fade, r.s[i])

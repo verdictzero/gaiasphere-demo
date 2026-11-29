@@ -1252,7 +1252,7 @@ class Hole extends RefCounted:
 @export_range(0.0, 1.0) var forest_max_slope := 0.42
 ## Forest stays this far inland of the coastline, in mask units, so the canopy
 ## never hangs over the cliff edge.
-@export_range(0.0, 1.0) var forest_coast_margin := 0.14
+@export_range(0.0, 1.0) var forest_coast_margin := 0.03
 ## Fraction of the grass weight that becomes soil under a full canopy — the
 ## needle-litter floor, in the four channels the textured splat shader already
 ## has. Kept under 0.5 so grass stays the DOMINANT surface in a wood: the tree
@@ -3101,6 +3101,40 @@ func _coast_wobble(isl: Island, x: float, z: float) -> float:
 # disjoint, any point where this is positive belongs to `isl` and to no other —
 # which is what lets the mesher build an island in isolation.
 ## The nominal full-cone depth for an island, before the fog-floor cutoff.
+## THE EDGE OF A HUB ISLAND SLOPES AWAY INSTEAD OF ENDING AT A CLIFF (the user:
+## "instead of a hard cliff, can we have the edge of the island just slope down,
+## retaining vegetation etc, to below the cloud sea layer, long enough that the
+## player will be forced to respawn well before they reach the end"). Over the
+## outermost `edge_slope_band` of the mask the ground falls away, gently at first
+## and then at about `edge_slope_grade` (rise over run: gentle enough to walk and
+## for things to grow on), so the rim itself, and the wall under it, lie far
+## under the cloud sea. A hub of 1250 m falls 121 m over its last 275 m: the
+## clouds close over the walker (and send them back) about half way down.
+## 0 for the band gives the old cliff back.
+@export_range(0.0, 0.5) var edge_slope_band := 0.22
+@export_range(0.0, 1.5) var edge_slope_grade := 0.44
+
+
+## How far the rim of `isl` lies under its base altitude, metres.
+func edge_drop_for(isl: Island) -> float:
+	if isl == null or not isl.is_hub or edge_slope_band <= 0.0:
+		return 0.0
+	return edge_slope_grade * edge_slope_band * isl.radius
+
+
+## How far the ground at `mask` has fallen away, metres.
+func edge_drop(isl: Island, mask: float) -> float:
+	var all := edge_drop_for(isl)
+	if all <= 0.0 or mask >= edge_slope_band:
+		return 0.0
+	return all * pow(clampf(1.0 - mask / edge_slope_band, 0.0, 1.0), 1.15)
+
+
+## The height of the island's rim (where the land stops and the wall begins).
+func rim_y(isl: Island) -> float:
+	return isl.base_y - edge_drop_for(isl)
+
+
 func cliff_depth_for(isl: Island) -> float:
 	return maxf(cliff_depth_min, isl.radius * cliff_depth_ratio)
 
@@ -5012,7 +5046,8 @@ func base_height(x: float, z: float, mask: float, owner: Island,
 	# the tees moves nothing else in the world. See `tee_pad_radius`.
 	if padded and tee_pad_radius > 0.0:
 		h = _tee_padded(owner, x, z, h)
-	return h
+	# AND THE EDGE FALLS AWAY, last of all: see `edge_slope_band`.
+	return h - edge_drop(owner, mask)
 
 
 ## The obelisk's pad on `isl` (`safe_pad_radius`): (x, z, level), its middle the

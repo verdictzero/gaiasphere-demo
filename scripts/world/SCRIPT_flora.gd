@@ -1089,7 +1089,7 @@ const STEEP := 0.113
 ## NOTHING GROWS OUT BY THE ISLAND'S EDGE: no trees, ferns or grass nearer it than
 ## about this, in the field's mask units (0 at the edge, 1 at the middle: 0.05 of
 ## a 1250 m island is 60 m), the line ragged and the grass thinning out to it.
-const EDGE := 0.05
+const EDGE := 0.004
 const SOURCES := [
 	"res://scripts/world/SCRIPT_flora.gd",
 	"res://scripts/world/SCRIPT_island_field.gd",

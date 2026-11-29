@@ -606,7 +606,7 @@ static func build(field: IslandField, isl: IslandField.Island, base_x: float,
 					poly_x.append(false)
 				if (ma > 0.0) != (mb > 0.0):
 					var cw := _crossing(ka, kb, gmask, g, gx, gz)
-					poly_p.append(Vector3(cw.x - pivot.x, isl.base_y - pivot.y,
+					poly_p.append(Vector3(cw.x - pivot.x, field.rim_y(isl) - pivot.y,
 							cw.y - pivot.z))
 					# The shore ramp is flat where it meets the cliff, so the
 					# coastline vertex is level and its lip is bare rock.
@@ -888,7 +888,7 @@ static func _build_rim(field: IslandField, isl: IslandField.Island,
 	var last: Dictionary = acc[acc.size() - 1]
 	var tip_i := (last["v"] as PackedVector3Array).size()
 	(last["v"] as PackedVector3Array).append(Vector3(isl.center.x - pivot.x,
-			isl.base_y - drop_max - pivot.y, isl.center.y - pivot.z))
+			field.rim_y(isl) - drop_max - pivot.y, isl.center.y - pivot.z))
 	(last["n"] as PackedVector3Array).append(Vector3.DOWN)
 	(last["c"] as PackedColorArray).append(Color(0.0, 0.0, 1.0, 0.0))
 
@@ -1182,11 +1182,11 @@ static func _rim_profile(field: IslandField, isl: IslandField.Island, x: float,
 		for k in range(sr):
 			var dd := d_s * float(k) / float(sr)
 			prof.append(Vector2(r0 + sh.y * (1.0 - exp(-dd / l)),
-					isl.base_y - dd))
+					field.rim_y(isl) - dd))
 
 	# The handoff, shared: the shoulder's last ring and the wall's first.
 	var r_hand := r0 + sh.y * (1.0 - exp(-IslandField.SHOULDER_SPANS)) if sr > 0 else r0
-	prof.append(Vector2(r_hand, isl.base_y - d_s))
+	prof.append(Vector2(r_hand, field.rim_y(isl) - d_s))
 
 	# --- the wall -------------------------------------------------------------
 	#
@@ -1205,7 +1205,7 @@ static func _rim_profile(field: IslandField, isl: IslandField.Island, x: float,
 			# can share one tip vertex.
 			conv = 1.0 if k > wr else conv
 			drop = depth * pow(t_end, field.cliff_ring_bias)
-		prof.append(Vector2(r_hand * (1.0 - conv), isl.base_y - drop))
+		prof.append(Vector2(r_hand * (1.0 - conv), field.rim_y(isl) - drop))
 
 	cache[key] = prof
 	return prof
