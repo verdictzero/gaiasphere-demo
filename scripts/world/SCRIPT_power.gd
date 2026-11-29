@@ -371,6 +371,9 @@ func _input(event: InputEvent) -> void:
 			alt_frame = Engine.get_process_frames()
 			get_viewport().set_input_as_handled()
 			return
+	if event.is_action_pressed(&"wv_turn_back") and not carrying() and holding() != "":
+		_turns -= 1
+		return
 	if not event.is_action_pressed(&"wv_turn"):
 		return
 	if carrying():

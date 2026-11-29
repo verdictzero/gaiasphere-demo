@@ -92,6 +92,12 @@ func _ready() -> void:
 		var pad := InputEventJoypadButton.new()
 		pad.button_index = JOY_BUTTON_RIGHT_SHOULDER
 		InputMap.action_add_event(&"wv_turn", pad)
+	# (And the other way: the left shoulder, as the wheel turned down is.)
+	if not InputMap.has_action(&"wv_turn_back"):
+		InputMap.add_action(&"wv_turn_back")
+		var back := InputEventJoypadButton.new()
+		back.button_index = JOY_BUTTON_LEFT_SHOULDER
+		InputMap.action_add_event(&"wv_turn_back", back)
 	_ghost_ok = _ghost_material(Color(0.5, 0.85, 1.0, 0.42))
 	_ghost_no = _ghost_material(Color(1.0, 0.25, 0.2, 0.42))
 	add_to_group(Prewarm.GROUP)
@@ -148,7 +154,9 @@ static func _ghost_material(color: Color) -> StandardMaterial3D:
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	# (Drawn after the water, which paints what is behind it over anything see-
 	# through drawn before it: so a ghost under the water is still seen.)
-	m.render_priority = 20
+	# (And after the screen-wide veil of being under water, MAT_underwater's 110,
+	# which does the same: so a ghost is seen with the eye under the water too.)
+	m.render_priority = 120
 	return m
 
 
@@ -161,7 +169,9 @@ func holding() -> String:
 
 
 func _input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"wv_turn") and holding() != "" and not _menus():
+	if event.is_action_pressed(&"wv_turn_back") and holding() != "" and not _menus():
+		_turns -= 1
+	elif event.is_action_pressed(&"wv_turn") and holding() != "" and not _menus():
 		_turns += -1 if (event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_WHEEL_DOWN) else 1
 
 

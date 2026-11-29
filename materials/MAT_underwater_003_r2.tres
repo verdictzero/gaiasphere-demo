@@ -7,7 +7,7 @@
 ; deep colours, the same sight (`clarity` 7 m), and the same loss of colour with
 ; distance, red first (`absorb` is the surface's absorption / clarity, per metre).
 [resource]
-render_priority = 127
+render_priority = 110
 shader = ExtResource("1_uw")
 shader_parameter/water_y = 0.0
 shader_parameter/lens = 0.45
