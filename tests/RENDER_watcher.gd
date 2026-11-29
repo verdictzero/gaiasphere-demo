@@ -109,5 +109,12 @@ func _process(_d: float) -> bool:
 		root.get_texture().get_image().save_png("res://renders/watcher_3_side.png")
 	if _n == 400:
 		root.get_texture().get_image().save_png("res://renders/watcher_4_three_quarter.png")
+	# What its light throws on the ground, from over it.
+	if _n > 400:
+		_watcher.set("_spot", Vector3(3, 0, -14))
+		_watcher.set("_goal", Vector3(3, 0, -14))
+		_cam.look_at_from_position(Vector3(3, 16, -5), Vector3(3, 0, -15))
+	if _n == 440:
+		root.get_texture().get_image().save_png("res://renders/watcher_5_cookie.png")
 		return true
 	return false

@@ -143,6 +143,7 @@ func _ready() -> void:
 	_lamp.spot_angle_attenuation = 0.35
 	_lamp.spot_attenuation = 0.25
 	_lamp.shadow_enabled = true
+	_lamp.light_projector = _cookie()
 	add_child(_lamp)
 	var cone := CylinderMesh.new()
 	cone.top_radius = 0.0
@@ -178,6 +179,39 @@ func _ready() -> void:
 		mi.scale = Vector3(shell, 1.0, shell)
 		_beam.add_child(mi)
 	_show()
+
+
+## THE COOKIE: what the searchlight throws is not a plain disc but ITS EYE. A
+## pool of light, soft at its edge, with the almond of the eye bright in it and
+## the rest dimmer; the ring and the dot of the eye dark in the middle of that;
+## and faint lines across it all, as across a screen. Where the beam falls, the
+## eye lies on the ground looking up. (Drawn here once, 256 square.)
+func _cookie() -> ImageTexture:
+	const N := 256
+	var img := Image.create(N, N, false, Image.FORMAT_RGB8)
+	const K := 0.62
+	var big := sqrt(K * K + 0.85 * 0.85)
+	for y in N:
+		for x in N:
+			var p := Vector2((float(x) + 0.5) / float(N) * 2.0 - 1.0, (float(y) + 0.5) / float(N) * 2.0 - 1.0)
+			var r := p.length()
+			var pool := 1.0 - smoothstep(0.7, 0.94, r)
+			# The eye, as SHADER_watcher_eye draws it, filling most of the pool.
+			var q := p / 0.9
+			var lens := maxf((q - Vector2(0, -K)).length() - big, (q - Vector2(0, K)).length() - big)
+			var inside := 1.0 - smoothstep(-0.02, 0.02, lens)
+			var rim := 1.0 - smoothstep(0.02, 0.05, absf(lens))
+			var d := q.length()
+			var ring := 1.0 - smoothstep(0.02, 0.045, absf(d - 0.17))
+			var dot := 1.0 - smoothstep(0.05, 0.075, d)
+			var v := lerpf(0.1, 1.0, inside)
+			v = lerpf(v, 0.04, maxf(ring, dot) * inside)
+			v = lerpf(v, 0.02, rim * (1.0 - inside) * 0.9)
+			v *= 0.86 + 0.14 * (1.0 if (y / 3) % 2 == 0 else 0.0)
+			v *= pool
+			img.set_pixel(x, y, Color(v, v, v))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 
 ## One cube set ON THE SLAB'S SURFACE, on the grid: most of it sunk in, a little
