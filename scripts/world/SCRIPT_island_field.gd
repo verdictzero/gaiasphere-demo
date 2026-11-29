@@ -3108,11 +3108,11 @@ func _coast_wobble(isl: Island, x: float, z: float) -> float:
 ## outermost `edge_slope_band` of the mask the ground falls away, gently at first
 ## and then at about `edge_slope_grade` (rise over run: gentle enough to walk and
 ## for things to grow on), so the rim itself, and the wall under it, lie far
-## under the cloud sea. A hub of 1250 m falls 121 m over its last 275 m: the
+## under the cloud sea. A hub of 1250 m falls 119 m over its last 312 m: the
 ## clouds close over the walker (and send them back) about half way down.
 ## 0 for the band gives the old cliff back.
-@export_range(0.0, 0.5) var edge_slope_band := 0.22
-@export_range(0.0, 1.5) var edge_slope_grade := 0.44
+@export_range(0.0, 0.5) var edge_slope_band := 0.25
+@export_range(0.0, 1.5) var edge_slope_grade := 0.38
 
 
 ## How far the rim of `isl` lies under its base altitude, metres.
