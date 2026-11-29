@@ -6,7 +6,7 @@ extends Node3D
 #
 # WHAT IT IS cannot be made out, and that is the point of it: a MONOLITH (the
 # user: "obelisk = 2001 obelisk, not washington monument"), an upright slab one
-# deep to four wide to nine tall, three times the height of a man, BUILT OF
+# deep to four wide and some fourteen tall (8.5 m), BUILT OF
 # CUBES THAT BEND THE LIGHT: each a block of something clear, the world seen
 # through it coarse and thrown a long way off true and swimming
 # (SHADER_watcher_mass). Its shape is STILL (the user: "stabilize obelisk
@@ -31,14 +31,18 @@ extends Node3D
 # and is somewhere else. Now and then it moves of itself. With the first light
 # it goes back into the ground.
 
+## How far up it the eye is: the middle of its upper third.
+const EYE_UP := 5.0 / 6.0
+
 signal saw_player
 signal lost_player
 
 @export var explorer_path: NodePath = ^"../Explorer"
 @export var enviro_path: NodePath = ^"../Enviro"
 @export var world_path: NodePath = ^"../GaiaSphere"
-## How tall it stands, how wide and how deep, metres: nine to four to one.
-@export var tall := 5.4
+## How tall it stands, how wide and how deep, metres. (Taller than the nine to
+## four to one it began as: the user, "taller".)
+@export var tall := 8.5
 @export var wide := 2.4
 @export var deep := 0.6
 ## How many cubes its body is made of.
@@ -207,7 +211,7 @@ func _ground(at: Vector3) -> float:
 
 ## Where its eye is, in the world.
 func eye_at() -> Vector3:
-	return global_position + Vector3(0, tall * 0.62, 0)
+	return global_position + Vector3(0, tall * EYE_UP, 0)
 
 
 ## It is somewhere else: a place `stands_off` from the player, on the ground.
@@ -327,7 +331,7 @@ func _show() -> void:
 			_due[i] = minf(_due[i], 0.25)         # (rising or sinking: kept to its height)
 		if _due[i] <= 0.0:
 			_throw(i)
-	var eye := global_position + Vector3(0, tall * 0.62 * presence, 0)
+	var eye := global_position + Vector3(0, tall * EYE_UP * presence, 0)
 	var cam := get_viewport().get_camera_3d()
 	# The eye: flat to whoever looks, its ring and dot turned to where the beam falls.
 	if cam != null:

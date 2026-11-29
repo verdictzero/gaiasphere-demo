@@ -79,7 +79,7 @@ func _process(_d: float) -> bool:
 		# (Searching: its spot held well off to one side.)
 		_watcher.set("_spot", Vector3(14, 0, -10))
 		_watcher.set("_goal", Vector3(14, 0, -10))
-		_cam.look_at_from_position(Vector3(-6, 2.0, 14), Vector3(2, 3.0, -34))
+		_cam.look_at_from_position(Vector3(-6, 2.0, 14), Vector3(2, 4.6, -34))
 	if _n == 120:
 		root.get_texture().get_image().save_png("res://renders/watcher_0.png")
 	if _n >= 200 and _n < 420:
@@ -88,12 +88,12 @@ func _process(_d: float) -> bool:
 		_watcher.set("_move_in", 9999.0)
 		if _n < 215:
 			_watcher.set("_spot", _me.global_position)
-		_cam.look_at_from_position(Vector3(-16, 5.0, 22), Vector3(2, 3.0, -34))
+		_cam.look_at_from_position(Vector3(-16, 5.0, 22), Vector3(2, 4.6, -34))
 	if _n == 330:
 		print("watcher: seeing %s" % _watcher.seeing)
 		root.get_texture().get_image().save_png("res://renders/watcher_1.png")
 	if _n == 331:
-		_cam.fov = 12.0
+		_cam.fov = 17.0
 	if _n == 350:
 		root.get_texture().get_image().save_png("res://renders/watcher_2.png")
 		return true
