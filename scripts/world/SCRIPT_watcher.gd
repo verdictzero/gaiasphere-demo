@@ -35,6 +35,7 @@ extends Node3D
 ## How far up it the eye is: a little under the middle of its upper third.
 const EYE_UP := 0.79
 
+signal scared
 signal fired
 signal saw_player
 signal lost_player
@@ -81,6 +82,15 @@ signal lost_player
 ## fast, radians a second. (Off, it stands as it was set.)
 @export var faces_spot := true
 @export var turn_speed := 0.7
+## Seconds of laser fire (all the turrets' together) that drive it off, and how
+## long it then stays away, seconds.
+@export var scared_after := 3.0
+@export var stays_away := 150.0
+## FOR LATER, WHEN THERE IS SLEEPING (`sleeping_odds`): the odds of not waking
+## from a night slept with nothing defending the place, and the share of those
+## odds each armed turret near it takes away.
+@export_range(0.0, 1.0) var sleep_odds := 0.3
+@export_range(0.0, 1.0) var sleep_guard := 0.6
 ## Seconds between its moving of itself (least, most).
 @export var moves_every := Vector2(40.0, 95.0)
 
@@ -107,6 +117,9 @@ var _move_in := 60.0
 var _blink := 0.0
 var _placed := false
 var _yaw := 0.0
+var _shot := 0.0                 # seconds of laser fire it has taken
+var _shot_lately := 0.0
+var _away := 0.0                 # seconds more it stays away, driven off
 var _ray_charge := 0.0           # seconds it has been gathering
 var _ray_fixed := false          # its aim is set: it will fire at `_ray_at`
 var _ray_at := Vector3.ZERO
@@ -380,11 +393,16 @@ func _sees() -> bool:
 
 
 func _process(delta: float) -> void:
-	var wanted := 1.0 if _night() and _explorer != null else 0.0
+	_away = maxf(_away - delta, 0.0)
+	_shot_lately -= delta
+	if _shot_lately <= 0.0:
+		_shot = maxf(_shot - delta * 0.5, 0.0)
+	var wanted := 1.0 if _night() and _explorer != null and _away <= 0.0 else 0.0
 	if wanted > 0.0 and presence <= 0.0:
 		_move()
 		_looked = 0.0
-	presence = move_toward(presence, wanted if _placed else 0.0, delta / 4.0)
+	# (Driven off, it goes four times as fast as it came.)
+	presence = move_toward(presence, wanted if _placed else 0.0, delta / (1.0 if _away > 0.0 else 4.0))
 	if presence <= 0.0:
 		if seeing:
 			seeing = false
@@ -430,6 +448,51 @@ func _process(delta: float) -> void:
 			lost_player.emit()
 	_death_ray(delta)
 	_show()
+
+
+## SHOT AT (a laser CIWS's beam on it, SCRIPT_power.gd's `_defend`), for `by`
+## seconds more: all the turrets' seconds count together, and when it has had
+## `scared_after` of them IT GOES: back into the ground on the spot, whatever it
+## was doing, and it does not come up again for `stays_away` seconds. What it
+## has had drains away when nothing is shooting at it.
+func shot(by: float) -> void:
+	_shot = _shot + by
+	_shot_lately = 0.4
+	if _shot >= scared_after and _away <= 0.0:
+		scare()
+
+
+## Driven off: gone at once, and for a while.
+func scare() -> void:
+	_away = stays_away
+	_shot = 0.0
+	_ray_charge = 0.0
+	_ray_fixed = false
+	if seeing:
+		seeing = false
+		lost_player.emit()
+	scared.emit()
+	if presence > 0.2:
+		Fx.spawn(get_parent(), "explosion_sparks", eye_at(), 3.0)
+		Fx.spawn(get_parent(), "smoke_puff", global_position + Vector3(0, tall * 0.5, 0), 3.0)
+
+
+## AN IDEA KEPT FOR LATER (the user: "player has a chance of suddenly dying from
+## watcher if base undefended / based on defense density, while sleeping, i
+## realize we dont have a bed yet but put this idea in there for later").
+## NOTHING CALLS THIS YET: there is no bed and no sleeping. When there is, a
+## night slept through at `at` is to end in sudden death ("IT FOUND YOU ASLEEP")
+## with these odds: `sleep_odds` with nothing defending the place, and less for
+## every armed turret near it (Power.defences_near), each one cutting what is
+## left by `sleep_guard`, so a well-defended base is all but safe and an open
+## camp is a real gamble. Nought by day (it is not about), and nought while it
+## has been driven off.
+func sleeping_odds(at: Vector3) -> float:
+	if not _night() or _away > 0.0:
+		return 0.0
+	var power := get_node_or_null(^"../Power")
+	var guards := int(power.call(&"defences_near", at)) if power != null and power.has_method(&"defences_near") else 0
+	return sleep_odds * pow(1.0 - sleep_guard, float(guards))
 
 
 ## THE BEAM OF DEATH. Having seen you, it does not only watch: it GATHERS (for

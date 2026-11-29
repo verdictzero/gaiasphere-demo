@@ -82,6 +82,8 @@ extends Node3D
 @export var lamp_draw := 1.0
 ## What a turret draws, armed, day and night.
 @export var ciws_draw := 2.0
+## How far off a laser CIWS will shoot at the Watcher, metres.
+@export var ciws_range := 130.0
 ## How near a part its meters come up.
 @export var meter_reach := 5.0
 ## WATER. What a pump and a filter draw; what a running pump moves a second; what
@@ -713,6 +715,83 @@ func _glow(dev: Dev, heat: float) -> void:
 	lamp.light_color = (run[i] as Color).lerp(run[i + 1], along - float(i))
 	lamp.light_energy = lerpf(0.4, 9.0, heat * heat)
 	lamp.omni_range = lerpf(5.0, 26.0, heat)
+
+
+## A TURRET DEFENDS. Armed (switched on, with its power), and the Watcher up out
+## of the ground within `ciws_range` of it, a laser CIWS turns its head to the
+## thing (as fast as its head turns) and, once it bears, FIRES: a beam from its
+## muzzle to the Watcher for as long as it is there, every second of which
+## counts against it (SCRIPT_watcher.gd's `shot`), until it has had enough and
+## goes. Several turrets count together. True while it has a target (so that
+## the head is not also swept round).
+func _defend(dev: Dev, delta: float) -> bool:
+	var watcher := get_node_or_null(^"../Watcher")
+	if watcher == null or not watcher.has_method(&"shot") or float(watcher.get("presence")) < 0.35:
+		_laser(dev, Vector3.ZERO, false)
+		return false
+	var mark: Vector3 = watcher.call(&"eye_at") - Vector3(0, 1.2, 0)
+	if mark.distance_to(dev.node.global_position) > ciws_range:
+		_laser(dev, Vector3.ZERO, false)
+		return false
+	# The head brought round: its beam leaves along its own -X.
+	var local := dev.node.global_transform.affine_inverse() * mark
+	var want := atan2(local.z, -local.x)
+	dev.turn.rotation.y = rotate_toward(dev.turn.rotation.y, want, delta * 1.6)
+	var bears := absf(angle_difference(dev.turn.rotation.y, want)) < deg_to_rad(5.0)
+	_laser(dev, mark, bears)
+	if bears:
+		watcher.call(&"shot", delta)
+	return true
+
+
+## A turret's beam: shown from its muzzle to `to`, or put away.
+func _laser(dev: Dev, to: Vector3, on: bool) -> void:
+	var beam := dev.node.get_node_or_null(^"Laser") as MeshInstance3D
+	if not on:
+		if beam != null:
+			beam.visible = false
+		return
+	if beam == null:
+		beam = MeshInstance3D.new()
+		beam.name = "Laser"
+		var rod := CylinderMesh.new()
+		rod.top_radius = 1.0
+		rod.bottom_radius = 1.0
+		rod.height = 1.0
+		rod.radial_segments = 8
+		rod.rings = 1
+		beam.mesh = rod
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.albedo_color = Color(0.45, 1.0, 0.75, 0.9)
+		beam.material_override = mat
+		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		beam.top_level = true
+		dev.node.add_child(beam)
+	var from := muzzle(dev).origin
+	var run := to - from
+	var far := run.length()
+	if far < 0.1:
+		beam.visible = false
+		return
+	var up := run / far
+	var side := up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.FORWARD).normalized()
+	var thick := 0.045 + 0.02 * sin(float(Time.get_ticks_msec()) * 0.05)
+	beam.global_transform = Transform3D(Basis(side * thick, up * far, side.cross(up).normalized() * thick), from + run * 0.5)
+	beam.visible = true
+
+
+## HOW WELL DEFENDED A PLACE IS: the armed turrets (switched on, powered) within
+## `reach` metres of it. (What the Watcher's `sleeping_odds` goes by.)
+func defences_near(at: Vector3, reach := 70.0) -> int:
+	var armed := 0
+	for dev: Dev in devices:
+		if dev.kind == "laser_ciws" and dev.on and dev.lit > 0.99 and dev.node.global_position.distance_to(at) <= reach:
+			armed += 1
+	return armed
 
 
 ## HOW FAR A PANEL MAY PITCH BEFORE IT GOES INTO ITS OWN BOX, radians, with its
@@ -2139,8 +2218,11 @@ func _show_power(delta: float) -> void:
 			_set_glow(dev, lamp.light_energy > 0.5)
 		elif dev.turn != null:
 			# Armed, the head sweeps slowly round, looking; without power it stops.
-			if dev.lit > 0.99:
+			# AND IT SHOOTS AT THE WATCHER (`_defend`): the thing it is there for.
+			if dev.lit > 0.99 and not _defend(dev, delta):
 				dev.turn.rotation.y = wrapf(dev.turn.rotation.y + delta * 0.35, -PI, PI)
+			elif dev.lit <= 0.99:
+				_laser(dev, Vector3.ZERO, false)
 		elif dev.tilt != null:
 			# The shaft turned to where the sun stands round the sky, the panel tilted
 			# over toward it (as far as the actuator goes); flat by night, the shaft
