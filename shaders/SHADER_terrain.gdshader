@@ -359,7 +359,10 @@ void fragment() {
 		// bright does light land, which is what makes it writhe; each colour is taken
 		// a hair apart, for the fringe. It falls straight down: it does not know
 		// where the sun is, only how bright the day is.
-		float lit_bed = mere ? under : bed_w;
+		// (ONLY WELL UNDER THE WATER: the mere's surface rises and falls with its
+		// swell, and where it drew back the web showed on bare wet sand. It
+		// begins a hand's breadth under the still level and is whole below that.)
+		float lit_bed = mere ? smoothstep(mere_level - 0.22, mere_level - 0.85, world_pos.y) : bed_w;
 		if (lit_bed > 0.01 && caustic_strength > 0.0) {
 			vec2 cp = p / caustic_size;
 			float t = TIME * caustic_speed;

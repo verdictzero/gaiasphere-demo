@@ -60,7 +60,7 @@ extends Node3D
 @export var front_height := Vector2(0.45, 0.8)
 ## A shard's width against its height (it is tall and thin).
 @export var aspect := Vector2(0.17, 0.28)
-@export var solid_reach := 45.0
+@export var solid_reach := 60.0
 ## The share of places on a wall that also get one of the old kit's masses.
 @export var kit_share := 0.06
 
@@ -81,7 +81,7 @@ const KIT := [
 ]
 const TILE := 256.0
 const LOD_BAND := 0.12
-const CACHE_VERSION := 19   # (the layout; how it is drawn is not kept)
+const CACHE_VERSION := 20   # (the layout; how it is drawn is not kept)
 ## Past this every rock in a square is drawn in ONE draw, as the simplest shard
 ## (at this distance one broken column is as good as another): a draw a square,
 ## not one for every kind of rock in it.
@@ -210,8 +210,13 @@ func _process(_delta: float) -> void:
 		_build()
 	if _rocks.is_empty() or _explorer == null:
 		return
+	# (Round the truck when it is being driven: the driver's own body is left
+	# where they got in, and the rocks were solid there and nowhere the truck was.)
 	var here := _explorer.global_position
-	if here.distance_to(_solid_at) > solid_reach * 0.4:
+	var ridden: Variant = _explorer.get("driving")
+	if ridden is Node3D:
+		here = (ridden as Node3D).global_position
+	if here.distance_to(_solid_at) > solid_reach * 0.25:
 		_make_solid(here)
 
 
@@ -337,10 +342,16 @@ func _layout(field: IslandField) -> Array:
 		for i in n:
 			var p := isl.center + Vector2(-reach + (float(i) + rng.randf()) * search_step,
 					-reach + (float(j) + rng.randf()) * search_step)
-			if p.distance_to(isl.center) < keep:
+			# THE TERRACES BY THE WRECK ARE WALLS TOO (the user: "we repeat that in
+			# the start terrace area"): on the meadow's hill the little cliffs
+			# between its tiers are lined with rock like any other, right in to
+			# the mere; only the shuttle's own skid, the ramp through them, is
+			# kept clear.
+			var on_hill := meadow != Vector2.INF and p.distance_to(meadow) < FlowTerrain.MEADOW_R + FlowTerrain.MEADOW_RAMP
+			if p.distance_to(isl.center) < keep and not on_hill:
 				continue
-			# (No rock on the shuttle's path and its hill: the exception to the rule.)
-			if flows != null and flows.crash_clear(p.x, p.y) < (90.0 if hills else 130.0):
+			# (No rock on the shuttle's path: the exception to the rule.)
+			if flows != null and flows.crash_clear(p.x, p.y) < (20.0 if on_hill else (90.0 if hills else 130.0)):
 				continue
 			var m := field.mask_for(isl, p.x, p.y)
 			if m < (0.04 if hills else field.mesa_shore * 1.5):
@@ -363,10 +374,13 @@ func _layout(field: IslandField) -> Array:
 				continue
 			var out_dir := -grad.normalized()          # down the wall: the way it looks
 			var along := Vector2(-out_dir.y, out_dir.x)
-			var top := field.height_at(p.x - out_dir.x * back, p.y - out_dir.y * back, h)
-			var foot := field.height_at(p.x + out_dir.x * back, p.y + out_dir.y * back, h)
+			# (A terrace's tread is eleven metres: measured nearer in, or the wall
+			# above is taken for part of this one.)
+			var back_here := 4.5 if on_hill else back
+			var top := field.height_at(p.x - out_dir.x * back_here, p.y - out_dir.y * back_here, h)
+			var foot := field.height_at(p.x + out_dir.x * back_here, p.y + out_dir.y * back_here, h)
 			var tall := top - foot
-			if tall < 3.0:
+			if tall < (2.4 if on_hill else 3.0):
 				continue
 			if hills:
 				# An outcrop in a slope, not a tier's wall: as big as the face is steep,

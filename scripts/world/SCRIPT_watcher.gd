@@ -5,12 +5,12 @@ extends Node3D
 # The first of the island's enemies.
 #
 # WHAT IT IS cannot be made out, and that is the point of it: a MONOLITH (the
-# user: "obelisk = 2001 obelisk, not washington monument"), a plain upright
-# slab, one deep to four wide to nine tall, three times the height of a man,
-# and made of VOXEL STATIC (the user: "make it look like voxel static; look at
-# the glitch enemies in the golf repo"): a cloud of cubes on a grid, each there
-# for a blink and then somewhere else in the slab, each black or white or a
-# window on the world bent, with strays of it flickering in the air round it
+# user: "obelisk = 2001 obelisk, not washington monument"), an upright slab one
+# deep to four wide to nine tall, three times the height of a man, BUILT OF
+# CUBES THAT WRITHE AND BEND THE LIGHT: each a block of something clear, the
+# world seen through it coarse and thrown a long way off true, with a glowing
+# line along its every edge as in a cartoon; the whole stack swaying in slow
+# waves so that its outline is never still, and its cubes moving about in it
 # (SHADER_watcher_mass). In it, flat, AN EYE: drawn, black, in a pale line: an
 # almond with a ring and a dot (SHADER_watcher_eye), always toward whoever
 # looks at it.
@@ -41,7 +41,7 @@ signal lost_player
 @export var wide := 2.4
 @export var deep := 0.6
 ## How many cubes its body is made of.
-@export var cubes := 420
+@export var cubes := 150
 ## How far from the player it comes up (least, most), and how near it lets them.
 @export var stands_off := Vector2(38.0, 75.0)
 @export var shy := 11.0
@@ -145,29 +145,23 @@ func _ready() -> void:
 	_show()
 
 
-## One cube thrown: somewhere in the slab (as much of it as is out of
-## the ground), on the grid, of a size in whole voxels; or, one in a few, a small
-## stray out round it. And when it will be thrown again.
+## One cube put somewhere in the slab (as much of it as is out of the ground), on
+## the grid, of a size in whole cubes; and when it will be moved again.
 func _throw(i: int) -> void:
-	var v := deep / 2.5
+	var v := deep / 1.5
 	var up := tall * presence
-	var stray := _rng.randf() < (0.2 if seeing else 0.1)
-	var size := v * float([1, 1, 1, 2, 2][_rng.randi() % 5])
+	var size := v * float([1, 1, 1, 2][_rng.randi() % 4])
 	var half := Vector3(wide * 0.5, 0.0, deep * 0.5)
 	var at := Vector3(_rng.randf_range(-half.x, half.x), _rng.randf() * up, _rng.randf_range(-half.z, half.z))
-	if stray:
-		var out := wide * (1.5 if seeing else 0.9)
-		size = v * _rng.randf_range(0.3, 0.8)
-		at = Vector3(_rng.randf_range(-half.x - out, half.x + out), _rng.randf() * (up + out * 0.5), _rng.randf_range(-half.z - out, half.z + out))
-	else:
-		# (Kept inside the slab, whatever its size: its faces are flat.)
-		at.x = clampf(at.x, -maxf(half.x - size * 0.5, 0.0), maxf(half.x - size * 0.5, 0.0))
-		at.z = clampf(at.z, -maxf(half.z - size * 0.5, 0.0), maxf(half.z - size * 0.5, 0.0))
-		at.y = clampf(at.y, size * 0.5, maxf(up - size * 0.5, size * 0.5))
+	# (Kept inside the slab, whatever its size: nothing of it is loose in the air.)
+	at.x = clampf(at.x, -maxf(half.x - size * 0.5, 0.0), maxf(half.x - size * 0.5, 0.0))
+	at.z = clampf(at.z, -maxf(half.z - size * 0.5, 0.0), maxf(half.z - size * 0.5, 0.0))
+	at.y = clampf(at.y, size * 0.5, maxf(up - size * 0.5, size * 0.5))
 	at = (at / v).round() * v
 	_cubes.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * size), at))
 	_cubes.set_instance_custom_data(i, Color(_rng.randf(), _rng.randf(), _rng.randf(), 1.0))
-	_due[i] = _rng.randf_range(0.03, 0.11 if seeing else 0.3)
+	# (There a while: it writhes, it does not flicker. Less long when it has seen you.)
+	_due[i] = _rng.randf_range(0.5, 1.2) if seeing else _rng.randf_range(1.5, 5.0)
 
 
 func _ground(at: Vector3) -> float:
