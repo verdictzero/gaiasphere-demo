@@ -5,8 +5,9 @@ extends CanvasLayer
 # shows it (shaders/SHADER_crt.gdshader): bowed glass, scanlines, the colour
 # bleeding sideways, a ghost, snow, a hum bar, bloom. It is drawn over the world
 # and UNDER everything else (the HUD and the menus are not behind the glass), on
-# a layer of its own below every other; on the title screen, over the whole
-# of it. On unless switched off here.
+# a layer of its own below every other (the title's photograph is drawn on one
+# lower still, so the title's name and buttons are in front too). On unless
+# switched off here.
 #
 # Every row but the first is one strength of the pass, a slider; the buttons
 # along the top are whole looks. What is set is kept (user://crt.cfg).
@@ -66,8 +67,7 @@ const INK := Color(0.93, 0.95, 0.97)
 ## True while the panel is up: the sword stands down.
 static var menu_open := false
 
-## On the title screen, where the picture IS the menu: the glass is over all of
-## it (and this panel over the glass). In the world it is under the HUD.
+## On the title screen this panel has to stand over the title's own layer.
 @export var over_all := false
 
 ## Whether the pass is on, and what every strength is at.
@@ -96,7 +96,7 @@ func _ready() -> void:
 		on = true
 	# The pass: over the world, under every other layer.
 	var under := CanvasLayer.new()
-	under.layer = 220 if over_all else -1
+	under.layer = -1
 	add_child(under)
 	_mat = ShaderMaterial.new()
 	_mat.shader = load("res://shaders/SHADER_crt.gdshader")

@@ -55,6 +55,7 @@ var _going := false               # ... and START pressed: the game being read i
 var _auto := false                # in the game, come from the title: opens by itself
 
 var _view: Control
+var _backdrop: Control
 var _tabs: CanvasLayer
 var _tab_view: Control
 var _font: Font
@@ -91,6 +92,14 @@ func _ready() -> void:
 	_view.draw.connect(_draw_view)
 	_view.gui_input.connect(_on_gui_input)
 	add_child(_view)
+	var behind := CanvasLayer.new()
+	behind.layer = -2
+	add_child(behind)
+	_backdrop = Control.new()
+	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_backdrop.draw.connect(_draw_backdrop)
+	behind.add_child(_backdrop)
 	# The tabs go over the panels they choose between.
 	_tabs = CanvasLayer.new()
 	_tabs.layer = layer + 2
@@ -422,30 +431,40 @@ func _label(at: Vector2, text: String, px: float, color: Color, align := 1) -> v
 	_view.draw_string(_font, at - Vector2(w * 0.5 * float(align), 0.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, color)
 
 
-func _draw_view() -> void:
-	if not menu_open:
+## The title's picture, on a layer of its own UNDER the CRT's glass (the pass is
+## on layer -1, SCRIPT_crt_menu.gd), so that the picture is behind the glass
+## and the name, the buttons and every panel are in front of it.
+func _draw_backdrop() -> void:
+	if not menu_open or not _boot:
 		return
-	var k := _k()
-	var full := Rect2(Vector2.ZERO, _view.size)
-	if _boot:
+	var full := Rect2(Vector2.ZERO, _backdrop.size)
+	if true:
 		# The photograph, filling the screen whatever its shape.
-		_view.draw_rect(full, Color(0.02, 0.04, 0.03))
+		_backdrop.draw_rect(full, Color(0.02, 0.04, 0.03))
 		if _photo != null:
 			var ps := Vector2(_photo.get_size())
 			var fit := maxf(full.size.x / ps.x, full.size.y / ps.y)
 			var size := ps * fit
-			_view.draw_texture_rect(_photo, Rect2((full.size - size) * 0.5, size), false)
+			_backdrop.draw_texture_rect(_photo, Rect2((full.size - size) * 0.5, size), false)
 		# Darker toward the foot, where the buttons are, and a little all over.
 		# (One smooth shade from top to foot: bands of it showed as lines.)
 		var mid := full.size.y * 0.55
 		var top := Color(0, 0, 0, 0.12)
 		var half := Color(0, 0, 0, 0.12 + 0.4 * 0.55 * 0.55)
 		var low := Color(0, 0, 0, 0.52)
-		_view.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(full.size.x, 0), Vector2(full.size.x, mid), Vector2(0, mid)]),
+		_backdrop.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(full.size.x, 0), Vector2(full.size.x, mid), Vector2(0, mid)]),
 				PackedColorArray([top, top, half, half]))
-		_view.draw_polygon(PackedVector2Array([Vector2(0, mid), Vector2(full.size.x, mid), Vector2(full.size.x, full.size.y), Vector2(0, full.size.y)]),
+		_backdrop.draw_polygon(PackedVector2Array([Vector2(0, mid), Vector2(full.size.x, mid), Vector2(full.size.x, full.size.y), Vector2(0, full.size.y)]),
 				PackedColorArray([half, half, low, low]))
-	else:
+
+
+func _draw_view() -> void:
+	_backdrop.queue_redraw()
+	if not menu_open:
+		return
+	var k := _k()
+	var full := Rect2(Vector2.ZERO, _view.size)
+	if not _boot:
 		_view.draw_rect(full, Color(0.0, 0.01, 0.02, 0.62))
 	if _options:
 		return
