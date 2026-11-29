@@ -23,6 +23,7 @@
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_world_reflection.gd" id="worldrefl"]
 [ext_resource type="Script" path="res://scripts/SCRIPT_graphics_menu.gd" id="gfxmenu"]
 [ext_resource type="Script" path="res://scripts/SCRIPT_environment_menu.gd" id="envmenu"]
+[ext_resource type="Script" path="res://scripts/SCRIPT_crt_menu.gd" id="crtmenu"]
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_fog_patches.gd" id="fogp"]
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_cloud_sea.gd" id="cloudsea"]
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_landing_spot.gd" id="landing"]
@@ -166,6 +167,9 @@ script = ExtResource("gfxmenu")
 
 [node name="EnvironmentMenu" type="CanvasLayer" parent="."]
 script = ExtResource("envmenu")
+
+[node name="CrtMenu" type="CanvasLayer" parent="."]
+script = ExtResource("crtmenu")
 
 [node name="OptionsMenu" type="CanvasLayer" parent="."]
 script = ExtResource("optmenu")

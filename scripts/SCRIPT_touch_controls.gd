@@ -129,7 +129,7 @@ func _k() -> float:
 
 
 func _menu_open() -> bool:
-	return Inventory.menu_open or GraphicsMenu.menu_open or EnvironmentMenu.menu_open or OptionsMenu.menu_open or MapMenu.menu_open or TitleMenu.menu_open
+	return Inventory.menu_open or GraphicsMenu.menu_open or EnvironmentMenu.menu_open or CrtMenu.menu_open or OptionsMenu.menu_open or MapMenu.menu_open or TitleMenu.menu_open
 
 
 ## Flying or swimming: when there is an up and a down.

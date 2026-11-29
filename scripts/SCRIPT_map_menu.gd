@@ -163,7 +163,7 @@ func set_open(open: bool) -> void:
 	if open == menu_open:
 		return
 	if open:
-		for other_name in ["GraphicsMenu", "EnvironmentMenu", "OptionsMenu", "Inventory"]:
+		for other_name in ["GraphicsMenu", "EnvironmentMenu", "OptionsMenu", "Inventory", "CrtMenu"]:
 			var other := get_node_or_null("../" + other_name)
 			if other != null and other.has_method(&"set_open"):
 				other.call(&"set_open", false)
@@ -251,7 +251,7 @@ func _draw_view() -> void:
 		return
 	var k := _k()
 	var bearing := _bearing()
-	if not (Inventory.menu_open or GraphicsMenu.menu_open or EnvironmentMenu.menu_open or OptionsMenu.menu_open or menu_open):
+	if not (Inventory.menu_open or GraphicsMenu.menu_open or EnvironmentMenu.menu_open or CrtMenu.menu_open or OptionsMenu.menu_open or menu_open):
 		_draw_compass(k, bearing)
 	if not menu_open:
 		return

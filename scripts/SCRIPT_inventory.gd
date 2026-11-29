@@ -164,7 +164,7 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
-	_reticle.visible = not (menu_open or GraphicsMenu.menu_open or EnvironmentMenu.menu_open or OptionsMenu.menu_open
+	_reticle.visible = not (menu_open or GraphicsMenu.menu_open or EnvironmentMenu.menu_open or CrtMenu.menu_open or OptionsMenu.menu_open
 			or MapMenu.menu_open or TitleMenu.menu_open or UniTruck.driving)
 	var want := 1.0 if menu_open else 0.0
 	if _shown != want:
