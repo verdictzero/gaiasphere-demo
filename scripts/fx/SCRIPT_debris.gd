@@ -20,7 +20,7 @@ static var _crystal: StandardMaterial3D
 
 ## BROKEN CRYSTAL, the same way: pieces off assets/crystal/crystal_bits.png (thirty
 ## -two photographs of amethyst shards and little clusters), with a faint light of
-## their own, as gazebonium has. What flies when the pickaxe is at a cluster.
+## their own, as gazebotanium has. What flies when the pickaxe is at a cluster.
 static func shards(parent: Node, at: Vector3, count: int, speed: float, size := 0.16) -> GPUParticles3D:
 	if _crystal == null:
 		_crystal = StandardMaterial3D.new()

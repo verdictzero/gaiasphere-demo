@@ -1562,6 +1562,31 @@
       0.2
      ],
      "turn": 180.0
+    },
+    {
+     "type": "particles",
+     "texture": "ember_bits_01",
+     "amount": 12,
+     "lifetime": 5.5,
+     "play": "pick",
+     "size": 0.072,
+     "rise": 0.55,
+     "spread": 1.2000000000000002,
+     "drift": 0.9,
+     "blend": "add",
+     "fade": "flicker",
+     "color": [
+      1.0,
+      0.6,
+      0.25
+     ],
+     "turn": 120.0,
+     "lift": 0.7,
+     "wind": [
+      0.25,
+      0.12,
+      0.1
+     ]
     }
    ]
   },
@@ -3342,6 +3367,31 @@
     },
     {
      "type": "particles",
+     "texture": "ember_bits_01",
+     "amount": 10,
+     "lifetime": 5.5,
+     "play": "pick",
+     "size": 0.07,
+     "rise": 0.55,
+     "spread": 0.88,
+     "drift": 0.9,
+     "blend": "add",
+     "fade": "flicker",
+     "color": [
+      1.0,
+      0.6,
+      0.25
+     ],
+     "turn": 120.0,
+     "lift": 0.7,
+     "wind": [
+      0.25,
+      0.12,
+      0.1
+     ]
+    },
+    {
+     "type": "particles",
      "texture": "smoke_roll_04",
      "amount": 10,
      "lifetime": 6.0,
@@ -3408,6 +3458,31 @@
      ],
      "turn": 200.0,
      "lift": 0.2
+    },
+    {
+     "type": "particles",
+     "texture": "ember_bits_01",
+     "amount": 10,
+     "lifetime": 5.5,
+     "play": "pick",
+     "size": 0.07,
+     "rise": 0.55,
+     "spread": 0.7200000000000001,
+     "drift": 0.9,
+     "blend": "add",
+     "fade": "flicker",
+     "color": [
+      1.0,
+      0.6,
+      0.25
+     ],
+     "turn": 120.0,
+     "lift": 0.7,
+     "wind": [
+      0.25,
+      0.12,
+      0.1
+     ]
     },
     {
      "type": "light",
@@ -3516,6 +3591,31 @@
     },
     {
      "type": "particles",
+     "texture": "ember_bits_01",
+     "amount": 25,
+     "lifetime": 5.5,
+     "play": "pick",
+     "size": 0.07,
+     "rise": 0.55,
+     "spread": 2.0,
+     "drift": 0.9,
+     "blend": "add",
+     "fade": "flicker",
+     "color": [
+      1.0,
+      0.6,
+      0.25
+     ],
+     "turn": 120.0,
+     "lift": 1.1,
+     "wind": [
+      0.25,
+      0.12,
+      0.1
+     ]
+    },
+    {
+     "type": "particles",
      "texture": "smoke_roll_07",
      "amount": 22,
      "lifetime": 9.0,
@@ -3582,6 +3682,31 @@
      ],
      "turn": 200.0,
      "lift": 0.3
+    },
+    {
+     "type": "particles",
+     "texture": "ember_bits_01",
+     "amount": 10,
+     "lifetime": 5.5,
+     "play": "pick",
+     "size": 0.07,
+     "rise": 0.55,
+     "spread": 0.496,
+     "drift": 0.9,
+     "blend": "add",
+     "fade": "flicker",
+     "color": [
+      1.0,
+      0.6,
+      0.25
+     ],
+     "turn": 120.0,
+     "lift": 0.8,
+     "wind": [
+      0.25,
+      0.12,
+      0.1
+     ]
     },
     {
      "type": "particles",
@@ -3698,6 +3823,31 @@
      ],
      "turn": 200.0,
      "lift": 0.2
+    },
+    {
+     "type": "particles",
+     "texture": "ember_bits_01",
+     "amount": 10,
+     "lifetime": 5.5,
+     "play": "pick",
+     "size": 0.07,
+     "rise": 0.55,
+     "spread": 0.96,
+     "drift": 0.9,
+     "blend": "add",
+     "fade": "flicker",
+     "color": [
+      1.0,
+      0.6,
+      0.25
+     ],
+     "turn": 120.0,
+     "lift": 0.7,
+     "wind": [
+      0.25,
+      0.12,
+      0.1
+     ]
     },
     {
      "type": "particles",
@@ -3834,6 +3984,32 @@
     },
     {
      "type": "particles",
+     "texture": "ember_bits_01",
+     "amount": 30,
+     "lifetime": 5.5,
+     "play": "pick",
+     "size": 0.07,
+     "rise": 0.55,
+     "spread": 0.88,
+     "drift": 0.9,
+     "blend": "add",
+     "fade": "flicker",
+     "color": [
+      1.0,
+      0.6,
+      0.25
+     ],
+     "turn": 120.0,
+     "lift": 0.7,
+     "wind": [
+      0.25,
+      0.12,
+      0.1
+     ],
+     "line": 6.0
+    },
+    {
+     "type": "particles",
      "texture": "smoke_roll_02",
      "amount": 26,
      "lifetime": 7.0,
@@ -3870,58 +4046,131 @@
   },
   "ground_fire": {
    "loop": true,
-   "about": "Low fire licking over a patch of ground 3 m across.",
+   "about": "Low fire over a patch of ground 3 m across: many small sharp flames standing in it, licks and sparks going up, thin smoke.",
    "layers": [
     {
      "type": "particles",
-     "texture": "wisp_flame_03",
-     "amount": 40,
-     "lifetime": 0.8,
-     "play": "pick",
-     "size": 0.6,
-     "grow": 0.5,
-     "rise": 1.4,
-     "spread": 1.5,
+     "texture": "flame_loop_03",
+     "amount": 20,
+     "lifetime": 2.1,
+     "play": "through",
+     "size": 0.62,
+     "lift": 0.3,
      "blend": "add",
+     "spread": 1.35,
      "fade": "in_out",
-     "color": [
-      1.0,
-      0.62,
-      0.28
-     ],
-     "turn": 30.0
+     "line": 2.7
     },
     {
      "type": "particles",
-     "texture": "flame_loop_02",
-     "amount": 10,
-     "lifetime": 4.2,
+     "texture": "flame_loop_06",
+     "amount": 14,
+     "lifetime": 2.1,
      "play": "through",
-     "size": 0.6,
-     "lift": 0.3,
+     "size": 0.46,
+     "lift": 0.22,
      "blend": "add",
-     "spread": 1.4
+     "spread": 1.35,
+     "fade": "in_out",
+     "line": 2.7
+    },
+    {
+     "type": "particles",
+     "texture": "flame_loop_01",
+     "amount": 10,
+     "lifetime": 2.1,
+     "play": "through",
+     "size": 0.34,
+     "lift": 0.16,
+     "blend": "add",
+     "spread": 1.35,
+     "fade": "in_out",
+     "color": [
+      1,
+      0.85,
+      0.7,
+      0.9
+     ],
+     "line": 2.7
+    },
+    {
+     "type": "particles",
+     "texture": "flame_puff_03",
+     "amount": 8,
+     "lifetime": 0.9,
+     "play": "through",
+     "size": 0.5,
+     "rise": 1.1,
+     "spread": 1.1,
+     "blend": "add",
+     "lift": 0.45,
+     "fade": "in_out"
+    },
+    {
+     "type": "particles",
+     "texture": "ember_bits_01",
+     "amount": 22,
+     "lifetime": 1.8,
+     "play": "pick",
+     "size": 0.05,
+     "rise": 1.5,
+     "spread": 1.3,
+     "drift": 0.7,
+     "blend": "add",
+     "fade": "out",
+     "color": [
+      1.0,
+      0.55,
+      0.2
+     ],
+     "turn": 200.0,
+     "lift": 0.15
+    },
+    {
+     "type": "particles",
+     "texture": "ember_bits_01",
+     "amount": 11,
+     "lifetime": 5.5,
+     "play": "pick",
+     "size": 0.07,
+     "rise": 0.55,
+     "spread": 2.48,
+     "drift": 0.9,
+     "blend": "add",
+     "fade": "flicker",
+     "color": [
+      1.0,
+      0.6,
+      0.25
+     ],
+     "turn": 120.0,
+     "lift": 0.65,
+     "wind": [
+      0.25,
+      0.12,
+      0.1
+     ]
     },
     {
      "type": "particles",
      "texture": "smoke_roll_08",
      "amount": 8,
-     "lifetime": 5.0,
+     "lifetime": 4.2,
      "play": "through",
-     "size": 0.8,
+     "size": 0.45,
      "grow": 2.6,
-     "rise": 1.0,
-     "spread": 1.2,
+     "rise": 1.1,
+     "spread": 1.0,
      "drift": 0.35,
      "fade": "in_out",
      "lit": true,
      "turn": 20.0,
-     "lift": 0.6,
+     "lift": 0.7,
      "color": [
       1,
       1,
       1,
-      0.3
+      0.26
      ]
     },
     {
@@ -4149,6 +4398,31 @@
      ],
      "turn": 200.0,
      "lift": 0.2
+    },
+    {
+     "type": "particles",
+     "texture": "ember_bits_01",
+     "amount": 15,
+     "lifetime": 5.5,
+     "play": "pick",
+     "size": 0.07,
+     "rise": 0.55,
+     "spread": 1.3599999999999999,
+     "drift": 0.9,
+     "blend": "add",
+     "fade": "flicker",
+     "color": [
+      1.0,
+      0.6,
+      0.25
+     ],
+     "turn": 120.0,
+     "lift": 0.7,
+     "wind": [
+      0.25,
+      0.12,
+      0.1
+     ]
     }
    ]
   },
@@ -4314,6 +4588,31 @@
      ],
      "turn": 200.0,
      "lift": 0.2
+    },
+    {
+     "type": "particles",
+     "texture": "ember_bits_01",
+     "amount": 10,
+     "lifetime": 5.5,
+     "play": "pick",
+     "size": 0.07,
+     "rise": 0.55,
+     "spread": 0.88,
+     "drift": 0.9,
+     "blend": "add",
+     "fade": "flicker",
+     "color": [
+      1.0,
+      0.6,
+      0.25
+     ],
+     "turn": 120.0,
+     "lift": 0.7,
+     "wind": [
+      0.25,
+      0.12,
+      0.1
+     ]
     },
     {
      "type": "light",
@@ -5304,6 +5603,53 @@
       0.7
      ],
      "lift": 0.4
+    }
+   ]
+  },
+  "steam_jet": {
+   "loop": true,
+   "about": "A tight hard jet of steam under pressure, along the node's y: a narrow fast core and what it opens into.",
+   "layers": [
+    {
+     "type": "particles",
+     "texture": "steam_loop_01",
+     "amount": 56,
+     "lifetime": 0.45,
+     "play": "through",
+     "size": 0.17,
+     "grow": 2.6,
+     "rise": 7.5,
+     "spread": 0.015,
+     "drift": 0.18,
+     "fade": "out",
+     "color": [
+      1,
+      1,
+      1,
+      0.75
+     ],
+     "lit": true
+    },
+    {
+     "type": "particles",
+     "texture": "steam_loop_01",
+     "amount": 14,
+     "lifetime": 1.3,
+     "play": "through",
+     "size": 0.3,
+     "grow": 2.6,
+     "rise": 2.6,
+     "spread": 0.05,
+     "drift": 0.2,
+     "fade": "in_out",
+     "color": [
+      1,
+      1,
+      1,
+      0.3
+     ],
+     "lit": true,
+     "lift": 2.2
     }
    ]
   }

@@ -23,6 +23,12 @@ extends RefCounted
 const CATALOGUE := "res://assets/fx/fx_catalogue.json"
 const FOLDER := "res://assets/fx/"
 
+## The pace a book that goes round was filmed at, frames a second, by its kind.
+const BOOK_FPS := {"flame_loop": 30.0, "flame_loop_grey": 30.0, "smoke_loop": 14.0, "steam": 24.0}
+## How near the eye a particle is all there, and how near it is gone, metres.
+const NEAR_FULL := 2.6
+const NEAR_GONE := 0.7
+
 static var _data := {}
 static var _materials := {}
 static var _quads := {}
@@ -100,7 +106,7 @@ static func stop(node: Node3D) -> void:
 ##             "pick": each shows one frame, chosen at random     "one": the first frame
 ##   size      metres across, at its birth       grow: times that size by its death
 ##   blend     "mix" (default) or "add"          lit: takes the world's light (smoke) rather than glowing
-##   color     [r, g, b] or [r, g, b, a]         fade: "in_out", "out", or none
+##   color     [r, g, b] or [r, g, b, a]         fade: "in_out", "out", "flicker", or none
 ##   lift      metres above the node it is born  spread: radius it is born within
 ##   line      born along x over this length     column: born up y over this height
 ##   rise      speed upward                      drift: sideways wander
@@ -195,7 +201,17 @@ static func _particles(layer: Dictionary, looping: bool) -> GPUParticles3D:
 	var fade := String(layer.get("fade", ""))
 	if fade != "":
 		var g := Gradient.new()
-		if fade == "in_out":
+		if fade == "flicker":
+			# (An ember: it winks, bright and dim and bright, and dies away.)
+			var marks := PackedFloat32Array()
+			var shades := PackedColorArray()
+			for i in 13:
+				var t := float(i) / 12.0
+				marks.append(t)
+				shades.append(Color(1, 1, 1, 0.0 if i == 0 or i == 12 else (1.0 if i % 2 == 1 else 0.3) * (1.0 - t * 0.5)))
+			g.offsets = marks
+			g.colors = shades
+		elif fade == "in_out":
 			g.offsets = PackedFloat32Array([0.0, 0.18, 0.6, 1.0])
 			g.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 0.8), Color(1, 1, 1, 0)])
 		else:
@@ -205,11 +221,24 @@ static func _particles(layer: Dictionary, looping: bool) -> GPUParticles3D:
 		ramp.gradient = g
 		m.color_ramp = ramp
 	# ---- which frame of the book
+	# A book is a film of the thing changing: fire licking, smoke rolling over, a
+	# blast from flash to smoke. It is PLAYED, never held on one frame and turned.
+	# One that happens once (a blast, a burst, a puff) is played once over the
+	# particle's life. One that goes round (a flame, rolling smoke, steam) is
+	# played at the pace it was filmed at (`BOOK_FPS` frames a second), as many
+	# times round as the particle lives for, and each particle starts somewhere
+	# else in it, so that a crowd of them is not one picture many times over.
+	var kind := String(tex_info.get("kind", ""))
+	var round_book := cols * rows > 1 and (kind.begins_with("flame_loop") or kind == "smoke_loop" or kind == "steam")
+	var rounds := 1.0
 	if play == "through":
-		m.anim_speed_min = 1.0
-		m.anim_speed_max = 1.0
-		if p.amount > 1 and looping:
-			m.anim_offset_max = 0.0
+		if round_book:
+			rounds = maxf(1.0, roundf(p.lifetime * float(layer.get("fps", BOOK_FPS.get(kind, 16.0))) / float(cols * rows)))
+		m.anim_speed_min = rounds
+		m.anim_speed_max = rounds
+		if round_book and p.amount > 1:
+			m.anim_offset_min = 0.0
+			m.anim_offset_max = 1.0
 	elif play == "pick":
 		m.anim_speed_min = 0.0
 		m.anim_speed_max = 0.0
@@ -231,7 +260,8 @@ static func _particles(layer: Dictionary, looping: bool) -> GPUParticles3D:
 	p.draw_pass_1 = quad
 	var col: Array = layer.get("color", [1.0, 1.0, 1.0, 1.0])
 	var color := Color(float(col[0]), float(col[1]), float(col[2]), float(col[3]) if col.size() > 3 else 1.0)
-	var mat_key := [name, add, lit, flat, align, color, play]
+	var wraps := round_book and play == "through"
+	var mat_key := [name, add, lit, flat, align, color, play, wraps]
 	var mat: StandardMaterial3D = _materials.get(mat_key)
 	if mat == null:
 		mat = StandardMaterial3D.new()
@@ -250,11 +280,17 @@ static func _particles(layer: Dictionary, looping: bool) -> GPUParticles3D:
 		if cols * rows > 1:
 			mat.particles_anim_h_frames = cols
 			mat.particles_anim_v_frames = rows
-			mat.particles_anim_loop = false
+			mat.particles_anim_loop = wraps
 			if flat or align != "":
 				# (The frames of a book are only read out by the billboard path.)
 				mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 				mat.billboard_keep_scale = true
+		# CLOSE TO THE EYE it thins away (dithered out, pixel by pixel) rather
+		# than filling the screen with one flame: gone by NEAR_GONE metres.
+		if not flat:
+			mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+			mat.distance_fade_min_distance = NEAR_GONE
+			mat.distance_fade_max_distance = NEAR_FULL
 		_materials[mat_key] = mat
 	p.material_override = mat
 	var reach := size * 2.0 + (rise + burst) * p.lifetime + spread + float(layer.get("line", 0.0)) + float(layer.get("column", 0.0)) + 2.0

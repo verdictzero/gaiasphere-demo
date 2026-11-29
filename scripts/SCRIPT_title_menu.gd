@@ -436,9 +436,15 @@ func _draw_view() -> void:
 			var size := ps * fit
 			_view.draw_texture_rect(_photo, Rect2((full.size - size) * 0.5, size), false)
 		# Darker toward the foot, where the buttons are, and a little all over.
-		for band in 12:
-			var t := float(band) / 12.0
-			_view.draw_rect(Rect2(0, full.size.y * t, full.size.x, full.size.y / 12.0 + 1.0), Color(0, 0, 0, 0.12 + 0.4 * t * t))
+		# (One smooth shade from top to foot: bands of it showed as lines.)
+		var mid := full.size.y * 0.55
+		var top := Color(0, 0, 0, 0.12)
+		var half := Color(0, 0, 0, 0.12 + 0.4 * 0.55 * 0.55)
+		var low := Color(0, 0, 0, 0.52)
+		_view.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(full.size.x, 0), Vector2(full.size.x, mid), Vector2(0, mid)]),
+				PackedColorArray([top, top, half, half]))
+		_view.draw_polygon(PackedVector2Array([Vector2(0, mid), Vector2(full.size.x, mid), Vector2(full.size.x, full.size.y), Vector2(0, full.size.y)]),
+				PackedColorArray([half, half, low, low]))
 	else:
 		_view.draw_rect(full, Color(0.0, 0.01, 0.02, 0.62))
 	if _options:
@@ -465,11 +471,11 @@ func _draw_view() -> void:
 	if _note_left > 0.0:
 		_label(foot, _note, 24.0, Color(1.0, 0.86, 0.4, minf(_note_left, 1.0)))
 	elif _going:
-		_label(foot, "THE ISLAND: LOADING", 22.0, Color(INK.r, INK.g, INK.b, 0.7))
+		_label(foot, "PRE-LOADING", 22.0, Color(INK.r, INK.g, INK.b, 0.7))
 	elif not _ready_to_play:
 		var cover := get_parent().get_node_or_null(^"LoadingCover")
 		var how := String((cover.get("_label") as Label).text) if cover != null and cover.get("_label") is Label else "LOADING"
-		_label(foot, "THE ISLAND: %s" % how, 22.0, Color(INK.r, INK.g, INK.b, 0.7))
+		_label(foot, how, 22.0, Color(INK.r, INK.g, INK.b, 0.7))
 	else:
 		_label(foot, "%s" % String(ProjectSettings.get_setting("application/config/version", "")), 18.0, Color(INK.r, INK.g, INK.b, 0.45))
 
@@ -507,9 +513,9 @@ func save_game() -> bool:
 	var power := root.get_node_or_null(^"Power")
 	if power != null:
 		data["power"] = power.call(&"saved")
-	var crystals := root.get_node_or_null(^"Gazebonium")
+	var crystals := root.get_node_or_null(^"Gazebotanium")
 	if crystals != null:
-		data["gazebonium"] = crystals.call(&"saved")
+		data["gazebotanium"] = crystals.call(&"saved")
 	var flora := root.get_node_or_null(^"Flora")
 	if flora != null:
 		data["taken"] = (flora.get("taken") as Array).duplicate(true)
@@ -554,9 +560,9 @@ func load_game() -> bool:
 	var power := root.get_node_or_null(^"Power")
 	if power != null:
 		power.call(&"restore", data.get("power", {}))
-	var crystals := root.get_node_or_null(^"Gazebonium")
+	var crystals := root.get_node_or_null(^"Gazebotanium")
 	if crystals != null:
-		crystals.call(&"restore", data.get("gazebonium", []))
+		crystals.call(&"restore", data.get("gazebotanium", {}))
 	if truck != null and data.has("truck") and truck.get("body") != null:
 		var body := truck.get("body") as RigidBody3D
 		body.global_transform = data["truck"]
@@ -568,7 +574,12 @@ func load_game() -> bool:
 		enviro.call(&"set_weather", String(data["sky"]["weather"]), 0.0)
 	var bag := root.get_node_or_null(^"Inventory")
 	if bag != null and data.has("bag"):
-		bag.set("slots", (data["bag"]["slots"] as Array).duplicate(true))
+		var slots: Array = (data["bag"]["slots"] as Array).duplicate(true)
+		# (A save may hold something there no longer is: that slot comes back empty.)
+		for i in slots.size():
+			if slots[i] != null and not Inventory.ITEMS.has(String(slots[i][0])):
+				slots[i] = null
+		bag.set("slots", slots)
 		bag.set("selected", int(data["bag"]["selected"]))
 	var vitals := root.get_node_or_null(^"Vitals")
 	if vitals != null and data.has("vitals"):

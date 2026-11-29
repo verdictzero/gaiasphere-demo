@@ -38,7 +38,7 @@
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_power.gd" id="power"]
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_understory.gd" id="understory"]
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_wildfire.gd" id="wildfire"]
-[ext_resource type="Script" path="res://scripts/world/SCRIPT_gazebonium.gd" id="gazebonium"]
+[ext_resource type="Script" path="res://scripts/world/SCRIPT_gazebotanium.gd" id="gazebotanium"]
 [ext_resource type="Script" path="res://scripts/SCRIPT_ambient_occlusion.gd" id="ao"]
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_cliff_rocks.gd" id="cliffrocks"]
 [ext_resource type="Material" path="res://materials/MAT_cloud_sea.tres" id="cloud_mat"]
@@ -99,8 +99,8 @@ script = ExtResource("building")
 [node name="Cooking" type="Node3D" parent="."]
 script = ExtResource("cooking")
 
-[node name="Gazebonium" type="Node3D" parent="."]
-script = ExtResource("gazebonium")
+[node name="Gazebotanium" type="Node3D" parent="."]
+script = ExtResource("gazebotanium")
 
 [node name="Wildfire" type="Node3D" parent="."]
 script = ExtResource("wildfire")

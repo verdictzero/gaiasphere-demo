@@ -1,0 +1,340 @@
+class_name Gazebotanium
+extends Node3D
+
+# GAZEBOTANIUM: a mineral that grows as clusters of crystal on the floor of the
+# lake, and is mined with the pickaxe.
+#
+# WHERE: the lake's floor is divided into squares of `spacing` metres, and a
+# square under at least `least_depth` of water holds, by a hash of where it is,
+# a cluster or two or none (about `share` of them do): the crystal model
+# (assets/crystal/gazebotanium_crystal.glb: the crystals and the lump of rock they
+# stand out of, which is one thing), standing on the bed, turned and sized by
+# the same hash, glowing a little so it is seen through the water. Which
+# squares, and where in each, is the same every time. Only those near the
+# player exist. There are none in the island's boulders any more.
+#
+# MINING: the pickaxe, swung at a cluster, chips at it (sparks, grit, and shards
+# of crystal flying: SCRIPT_debris.gd's `shards`); the `blows`th blow breaks it
+# up, and THE WHOLE OF IT GOES: crystals and the rock under them. It leaves
+# CHUNKS lying on the bed (`gives` of them, each a picture off the crystal
+# sheet), gathered into the bag as Gazebotanium by coming up to them.
+#
+# THEY GROW BACK. A cluster mined is gone for `regrow_days` days of the game's
+# clock (three), and then stands there again. What has been mined, and when, is
+# in the save.
+
+@export var explorer_path: NodePath = ^"../Explorer"
+@export var inventory_path: NodePath = ^"../Inventory"
+@export var world_path: NodePath = ^"../GaiaSphere"
+@export var water_path: NodePath = ^"../RiverWater"
+@export var enviro_path: NodePath = ^"../Enviro"
+## The side of a square of lake floor, metres, and the share of squares with crystal.
+@export var spacing := 9.0
+@export_range(0.0, 1.0) var share := 0.14
+## The most clusters in a square (one to this many).
+@export var most := 2
+## The least water over the bed for crystal to grow there, metres.
+@export var least_depth := 0.9
+## How tall a cluster stands, metres (least, most).
+@export var stands := Vector2(0.7, 1.5)
+## How far from the player clusters exist, and how far a swing reaches.
+@export var view_range := 110.0
+@export var reach := 3.4
+## Blows to break one up, and the chunks it leaves (fewest, most).
+@export var blows := 4
+@export var gives := Vector2i(2, 4)
+## Days before a cluster that was mined stands there again.
+@export var regrow_days := 3.0
+
+const MODEL := "res://assets/crystal/gazebotanium_crystal.glb"
+const ITEM := "gazebotanium"
+const SHEET := "res://assets/crystal/crystal_bits.png"
+## The cells of the crystal sheet (eight across, four down, counted along the
+## rows; it is laid out biggest piece first) that are good as chunks: whole, big.
+const CHUNK_CELLS := [0, 1, 2, 3, 4, 5, 6, 7, 10, 12]
+
+var mined := {}                  # [square x, square z, which cluster in it] -> the day it was mined
+var _explorer: Node3D
+var _bag: Inventory
+var _field: IslandField
+var _water: Node
+var _enviro: Node
+var _scene: PackedScene
+var _tall := 0.7                 # how tall the model stands, its own units
+var _foot := 0.0                 # how far its lowest point is under its origin
+var _live := {}                  # square -> the clusters standing in it: [{"key", "node", "at", "radius", "struck"}, ...]
+var _todo: Array = []
+var _at_square := Vector2i(1 << 30, 0)
+var _days := 0.0
+var _hour_was := -1.0
+var _regrow_check := 0.0
+var _rng := RandomNumberGenerator.new()
+var _chunks: Array = []          # [the chunk's node, where it comes to rest, seconds since it broke off]
+var _chunk_looks: Array = []     # a material to each of the sheet's cells used for chunks
+
+
+func _ready() -> void:
+	_explorer = get_node_or_null(explorer_path)
+	_bag = get_node_or_null(inventory_path) as Inventory
+	_water = get_node_or_null(water_path)
+	_enviro = get_node_or_null(enviro_path)
+	var world := get_node_or_null(world_path)
+	if world != null and world.has_method(&"get_field"):
+		_field = world.call(&"get_field")
+	_scene = load(MODEL) as PackedScene
+	_rng.randomize()
+	# The model measured, and its crystals given a little light of their own, so
+	# they catch the eye in the shade of the wood and at night.
+	var probe: Node3D = _scene.instantiate()
+	var box := AABB()
+	var first := true
+	for mi: MeshInstance3D in probe.find_children("*", "MeshInstance3D", true, false):
+		var t := mi.transform
+		var up := mi.get_parent()
+		while up != null and up != probe and up is Node3D:
+			t = (up as Node3D).transform * t
+			up = up.get_parent()
+		var b: AABB = t * mi.mesh.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+		for s in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(s) as BaseMaterial3D
+			if mat != null and String(mat.resource_name).contains("crystal") and not mat.emission_enabled:
+				mat.emission_enabled = true
+				mat.emission_texture = mat.albedo_texture
+				mat.emission_energy_multiplier = 0.55
+	_tall = maxf(box.size.y, 0.01)
+	_foot = box.position.y
+	probe.free()
+
+
+
+static func _lot(seed_value: int, i: int, salt: int) -> float:
+	var h := (seed_value * 73856093) ^ (i * 19349663) ^ (salt * 83492791)
+	h = (h ^ (h >> 13)) * 1274126177
+	return float((h ^ (h >> 16)) & 0xFFFFFF) / float(0x1000000)
+
+
+## The day and the part of it gone, counted from the start of the game.
+func today() -> float:
+	return _days + (float(_enviro.get("hour")) / 24.0 if _enviro != null else 0.0)
+
+
+## Where the clusters of a square stand: [[which, where on the bed, how tall, turned how far], ...].
+func _sites(square: Vector2i) -> Array:
+	var seed_value := square.x * 51787 + square.y * 90263
+	if _field == null or _water == null or _lot(seed_value, 0, 11) > share:
+		return []
+	var out: Array = []
+	var count := 1 + int(_lot(seed_value, 0, 12) * float(most))
+	for n in count:
+		var x := (float(square.x) + 0.1 + 0.8 * _lot(seed_value, n, 13)) * spacing
+		var z := (float(square.y) + 0.1 + 0.8 * _lot(seed_value, n, 14)) * spacing
+		var s := _field.sample(x, z)
+		if not bool(s.get("on_land", false)):
+			continue
+		var bed := float(s["height"])
+		var level := float(_water.call(&"world_level_at", Vector3(x, 0, z)))
+		if is_nan(level) or level - bed < least_depth:
+			continue
+		out.append([n, Vector3(x, bed, z), lerpf(stands.x, stands.y, _lot(seed_value, n, 15)), _lot(seed_value, n, 16) * TAU])
+	return out
+
+
+func _grow(square: Vector2i) -> void:
+	var standing: Array = []
+	for site: Array in _sites(square):
+		var key := Vector3i(square.x, square.y, int(site[0]))
+		if mined.has(key):
+			continue
+		var tall := float(site[2])
+		var size := tall / _tall
+		var basis := Basis(Vector3.UP, float(site[3])).scaled(Vector3.ONE * size)
+		var bed: Vector3 = site[1]
+		var node: Node3D = _scene.instantiate()
+		add_child(node)
+		# (Its foot a little into the bed, so that it stands in it on a slope.)
+		node.global_transform = Transform3D(basis, bed - Vector3.UP * (_foot + _tall * 0.08) * size)
+		for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+			mi.visibility_range_end = view_range
+		standing.append({"key": key, "node": node, "at": bed + Vector3.UP * tall * 0.45, "radius": tall * 0.6, "struck": 0})
+	_live[square] = standing
+
+
+func _clear(square: Vector2i) -> void:
+	for entry: Dictionary in _live[square]:
+		(entry["node"] as Node).queue_free()
+	_live.erase(square)
+
+
+func _process(delta: float) -> void:
+	_gather(delta)
+	if _explorer == null or _field == null:
+		return
+	if _enviro != null:
+		var hour := float(_enviro.get("hour"))
+		if _hour_was >= 0.0 and hour < _hour_was - 12.0:
+			_days += 1.0
+		_hour_was = hour
+	# THEY GROW BACK: looked at now and then; a square with one due is grown again.
+	_regrow_check -= delta
+	if _regrow_check <= 0.0 and not mined.is_empty():
+		_regrow_check = 2.0
+		var now := today()
+		for key: Vector3i in mined.keys():
+			if now - float(mined[key]) >= regrow_days:
+				mined.erase(key)
+				var square := Vector2i(key.x, key.y)
+				if _live.has(square):
+					_clear(square)
+					_todo.append(square)
+	# The squares round the player.
+	var here := _explorer.global_position
+	var near := Vector2i(int(floor(here.x / spacing)), int(floor(here.z / spacing)))
+	if near != _at_square:
+		_at_square = near
+		var n := int(ceil(view_range / spacing))
+		var wanted := {}
+		for dz in range(-n, n + 1):
+			for dx in range(-n, n + 1):
+				if Vector2(dx, dz).length() * spacing > view_range + spacing:
+					continue
+				var sq := near + Vector2i(dx, dz)
+				wanted[sq] = true
+				if not _live.has(sq):
+					_todo.append(sq)
+		for sq in _live.keys():
+			if not wanted.has(sq):
+				_clear(sq)
+		_todo.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (a - near).length_squared() > (b - near).length_squared())
+	# A few squares a frame: asking the ground what it is is not free.
+	for i in mini(_todo.size(), 6):
+		var sq: Vector2i = _todo.pop_back()
+		if not _live.has(sq):
+			_grow(sq)
+
+
+## The cluster a swing from `from` along `dir` would land on, or null.
+func _aimed(from: Vector3, dir: Vector3) -> Variant:
+	var best: Variant = null
+	var nearest := reach + 1.0
+	var d := dir.normalized()
+	var on := Vector2i(int(floor(from.x / spacing)), int(floor(from.z / spacing)))
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			for entry: Dictionary in _live.get(on + Vector2i(dx, dz), []):
+				var to: Vector3 = (entry["at"] as Vector3) - from
+				var along := to.dot(d)
+				if along < 0.0 or along > reach + float(entry["radius"]):
+					continue
+				if (to - d * along).length() <= float(entry["radius"]) and along < nearest:
+					nearest = along
+					best = entry
+	return best
+
+
+## A swing of the pickaxe. True if it met a cluster.
+func strike(from: Vector3, dir: Vector3) -> bool:
+	var found: Variant = _aimed(from, dir)
+	if found == null:
+		return false
+	var entry: Dictionary = found
+	var at: Vector3 = entry["at"]
+	var out := (from - at).normalized()
+	var face := at + out * float(entry["radius"]) * 0.8
+	var mining := get_node_or_null(^"../Mining")
+	if mining != null:
+		mining.call(&"_burst", face, out, 6, 4)
+		mining.call(&"_sparks", face, out)
+	# Chips of the crystal itself, off where the point went in.
+	MechDebris.shards(self, face, 9, 4.5)
+	entry["struck"] = int(entry["struck"]) + 1
+	if int(entry["struck"]) < blows:
+		return true
+	# THE LAST BLOW: it breaks up, and all of it goes, the rock it grew on too.
+	var key: Vector3i = entry["key"]
+	mined[key] = today()
+	(entry["node"] as Node).queue_free()
+	(_live[Vector2i(key.x, key.y)] as Array).erase(entry)
+	if mining != null:
+		mining.call(&"_burst", at, Vector3.UP, 16, 14, float(entry["radius"]) * 0.6)
+	MechDebris.shards(self, at, 46, 7.0, 0.22)
+	for n in _rng.randi_range(gives.x, gives.y):
+		_drop_chunk(at, float(entry["radius"]))
+	return true
+
+
+## A chunk of crystal broken off at `from`: thrown a little way and left lying.
+func _drop_chunk(from: Vector3, spread: float) -> void:
+	if _chunk_looks.is_empty():
+		var sheet: Texture2D = load(SHEET)
+		for cell: int in CHUNK_CELLS:
+			var look := StandardMaterial3D.new()
+			look.albedo_texture = sheet
+			look.uv1_scale = Vector3(1.0 / 8.0, 1.0 / 4.0, 1.0)
+			look.uv1_offset = Vector3(float(cell % 8) / 8.0, float(cell / 8) / 4.0, 0.0)
+			look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			look.alpha_scissor_threshold = 0.5
+			look.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+			look.billboard_keep_scale = true
+			look.cull_mode = BaseMaterial3D.CULL_DISABLED
+			look.roughness = 0.25
+			look.emission_enabled = true
+			look.emission_texture = sheet
+			look.emission_energy_multiplier = 0.7
+			_chunk_looks.append(look)
+	var a := _rng.randf() * TAU
+	var rest := from + Vector3(cos(a), 0, sin(a)) * (spread + _rng.randf_range(0.5, 1.8))
+	var world := get_node_or_null(^"../GaiaSphere")
+	rest.y = float(world.call(&"height_at", rest, from.y - 1.5)) if world != null else from.y - 1.0
+	var size := _rng.randf_range(0.34, 0.5)
+	var chunk := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(size, size)
+	quad.material = _chunk_looks[_rng.randi() % _chunk_looks.size()]
+	chunk.mesh = quad
+	chunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(chunk)
+	chunk.global_position = from
+	rest.y += size * 0.42
+	# Up and over, and down to where it lies.
+	var over := (from + rest) * 0.5 + Vector3(0, 1.1 + _rng.randf() * 0.7, 0)
+	var fall := chunk.create_tween()
+	fall.tween_property(chunk, "global_position", over, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	fall.tween_property(chunk, "global_position", rest, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_chunks.append([chunk, rest, 0.0])
+
+
+## Chunks lying about, walked up to: into the bag.
+func _gather(delta: float) -> void:
+	if _chunks.is_empty() or _explorer == null:
+		return
+	var here := _explorer.global_position
+	for i in range(_chunks.size() - 1, -1, -1):
+		var c: Array = _chunks[i]
+		c[2] = float(c[2]) + delta
+		if float(c[2]) < 0.7 or (c[1] as Vector3).distance_to(here + Vector3(0, 0.3, 0)) > 2.3:
+			continue
+		if _bag != null and _bag.add(ITEM, 1) > 0:
+			continue                  # (no room: it stays where it lies)
+		(c[0] as Node).queue_free()
+		_chunks.remove_at(i)
+
+
+## What has been mined and when, and the day it is, for the save; and those put back.
+func saved() -> Dictionary:
+	return {"mined": mined.duplicate(), "days": _days}
+
+
+func restore(data: Variant) -> void:
+	mined.clear()
+	if data is Dictionary:
+		_days = float((data as Dictionary).get("days", 0.0))
+		var was: Dictionary = (data as Dictionary).get("mined", {})
+		for key in was:
+			if key is Vector3i:
+				mined[key] = float(was[key])
+	for sq in _live.keys():
+		_clear(sq)
+	_todo.clear()
+	_at_square = Vector2i(1 << 30, 0)

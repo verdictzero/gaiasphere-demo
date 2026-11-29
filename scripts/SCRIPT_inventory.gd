@@ -28,7 +28,7 @@ const ITEMS := {
 	"sword": {"name": "Sword", "icon": "res://assets/ui/item_sword.png"},
 	"katana": {"name": "Katana", "icon": "res://assets/ui/item_katana.png"},
 	"stone": {"name": "Stone", "icon": "res://assets/ui/item_stone.png"},
-	"gazebonium": {"name": "Gazebonium", "icon": "res://assets/ui/item_gazebonium.png"},
+	"gazebotanium": {"name": "Gazebotanium", "icon": "res://assets/ui/item_gazebotanium.png"},
 	"berry": {"name": "Berries", "icon": "res://assets/ui/item_berry.png"},
 	"beef": {"name": "Raw Beef", "icon": "res://assets/ui/item_beef.png"},
 	"steak": {"name": "Cooked Beef", "icon": "res://assets/ui/item_steak.png"},

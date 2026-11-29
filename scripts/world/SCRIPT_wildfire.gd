@@ -409,11 +409,18 @@ func _process(delta: float) -> void:
 	_keep_map()
 	# Standing in it.
 	if _explorer != null and n > 0 and not Vitals.debug:
-		var c: Variant = cells.get(square_of(_explorer.global_position))
-		if c != null and float(c.heat) > 0.35 and absf(_explorer.global_position.y - float(c.y)) < 3.0:
+		# (In it burns at its full; beside it, at under half: the heat off it.)
+		var on := square_of(_explorer.global_position)
+		var worst := 0.0
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				var c: Variant = cells.get(on + Vector2i(dx, dz))
+				if c != null and float(c.heat) > 0.15 and absf(_explorer.global_position.y - float(c.y)) < 3.0:
+					worst = maxf(worst, float(c.heat) * (1.0 if dx == 0 and dz == 0 else 0.4))
+		if worst > 0.0:
 			var vitals := get_node_or_null(^"../Vitals")
 			if vitals != null:
-				vitals.call(&"hurt", burn_harm * float(c.heat) * delta, "YOU BURNED")
+				vitals.call(&"hurt", burn_harm * worst * delta, "YOU BURNED")
 
 
 ## All of it worked on at once for `dt` seconds (what a test steps the fire by;

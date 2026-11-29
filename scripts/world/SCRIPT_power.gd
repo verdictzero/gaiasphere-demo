@@ -657,7 +657,7 @@ func remove(dev: Dev) -> void:
 ## A REACTOR NEAR ITS LIMIT SHOWS IT. From a little over half way to going up it
 ## SHAKES: a small shake (a couple of centimetres at the very end) but a hard one,
 ## thrown about anew every frame, not swaying; and it LETS OFF STEAM, one jet from
-## its top to begin with and three by the end, bigger as it gets worse ("steam_vent"
+## its top to begin with and three by the end, bigger as it gets worse ("steam_jet"
 ## from the effects there are). Both stop as it cools.
 func _strain(dev: Dev, _delta: float) -> void:
 	var danger := clampf((dev.temp - reactor_melts_at * 0.55) / (reactor_melts_at * 0.45), 0.0, 1.0)
@@ -677,14 +677,39 @@ func _strain(dev: Dev, _delta: float) -> void:
 	var wanted := 1 if danger < 0.4 else (2 if danger < 0.7 else 3)
 	while dev.steam.size() < wanted:
 		var a := TAU * float(dev.steam.size()) / 3.0 + 0.6
-		var jet := Fx.spawn(dev.node, "steam_vent", Vector3(cos(a) * 0.7, 2.3, sin(a) * 0.7), 1.0)
+		var jet := Fx.spawn(dev.node, "steam_jet", Vector3(cos(a) * 0.7, 2.3, sin(a) * 0.7), 1.0)
 		if jet == null:
 			break
 		jet.rotation = Vector3(sin(a) * 0.5, 0, -cos(a) * 0.5)          # (leaning outward)
 		dev.steam.append(jet)
 	for jet: Node3D in dev.steam:
 		if is_instance_valid(jet):
-			jet.scale = Vector3.ONE * lerpf(0.8, 2.2, danger)
+			jet.scale = Vector3.ONE * lerpf(0.7, 1.5, danger)
+
+
+## HOT METAL LIGHTS WHAT IS ROUND IT: a light in the reactor the colour its metal
+## has got to (the hot-metal shader's own run: dull red, orange, yellow, white)
+## and as strong as it is hot, from nothing when it is cold.
+func _glow(dev: Dev, heat: float) -> void:
+	var lamp := dev.node.get_node_or_null(^"HeatGlow") as OmniLight3D
+	if heat <= 0.03:
+		if lamp != null:
+			lamp.visible = false
+		return
+	if lamp == null:
+		lamp = OmniLight3D.new()
+		lamp.name = "HeatGlow"
+		lamp.position = Vector3(0, 1.3, 0)
+		lamp.shadow_enabled = false
+		lamp.omni_attenuation = 1.3
+		dev.node.add_child(lamp)
+	lamp.visible = true
+	var run := [Color(0.55, 0.05, 0.0), Color(1.0, 0.24, 0.02), Color(1.0, 0.62, 0.12), Color(1.0, 0.92, 0.62), Color(1.0, 1.0, 0.96)]
+	var along := clampf(heat, 0.0, 1.0) * float(run.size() - 1)
+	var i := mini(int(along), run.size() - 2)
+	lamp.light_color = (run[i] as Color).lerp(run[i + 1], along - float(i))
+	lamp.light_energy = lerpf(0.4, 9.0, heat * heat)
+	lamp.omni_range = lerpf(5.0, 26.0, heat)
 
 
 ## A part broken up: bits of machine thrown and a cloud of dust, where it stood.
@@ -1970,6 +1995,7 @@ func _show_power(delta: float) -> void:
 			var heat := clampf((dev.temp - 420.0) / (reactor_melts_at - 420.0), 0.0, 1.0)
 			if absf(heat - float(dev.node.get_meta(&"heat", -1.0))) > 0.004:
 				dev.node.set_meta(&"heat", heat)
+				_glow(dev, heat)
 				for mi: MeshInstance3D in dev.hot:
 					mi.set_instance_shader_parameter(&"heat", heat)
 		if dev.lamp != null:

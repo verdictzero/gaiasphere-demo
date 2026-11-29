@@ -154,7 +154,9 @@ func _set_stage() -> void:
 ## LOADING and a whole percentage that never goes backwards.
 func _show(ratio: float) -> void:
 	_shown = maxf(_shown, clampf(ratio, 0.0, 1.0))
-	_label.text = "LOADING %d%%" % int(round(_shown * 100.0))
+	# (Until anything has been counted it is getting ready to, and says so.)
+	var whole := int(round(_shown * 100.0))
+	_label.text = "LOADING %d%%" % whole if whole > 0 else "PRE-LOADING"
 
 
 # Is the terrain's collision in under the explorer yet? One ray down.

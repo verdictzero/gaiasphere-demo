@@ -1,8 +1,8 @@
 extends SceneTree
 
-# THE BAG'S PICTURE OF GAZEBONIUM: the crystal cluster, on nothing.
-#   godot --path . --script res://tests/RENDER_gazebonium_icon.gd
-# Writes assets/ui/item_gazebonium.png (256 square) and renders/gazebonium.png (a look at it).
+# THE BAG'S PICTURE OF GAZEBOTANIUM: the crystal cluster, on nothing.
+#   godot --path . --script res://tests/RENDER_gazebotanium_icon.gd
+# Writes assets/ui/item_gazebotanium.png (256 square) and renders/gazebotanium.png (a look at it).
 
 var _port: SubViewport
 var _wait := 6
@@ -28,7 +28,7 @@ func _initialize() -> void:
 	var key := DirectionalLight3D.new()
 	key.rotation_degrees = Vector3(-40, 35, 0)
 	_port.add_child(key)
-	var model: Node3D = (load(Gazebonium.MODEL) as PackedScene).instantiate()
+	var model: Node3D = (load(Gazebotanium.MODEL) as PackedScene).instantiate()
 	_port.add_child(model)
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -48,6 +48,6 @@ func _process(_d: float) -> bool:
 	var square := Image.create(side, side, false, Image.FORMAT_RGBA8)
 	square.blit_rect(image, used, Vector2i((side - used.size.x) / 2, (side - used.size.y) / 2))
 	square.resize(256, 256, Image.INTERPOLATE_LANCZOS)
-	square.save_png("res://assets/ui/item_gazebonium.png")
-	print("icon: gazebonium, %s used" % used)
+	square.save_png("res://assets/ui/item_gazebotanium.png")
+	print("icon: gazebotanium, %s used" % used)
 	return true

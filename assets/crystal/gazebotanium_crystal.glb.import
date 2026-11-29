@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://bjeyx50s1qesv"
-path="res://.godot/imported/gazebonium_crystal.glb-2a85c1758ae8adc057fdec56cb63bc7a.scn"
+path="res://.godot/imported/gazebotanium_crystal.glb-02796b1a5f4d7af0152024b1342bfb58.scn"
 
 [deps]
 
-source_file="res://assets/crystal/gazebonium_crystal.glb"
-dest_files=["res://.godot/imported/gazebonium_crystal.glb-2a85c1758ae8adc057fdec56cb63bc7a.scn"]
+source_file="res://assets/crystal/gazebotanium_crystal.glb"
+dest_files=["res://.godot/imported/gazebotanium_crystal.glb-02796b1a5f4d7af0152024b1342bfb58.scn"]
 
 [params]
 

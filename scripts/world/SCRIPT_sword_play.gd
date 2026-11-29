@@ -642,8 +642,8 @@ func _bite() -> void:
 			return
 	# The pickaxe is for rock and nothing else (SCRIPT_mining.gd).
 	if tool == "pickaxe":
-		# (The crystals on a boulder before the boulder under them: SCRIPT_gazebonium.gd.)
-		var crystals := get_node_or_null(^"../Gazebonium")
+		# (The crystals on a boulder before the boulder under them: SCRIPT_gazebotanium.gd.)
+		var crystals := get_node_or_null(^"../Gazebotanium")
 		var mine := get_node_or_null(^"../Mining")
 		if (crystals != null and bool(crystals.call(&"strike", _cam.global_position, -_cam.global_basis.z))) \
 				or (mine != null and bool(mine.call(&"strike", _cam.global_position, -_cam.global_basis.z))):

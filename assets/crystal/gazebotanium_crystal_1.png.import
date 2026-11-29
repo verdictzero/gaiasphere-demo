@@ -2,16 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://g75rh3gm30g4"
-path="res://.godot/imported/item_gazebonium.png-361b15ed1c6e46b5b13e3497c75d8008.ctex"
+uid="uid://nk6ch67cvlxx"
+path="res://.godot/imported/gazebotanium_crystal_1.png-7a9dfed0656bd1824a96fb49800e9a98.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "127a1530e556e9c42e4db5ec2402a324"
 }
 
 [deps]
 
-source_file="res://assets/ui/item_gazebonium.png"
-dest_files=["res://.godot/imported/item_gazebonium.png-361b15ed1c6e46b5b13e3497c75d8008.ctex"]
+source_file="res://assets/crystal/gazebotanium_crystal_1.png"
+dest_files=["res://.godot/imported/gazebotanium_crystal_1.png-7a9dfed0656bd1824a96fb49800e9a98.ctex"]
 
 [params]
 
@@ -23,7 +26,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

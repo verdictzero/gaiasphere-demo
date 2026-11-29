@@ -344,12 +344,7 @@ COMPOSITES = {
         dict(licks(80, 0.8, 1.1, 0.25), line=6.0), dict(embers(60, 0.3, 1.8), line=6.0),
         dict(smoke("smoke_roll_02", 26, 7.0, 1.4, 2.8, 1.7, [1, 1, 1, 0.6], lift=2.6, spread=0.3), line=6.0),
         light(5.0, 14.0)]),
-    "ground_fire": dict(loop=True, about="Low fire licking over a patch of ground 3 m across.", layers=[
-        dict(type="particles", texture="wisp_flame_03", amount=40, lifetime=0.8, play="pick", size=0.6, grow=0.5, rise=1.4,
-             spread=1.5, blend="add", fade="in_out", color=FIRE, turn=30.0),
-        dict(type="particles", texture="flame_loop_02", amount=10, lifetime=4.2, play="through", size=0.6, lift=0.3,
-             blend="add", spread=1.4),
-        smoke("smoke_roll_08", 8, 5.0, 0.8, 2.6, 1.0, [1, 1, 1, 0.3], lift=0.6, spread=1.2), light(2.4, 9.0)]),
+    "ground_fire": {'loop': True, 'about': 'Low fire over a patch of ground 3 m across: many small sharp flames standing in it, licks and sparks going up, thin smoke.', 'layers': [{'type': 'particles', 'texture': 'flame_loop_03', 'amount': 20, 'lifetime': 2.1, 'play': 'through', 'size': 0.62, 'lift': 0.3, 'blend': 'add', 'spread': 1.35, 'fade': 'in_out', 'line': 2.7}, {'type': 'particles', 'texture': 'flame_loop_06', 'amount': 14, 'lifetime': 2.1, 'play': 'through', 'size': 0.46, 'lift': 0.22, 'blend': 'add', 'spread': 1.35, 'fade': 'in_out', 'line': 2.7}, {'type': 'particles', 'texture': 'flame_loop_01', 'amount': 10, 'lifetime': 2.1, 'play': 'through', 'size': 0.34, 'lift': 0.16, 'blend': 'add', 'spread': 1.35, 'fade': 'in_out', 'color': [1, 0.85, 0.7, 0.9], 'line': 2.7}, {'type': 'particles', 'texture': 'flame_puff_03', 'amount': 8, 'lifetime': 0.9, 'play': 'through', 'size': 0.5, 'rise': 1.1, 'spread': 1.1, 'blend': 'add', 'lift': 0.45, 'fade': 'in_out'}, {'type': 'particles', 'texture': 'ember_bits_01', 'amount': 22, 'lifetime': 1.8, 'play': 'pick', 'size': 0.05, 'rise': 1.5, 'spread': 1.3, 'drift': 0.7, 'blend': 'add', 'fade': 'out', 'color': [1.0, 0.55, 0.2], 'turn': 200.0, 'lift': 0.15}, {'type': 'particles', 'texture': 'smoke_roll_08', 'amount': 8, 'lifetime': 4.2, 'play': 'through', 'size': 0.45, 'grow': 2.6, 'rise': 1.1, 'spread': 1.0, 'drift': 0.35, 'fade': 'in_out', 'lit': True, 'turn': 20.0, 'lift': 0.7, 'color': [1, 1, 1, 0.26]}, {'type': 'light', 'color': [1.0, 0.6, 0.28], 'energy': 2.4, 'range': 9.0, 'flicker': 0.35}]},
     "ignite": dict(loop=False, seconds=3.3, about="Something catching fire: a line of flame that grows up.", layers=[
         book("flame_ignite_01", lifetime=3.3, size=1.6, lift=0.7, blend="add"), flash(3.0, 7.0, 3.3)]),
     "flare_up": dict(loop=False, seconds=1.6, about="A sudden gout of flame, as when fat hits a fire.", layers=[
@@ -382,6 +377,7 @@ COMPOSITES = {
     "steam_vent": dict(loop=True, about="Steam forced up out of the ground.", layers=[
         dict(type="particles", texture="steam_loop_01", amount=18, lifetime=2.4, play="through", size=0.5, grow=3.0, rise=3.2,
              spread=0.1, drift=0.4, fade="in_out", color=[1, 1, 1, 0.5], lit=True)]),
+    "steam_jet": {'loop': True, 'about': "A tight hard jet of steam under pressure, along the node's y: a narrow fast core and what it opens into.", 'layers': [{'type': 'particles', 'texture': 'steam_loop_01', 'amount': 56, 'lifetime': 0.45, 'play': 'through', 'size': 0.17, 'grow': 2.6, 'rise': 7.5, 'spread': 0.015, 'drift': 0.18, 'fade': 'out', 'color': [1, 1, 1, 0.75], 'lit': True}, {'type': 'particles', 'texture': 'steam_loop_01', 'amount': 14, 'lifetime': 1.3, 'play': 'through', 'size': 0.3, 'grow': 2.6, 'rise': 2.6, 'spread': 0.05, 'drift': 0.2, 'fade': 'in_out', 'color': [1, 1, 1, 0.3], 'lit': True, 'lift': 2.2}]},
     "ground_fog": dict(loop=True, about="Low smoke or mist lying over a patch 8 m across.", layers=[
         dict(type="particles", texture="puff_soft_07", amount=30, lifetime=8.0, play="one", size=2.5, grow=1.6, rise=0.05,
              spread=4.0, drift=0.25, fade="in_out", color=[0.8, 0.82, 0.85, 0.3], lit=True, turn=6.0, lift=0.5)]),
@@ -439,6 +435,26 @@ COMPOSITES = {
              burst=1.2, one_shot=True, fade="out", lit=True, color=[0.62, 0.58, 0.52, 0.7], lift=0.4)]),
 }
 
+
+
+def floating_embers(effects):
+    """Every fire that throws embers also has some that FLOAT: slow, wide of the
+    fire, drifting about on the air, winking as they go (fade "flicker")."""
+    for made in effects.values():
+        if not made.get("loop"):
+            continue
+        thrown = [l for l in made["layers"] if l.get("texture") == "ember_bits_01" and l.get("fade") != "flicker"]
+        if not thrown or any(l.get("fade") == "flicker" for l in made["layers"]):
+            continue
+        e = thrown[0]
+        made["layers"].insert(made["layers"].index(e) + 1, dict(
+            type="particles", texture="ember_bits_01", amount=max(10, e["amount"] // 2), lifetime=5.5, play="pick",
+            size=max(e["size"] * 0.8, 0.07), rise=0.55, spread=e.get("spread", 0.4) * 1.6 + 0.4, drift=0.9, blend="add", fade="flicker",
+            color=[1.0, 0.6, 0.25], turn=120.0, lift=e.get("lift", 0.2) + 0.5, wind=[0.25, 0.12, 0.1],
+            **({"line": e["line"]} if "line" in e else {})))
+
+
+floating_embers(COMPOSITES)
 
 def main(src_dir, out_dir):
     src, out = Path(src_dir), Path(out_dir)

@@ -9,9 +9,9 @@ square cell, for particles to pick from at random (scripts/fx/SCRIPT_debris.gd).
 Writes assets/debris/mech_bits.png: COLUMNS x COLUMNS cells of CELL pixels.
 And, the same way, the broken crystal (assets/crystal/source, photographed on
 green) as assets/crystal/crystal_bits.png, eight cells by four: what flies off
-gazebonium under the pickaxe. That sheet is left biggest piece first: its first
+gazebotanium under the pickaxe. That sheet is left biggest piece first: its first
 cells are the big whole pieces, which are the chunks that lie on the ground to be
-gathered (SCRIPT_gazebonium.gd's CHUNK_CELLS). The
+gathered (SCRIPT_gazebotanium.gd's CHUNK_CELLS). The
 magenta is keyed out and taken off the pieces' edges; each piece is whatever
 holds together in a photograph once the magenta is gone; the biggest
 COLUMNS * COLUMNS of them are kept, each fitted to its cell.

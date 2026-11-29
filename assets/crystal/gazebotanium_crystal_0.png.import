@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://nk6ch67cvlxx"
-path="res://.godot/imported/gazebonium_crystal_1.png-46f852b6f2dfe33c822d63a27351e7d0.ctex"
+uid="uid://cjhyjly08anh8"
+path="res://.godot/imported/gazebotanium_crystal_0.png-61560a006b6b7e1fe70edbac07d51b27.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "127a1530e556e9c42e4db5ec2402a324"
+"md5": "cc7e1d21f835e286bb0508a288cb6682"
 }
 
 [deps]
 
-source_file="res://assets/crystal/gazebonium_crystal_1.png"
-dest_files=["res://.godot/imported/gazebonium_crystal_1.png-46f852b6f2dfe33c822d63a27351e7d0.ctex"]
+source_file="res://assets/crystal/gazebotanium_crystal_0.png"
+dest_files=["res://.godot/imported/gazebotanium_crystal_0.png-61560a006b6b7e1fe70edbac07d51b27.ctex"]
 
 [params]
 
