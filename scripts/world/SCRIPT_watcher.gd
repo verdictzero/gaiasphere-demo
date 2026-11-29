@@ -52,8 +52,11 @@ signal lost_player
 ## How far from the player it comes up (least, most), and how near it lets them.
 @export var stands_off := Vector2(38.0, 75.0)
 @export var shy := 11.0
-## The daylight (Enviro's, 0 night to 1 day) under which it is about.
-@export var comes_at := 0.04
+## IT IS ABOUT ONLY AT NIGHT: while the sun stands lower than this (the height
+## of its direction, -1 straight down to 1 overhead; -0.12 is some seven degrees
+## under the horizon, past dusk). `always` is for a test with no sky.
+@export var night_sun := -0.12
+@export var always := false
 ## The beam: half its angle in degrees, how fast its spot crosses the ground
 ## (metres a second), and how far from the player the spot may wander to begin
 ## with (it closes in to a quarter of that over `closes_in` seconds).
@@ -348,9 +351,16 @@ func _move() -> void:
 
 
 func _night() -> bool:
-	if _enviro == null or not _enviro.has_method(&"daylight"):
+	if always:
 		return true
-	return float(_enviro.call(&"daylight")) < comes_at
+	# ONLY AT NIGHT: the sun well under the horizon (not dusk, not dawn, and
+	# never by day). With no sky to ask, it is not about at all.
+	if _enviro == null:
+		return false
+	var sun: Variant = _enviro.get("sun_dir")
+	if sun is Vector3:
+		return (sun as Vector3).y < night_sun
+	return _enviro.has_method(&"daylight") and float(_enviro.call(&"daylight")) <= 0.0
 
 
 ## Is the player in the beam, with nothing between them and the eye?

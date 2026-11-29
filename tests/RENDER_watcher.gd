@@ -65,6 +65,7 @@ func _initialize() -> void:
 	_watcher.explorer_path = ^"../Explorer"
 	_watcher.enviro_path = ^""
 	_watcher.world_path = ^""
+	_watcher.always = true
 	_watcher.stands_off = Vector2(34.0, 34.0)
 	root.add_child(_watcher)
 	_watcher.fired.connect(func() -> void:
