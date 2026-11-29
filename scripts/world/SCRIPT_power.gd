@@ -1799,7 +1799,9 @@ func _water(dt: float) -> void:
 			detonate(reactor)
 	for hose: Line in cables:
 		if hose.water:
-			_set_hose_spray(hose, pouring.has(hose))
+			# (A hose with a loose end still wastes the water, but shows no jet of
+			# it: the user, "remove spraying water from hose".)
+			_set_hose_spray(hose, false)
 	for dev: Dev in devices:
 		if dev.note != "":
 			dev.state = dev.note

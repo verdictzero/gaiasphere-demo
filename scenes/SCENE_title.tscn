@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/SCRIPT_graphics_menu.gd" id="gfxmenu"]
 [ext_resource type="Script" path="res://scripts/SCRIPT_title_menu.gd" id="titlemenu"]
+[ext_resource type="Script" path="res://scripts/SCRIPT_crt_menu.gd" id="crtmenu"]
 
 [node name="Title" type="Node"]
 
@@ -10,3 +11,7 @@ script = ExtResource("gfxmenu")
 
 [node name="TitleMenu" type="CanvasLayer" parent="."]
 script = ExtResource("titlemenu")
+
+[node name="CrtMenu" type="CanvasLayer" parent="."]
+script = ExtResource("crtmenu")
+over_all = true

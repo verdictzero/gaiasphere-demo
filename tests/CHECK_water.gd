@@ -104,8 +104,8 @@ func _process(_d: float) -> bool:
 		_power.drop()
 		_drank = _clean.water
 	if _step == 520:
-		_check("a hose with a loose end: the water pours out of it and no tank fills", _hose.spray != null and _hose.spray.emitting
-				and absf(_clean.water - _drank) < 0.01, "(%s)" % _pump.state)
+		_check("a hose with a loose end: the water is lost out of it (no jet is shown) and no tank fills",
+				(_hose.spray == null or not _hose.spray.emitting) and absf(_clean.water - _drank) < 0.01, "(%s)" % _pump.state)
 		_power.coil(_hose)
 		_pump.on = false
 		_drank = _clean.water
