@@ -24,8 +24,9 @@ extends Node3D
 # rock, a wall: it can be hidden from), IT HAS SEEN YOU: the beam turns red and
 # stays on you, the eye opens on you, the body comes apart faster. Get out of
 # the light, or behind something, for `forgets` seconds and it goes back to
-# looking. IT IS AN ENEMY (the island's first): being held in its light is harm,
-# `gaze_harm` a second, for as long as it holds you; break its sight to live.
+# looking. IT IS AN ENEMY (the island's first): held in its light, it gathers
+# and FIRES A BEAM OF DEATH from its eye at you (`_death_ray`), again and again
+# for as long as it holds you; break its sight, or be elsewhere when it fires.
 #
 # IT IS NOT TO BE WALKED UP TO: come within `shy` metres and it is not there,
 # and is somewhere else. Now and then it moves of itself. With the first light
@@ -34,6 +35,7 @@ extends Node3D
 ## How far up it the eye is: a little under the middle of its upper third.
 const EYE_UP := 0.79
 
+signal fired
 signal saw_player
 signal lost_player
 
@@ -61,7 +63,17 @@ signal lost_player
 @export var closes_in := 150.0
 ## Seconds out of the light before it loses you, and harm a second while held in it.
 @export var forgets := 3.5
-@export var gaze_harm := 7.0
+@export var gaze_harm := 0.0
+## THE BEAM OF DEATH (`_death_ray`): seconds it gathers before it fires, how
+## long before firing it fixes its aim, the harm of being in it, how near its
+## line that is (metres), seconds before it can gather again, and how long the
+## bar of it hangs in the air.
+@export var ray_charge := 2.6
+@export var ray_lead := 0.45
+@export var ray_harm := 75.0
+@export var ray_width := 1.1
+@export var ray_rest := 2.4
+@export var ray_shows := 0.38
 ## The slab turns its face (the eye's side) toward where its beam falls, this
 ## fast, radians a second. (Off, it stands as it was set.)
 @export var faces_spot := true
@@ -92,6 +104,17 @@ var _move_in := 60.0
 var _blink := 0.0
 var _placed := false
 var _yaw := 0.0
+var _ray_charge := 0.0           # seconds it has been gathering
+var _ray_fixed := false          # its aim is set: it will fire at `_ray_at`
+var _ray_at := Vector3.ZERO
+var _ray_cool := 0.0
+var _ray_shown := 0.0            # seconds the fired bar still hangs there
+var _ray_from := Vector3.ZERO
+var _ray_to := Vector3.ZERO
+var _ray_core: MeshInstance3D
+var _ray_glow: MeshInstance3D
+var _ray_thread: MeshInstance3D
+var _ray_flash: OmniLight3D
 var _rng := RandomNumberGenerator.new()
 
 
@@ -178,6 +201,39 @@ func _ready() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.scale = Vector3(shell, 1.0, shell)
 		_beam.add_child(mi)
+	# The beam of death: a thread while it gathers, a bar (a white core in a red
+	# glow) when it fires, and the flash where it lands.
+	var rod := CylinderMesh.new()
+	rod.top_radius = 1.0
+	rod.bottom_radius = 1.0
+	rod.height = 1.0
+	rod.radial_segments = 10
+	rod.rings = 1
+	for part in 3:
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.render_priority = 6
+		mat.albedo_color = [Color(1.0, 0.96, 0.9, 1.0), Color(1.0, 0.08, 0.04, 0.5), Color(1.0, 0.1, 0.06, 0.8)][part]
+		var mi := MeshInstance3D.new()
+		mi.mesh = rod
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visible = false
+		add_child(mi)
+		if part == 0:
+			_ray_core = mi
+		elif part == 1:
+			_ray_glow = mi
+		else:
+			_ray_thread = mi
+	_ray_flash = OmniLight3D.new()
+	_ray_flash.light_color = Color(1.0, 0.3, 0.2)
+	_ray_flash.omni_range = 30.0
+	_ray_flash.visible = false
+	add_child(_ray_flash)
 	_show()
 
 
@@ -362,7 +418,60 @@ func _process(delta: float) -> void:
 			seeing = false
 			_looked *= 0.5
 			lost_player.emit()
+	_death_ray(delta)
 	_show()
+
+
+## THE BEAM OF DEATH. Having seen you, it does not only watch: it GATHERS (for
+## `ray_charge` seconds a thin red thread runs from its eye to you, brightening,
+## and the eye burns), FIXES on where you are standing `ray_lead` seconds before
+## the end of that, and FIRES there: a hard white-red bar from the eye, for a
+## blink, that goes on through where you were to whatever is behind. If you are
+## still in it, it is `ray_harm` of harm (most of a life). Then it must gather
+## again, `ray_rest` seconds. To live: be somewhere else when it fires (it fires
+## at where you WERE), or put something solid between you and its eye, which
+## stops the gathering and the ray both.
+func _death_ray(delta: float) -> void:
+	_ray_shown = maxf(_ray_shown - delta, 0.0)
+	_ray_cool = maxf(_ray_cool - delta, 0.0)
+	if not seeing or _unseen > 0.0 or presence < 1.0 or _explorer == null:
+		_ray_charge = maxf(_ray_charge - delta * 2.0, 0.0)          # (lost sight of: it lets go)
+		_ray_fixed = false
+		return
+	if _ray_cool > 0.0:
+		return
+	var chest := _explorer.global_position + Vector3(0, 1.0, 0)
+	_ray_charge += delta
+	if not _ray_fixed and _ray_charge >= ray_charge - ray_lead:
+		_ray_fixed = true
+		_ray_at = chest
+	if _ray_charge < ray_charge:
+		return
+	# FIRED: from the eye through where you were, on to whatever stops it.
+	var eye := eye_at()
+	var way := (_ray_at - eye).normalized()
+	var end := eye + way * 260.0
+	var q := PhysicsRayQueryParameters3D.create(eye, end)
+	if _explorer is CollisionObject3D:
+		q.exclude = [(_explorer as CollisionObject3D).get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		end = hit["position"]
+	_ray_from = eye
+	_ray_to = end
+	_ray_shown = ray_shows
+	_ray_charge = 0.0
+	_ray_fixed = false
+	_ray_cool = ray_rest
+	fired.emit()
+	Fx.spawn(get_parent(), "impact_fire", end, 2.2)
+	Fx.spawn(get_parent(), "explosion_sparks", end, 2.0)
+	# Are you still in it?
+	var along := clampf((chest - eye).dot(way), 0.0, eye.distance_to(end))
+	if chest.distance_to(eye + way * along) < ray_width and not Vitals.debug:
+		var vitals := get_node_or_null(^"../Vitals")
+		if vitals != null:
+			vitals.call(&"hurt", ray_harm, "YOU WERE ERASED")
 
 
 ## Everything drawn, as it stands.
@@ -375,6 +484,7 @@ func _show() -> void:
 	if not there:
 		return
 	var fury := 1.0 if seeing else 0.0
+	_show_ray()
 	_mass.set_shader_parameter(&"fury", fury)
 	_line.set_shader_parameter(&"fury", fury)
 	# The cubes whose time is up are somewhere else.
@@ -423,6 +533,45 @@ func _show() -> void:
 	_beam.global_transform = Transform3D(Basis(side * across, up * far, side.cross(up).normalized() * across), eye + run * 0.5)
 	_beam_mat.set_shader_parameter(&"color", color)
 	_beam_mat.set_shader_parameter(&"strength", (0.6 if seeing else 0.42) * smoothstep(0.6, 1.0, presence))
+
+
+## A rod from `a` to `b`, `thick` across.
+func _rod(mi: MeshInstance3D, a: Vector3, b: Vector3, thick: float) -> void:
+	var run := b - a
+	var far := run.length()
+	if far < 0.05:
+		mi.visible = false
+		return
+	var up := run / far
+	var side := up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.FORWARD).normalized()
+	mi.global_transform = Transform3D(Basis(side * thick, up * far, side.cross(up).normalized() * thick), a + run * 0.5)
+	mi.visible = true
+
+
+## The beam of death as it stands: the thread while it gathers (thicker and
+## steadier as the moment comes, and red on where it will land once its aim is
+## fixed), and the bar for the blink after it fires, thinning away.
+func _show_ray() -> void:
+	var there := presence >= 1.0
+	var fired_k := _ray_shown / maxf(ray_shows, 0.01)
+	if there and _ray_shown > 0.0:
+		_rod(_ray_core, _ray_from, _ray_to, 0.09 * fired_k + 0.02)
+		_rod(_ray_glow, _ray_from, _ray_to, 0.34 * fired_k + 0.05)
+		_ray_flash.visible = true
+		_ray_flash.global_position = _ray_to - (_ray_to - _ray_from).normalized() * 0.6
+		_ray_flash.light_energy = 26.0 * fired_k
+	else:
+		_ray_core.visible = false
+		_ray_glow.visible = false
+		_ray_flash.visible = false
+	if there and _ray_charge > 0.0 and _explorer != null:
+		var k := clampf(_ray_charge / ray_charge, 0.0, 1.0)
+		var to: Vector3 = _ray_at if _ray_fixed else _explorer.global_position + Vector3(0, 1.0, 0)
+		# (It flickers while it gathers, and holds once its aim is fixed.)
+		var steady := 1.0 if _ray_fixed else (0.4 + 0.6 * float(int(Time.get_ticks_msec() / 45) % 2))
+		_rod(_ray_thread, eye_at(), to, (0.012 + 0.03 * k * k) * steady)
+	else:
+		_ray_thread.visible = false
 
 
 ## FIRST TIMES (SCRIPT_prewarm.gd): its two shaders drawn once behind the loading screen.

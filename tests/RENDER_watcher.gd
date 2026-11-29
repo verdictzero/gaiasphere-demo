@@ -11,6 +11,8 @@ var _n := 0
 var _watcher: Watcher
 var _me: CharacterBody3D
 var _cam: Camera3D
+var _fired_at := -1
+var _gathered := false
 
 
 func _initialize() -> void:
@@ -65,10 +67,18 @@ func _initialize() -> void:
 	_watcher.world_path = ^""
 	_watcher.stands_off = Vector2(34.0, 34.0)
 	root.add_child(_watcher)
+	_watcher.fired.connect(func() -> void:
+		_fired_at = _n
+		print("watcher: FIRED at frame %d, at %s (the player is at %s)" % [_n, _watcher.get("_ray_to"), _me.global_position]))
 
 
 func _process(_d: float) -> bool:
 	_n += 1
+	if _fired_at > 0 and _n == _fired_at + 3:
+		root.get_texture().get_image().save_png("res://renders/watcher_6_ray.png")
+	if float(_watcher.get("_ray_charge")) > 2.0 and not _gathered:
+		_gathered = true
+		root.get_texture().get_image().save_png("res://renders/watcher_6_gathering.png")
 	if _n == 2:
 		_watcher.global_position = Vector3(0, -0.1, -34)
 		_watcher.set("_placed", true)

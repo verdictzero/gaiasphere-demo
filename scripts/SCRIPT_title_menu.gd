@@ -40,7 +40,7 @@ const EDGE := Color(1, 1, 1, 0.16)
 const ACCENT := Color(0.24, 0.73, 0.76)
 const INK := Color(0.95, 0.96, 0.98)
 ## The settings panels there may be, and what each tab says.
-const PANES := [["GraphicsMenu", "GRAPHICS"], ["EnvironmentMenu", "ENVIRONMENT"], ["OptionsMenu", "OPTIONS"]]
+const PANES := [["GraphicsMenu", "GRAPHICS"], ["EnvironmentMenu", "ENVIRONMENT"], ["OptionsMenu", "OPTIONS"], ["CrtMenu", "CRT"]]
 
 const GAME := "res://scenes/SCENE_gaiasphere_demo.tscn"
 

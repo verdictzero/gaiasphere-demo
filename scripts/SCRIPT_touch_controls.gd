@@ -48,6 +48,7 @@ const ROW := [
 	[&"wv_map", "MAP"],
 	[&"wv_environment", "ENV"],
 	[&"wv_graphics", "GFX"],
+	[&"wv_crt", "CRT"],
 	[&"wv_light", "LIGHT"],
 	[&"wv_bag", "BAG"],
 	[&"wv_craft", "CRAFT"],
@@ -337,6 +338,8 @@ func _draw() -> void:
 			on = on or GraphicsMenu.menu_open
 		elif action == &"wv_environment":
 			on = on or EnvironmentMenu.menu_open
+		elif action == &"wv_crt":
+			on = on or CrtMenu.menu_open
 		elif action == &"wv_options":
 			on = on or OptionsMenu.menu_open
 		elif action == &"wv_map":
