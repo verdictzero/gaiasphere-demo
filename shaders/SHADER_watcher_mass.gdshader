@@ -28,7 +28,9 @@ void fragment() {
 	vec2 aspect = vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.0);
 	vec2 q = (floor(SCREEN_UV * aspect * pixel_grid) + 0.5) / (aspect * pixel_grid);
 	vec3 n = normalize(NORMAL);
-	vec2 off = n.xy * bend + (throw_of.rg - 0.5) * bend * 0.9
+	// (Each block bends by its own amount, and is its own shade of clear.)
+	float own = mix(0.45, 1.7, throw_of.a);
+	vec2 off = n.xy * bend * own + (throw_of.rg - 0.5) * bend * 1.4
 			+ vec2(sin(TIME * 2.1 + throw_of.b * 6.28), cos(TIME * 1.6 + throw_of.r * 6.28)) * bend * 0.25;
 	vec2 uv = clamp(q + off, vec2(0.002), vec2(0.998));
 	vec2 split = vec2(0.014, 0.004) * (1.0 + fury);
@@ -37,6 +39,6 @@ void fragment() {
 	c.g = textureLod(screen_tex, uv, 0.0).g;
 	c.b = textureLod(screen_tex, clamp(uv - split, vec2(0.002), vec2(0.998)), 0.0).b;
 	// (Brighter than what it bends, and never quite black: glass has a body.)
-	vec3 glass = c * 1.9 + vec3(0.012, 0.02, 0.03);
+	vec3 glass = c * mix(1.1, 2.8, throw_of.b) + vec3(0.012, 0.02, 0.03) * mix(0.3, 2.2, throw_of.g);
 	ALBEDO = mix(glass, glass * vec3(1.5, 0.5, 0.45), fury * 0.6);
 }

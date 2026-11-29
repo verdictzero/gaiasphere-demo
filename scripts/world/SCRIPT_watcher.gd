@@ -42,7 +42,7 @@ signal lost_player
 @export var wide := 2.4
 @export var deep := 0.6
 ## How many cubes its body is made of.
-@export var cubes := 90
+@export var cubes := 150
 ## How far from the player it comes up (least, most), and how near it lets them.
 @export var stands_off := Vector2(38.0, 75.0)
 @export var shy := 11.0
@@ -168,25 +168,28 @@ func _throw(i: int) -> void:
 		_cubes.set_instance_custom_data(0, Color(0.5, 0.5, _rng.randf(), 1.0))
 		_due[0] = 0.25 if presence < 1.0 else 1e9
 		return
+	# NO TWO ALIKE: each block its own width, height and depth (a cube, a plate,
+	# a bar, a sliver), standing its own distance out of the face it is on (a
+	# skin of it, or most of it), set anywhere and not on a grid.
 	var v := deep / 1.5
-	var size := v * float([1, 1, 2][_rng.randi() % 3])
-	var out := size * _rng.randf_range(0.1, 0.38)             # how far it stands out of the face
+	var sizes := [0.35, 0.5, 0.75, 1.0, 1.0, 1.4, 2.0, 2.8]
+	var size := Vector3(v * float(sizes[_rng.randi() % sizes.size()]), v * float(sizes[_rng.randi() % sizes.size()]),
+			v * float(sizes[_rng.randi() % sizes.size()]))
+	size.z = minf(size.z, deep * 1.2)
 	var half := Vector3(wide * 0.5, 0.0, deep * 0.5)
 	var at := Vector3(_rng.randf_range(-half.x, half.x), _rng.randf_range(0.0, up), _rng.randf_range(-half.z, half.z))
-	match _rng.randi() % 6:
-		0, 1:
-			at.z = (half.z - size * 0.5 + out) * (1.0 if _rng.randf() < 0.5 else -1.0)      # a broad face
-		2, 3:
-			at.z = (half.z - size * 0.5 + out) * (1.0 if _rng.randf() < 0.5 else -1.0)
-		4:
-			at.x = (half.x - size * 0.5 + out) * (1.0 if _rng.randf() < 0.5 else -1.0)      # an edge
-		5:
-			at.y = up - size * 0.5 + out                                                    # the top
-	at.x = clampf(at.x, -half.x - out, half.x + out)
-	at.y = clampf(at.y, size * 0.5, maxf(up - size * 0.5 + out, size * 0.5))
-	at = (at / (v * 0.5)).round() * (v * 0.5)
-	_cubes.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * size), at))
-	_cubes.set_instance_custom_data(i, Color(_rng.randf(), _rng.randf(), _rng.randf(), 1.0))
+	var proud := _rng.randf_range(0.04, 0.75)                 # the share of it that stands out
+	match _rng.randi() % 8:
+		0, 1, 2, 3, 4:
+			at.z = (half.z - size.z * 0.5 + size.z * proud) * (1.0 if _rng.randf() < 0.5 else -1.0)      # a broad face
+		5, 6:
+			at.x = (half.x - size.x * 0.5 + size.x * proud) * (1.0 if _rng.randf() < 0.5 else -1.0)      # an edge
+		7:
+			at.y = up - size.y * 0.5 + size.y * proud * 0.6                                             # the top
+	at.x = clampf(at.x, -half.x - size.x * 0.5, half.x + size.x * 0.5)
+	at.y = clampf(at.y, size.y * 0.5, maxf(up + size.y * 0.3, size.y * 0.5))
+	_cubes.set_instance_transform(i, Transform3D(Basis().scaled(size), at))
+	_cubes.set_instance_custom_data(i, Color(_rng.randf(), _rng.randf(), _rng.randf(), _rng.randf()))
 	# (While it is coming up out of the ground they are set again as it rises.)
 	_due[i] = 0.25 if presence < 1.0 else _rng.randf_range(20.0, 70.0)
 
