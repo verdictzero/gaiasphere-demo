@@ -14,7 +14,7 @@ extends Node3D
 # GLOWING LINE ROUND THE WHOLE OF IT ("use combined outline shader on all
 # shapes": SHADER_watcher_outline), not one round each cube. In it, flat, AN
 # EYE: drawn, black, in a pale line: an almond with a ring and a dot
-# (SHADER_watcher_eye), always toward whoever looks at it.
+# (SHADER_watcher_eye), on a plane on the front of it; the slab turns to look.
 #
 # AT NIGHT IT COMES UP out of the ground somewhere `stands_off` metres from the
 # player, and from its eye it throws A SEARCHLIGHT, a hard narrow beam, which it
@@ -62,9 +62,10 @@ signal lost_player
 ## Seconds out of the light before it loses you, and harm a second while held in it.
 @export var forgets := 3.5
 @export var gaze_harm := 7.0
-## The slab turns its broad face to whoever looks at it. (Off, it stands as it
-## was set, and can be seen edge on: a render's use.)
-@export var faces_viewer := true
+## The slab turns its face (the eye's side) toward where its beam falls, this
+## fast, radians a second. (Off, it stands as it was set.)
+@export var faces_spot := true
+@export var turn_speed := 0.7
 ## Seconds between its moving of itself (least, most).
 @export var moves_every := Vector2(40.0, 95.0)
 
@@ -90,6 +91,7 @@ var _unseen := 0.0
 var _move_in := 60.0
 var _blink := 0.0
 var _placed := false
+var _yaw := 0.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -135,7 +137,7 @@ func _ready() -> void:
 	_eye.mesh = quad
 	_eye.material_override = _eye_mat
 	_eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_eye)
+	_body.add_child(_eye)
 	_lamp = SpotLight3D.new()
 	_lamp.spot_angle = beam_angle
 	_lamp.spot_angle_attenuation = 0.35
@@ -214,7 +216,7 @@ func _ground(at: Vector3) -> float:
 
 ## Where its eye is, in the world.
 func eye_at() -> Vector3:
-	return global_position + Vector3(0, tall * EYE_UP, 0)
+	return _eye.global_position
 
 
 ## It is somewhere else: a place `stands_off` from the player, on the ground.
@@ -238,6 +240,7 @@ func _move() -> void:
 	_move_in = _rng.randf_range(moves_every.x, moves_every.y)
 	_spot = global_position + (here - global_position) * 0.5
 	_goal = _spot
+	_yaw = atan2(here.x - global_position.x, here.z - global_position.z)
 
 
 func _night() -> bool:
@@ -334,19 +337,21 @@ func _show() -> void:
 			_due[i] = minf(_due[i], 0.25)         # (rising or sinking: kept to its height)
 		if _due[i] <= 0.0:
 			_throw(i)
-	var eye := global_position + Vector3(0, tall * EYE_UP * presence, 0)
-	var cam := get_viewport().get_camera_3d()
-	# The eye: flat to whoever looks, its ring and dot turned to where the beam falls.
-	if cam != null:
-		var toward := cam.global_position - eye
-		if toward.length() > 0.1:
-			# (Its face square on to the slab's broad side: the slab turns to face.)
-			if faces_viewer:
-				_body.global_basis = Basis(Vector3.UP, atan2(toward.x, toward.z))
-			_eye.global_transform = Transform3D(Basis.looking_at(-toward.normalized(), Vector3.UP), eye)
-			var aim := (_spot - eye).normalized()
-			var flat := _eye.global_basis.inverse() * aim
-			_eye_mat.set_shader_parameter(&"look", Vector2(clampf(flat.x, -1.0, 1.0) * 0.4, clampf(flat.y, -1.0, 1.0) * 0.2))
+	# THE SLAB TURNS TO LOOK: its broad face, the one the eye is on, is brought
+	# round toward where its beam falls, at a turning thing's pace and no faster.
+	# It does not turn to face whoever looks at it: walk round it and its edge
+	# and its back are there to be seen.
+	var to_spot := _spot - global_position
+	if faces_spot and Vector2(to_spot.x, to_spot.z).length() > 0.5:
+		_yaw = rotate_toward(_yaw, atan2(to_spot.x, to_spot.z), turn_speed * dt)
+	_body.global_basis = Basis(Vector3.UP, _yaw)
+	# THE EYE IS ON THE FRONT OF IT, on a plane of its own just clear of the
+	# cubes: fixed there, not turned to the viewer; from behind it is not seen.
+	_eye.position = Vector3(0, tall * EYE_UP * presence, deep * 0.5 + 0.36)
+	var eye := _eye.global_position
+	var aim := (_spot - eye).normalized()
+	var flat := _eye.global_basis.inverse() * aim
+	_eye_mat.set_shader_parameter(&"look", Vector2(clampf(flat.x, -1.0, 1.0) * 0.4, clampf(flat.y, -1.0, 1.0) * 0.2))
 	_blink -= get_process_delta_time()
 	if _blink < -0.16:
 		_blink = _rng.randf_range(1.5, 7.0)

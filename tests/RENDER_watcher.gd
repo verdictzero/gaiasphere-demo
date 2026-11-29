@@ -98,7 +98,6 @@ func _process(_d: float) -> bool:
 	if _n == 350:
 		root.get_texture().get_image().save_png("res://renders/watcher_2.png")
 		# From the side, and from three quarters: the slab left as it stands.
-		_watcher.faces_viewer = false
 		_cam.fov = 40.0
 	if _n > 350:
 		_watcher.global_position = Vector3(0, -0.1, -34)

@@ -4,7 +4,7 @@
 // dot go where it is looking (`look`); it blinks (`open`); rows of it slip
 // sideways now and then, as the body does. Red and brighter when it has seen you.
 shader_type spatial;
-render_mode unshaded, cull_disabled, depth_test_disabled;
+render_mode unshaded, cull_back;
 
 uniform vec2 look = vec2(0.0);
 uniform float open = 1.0;
