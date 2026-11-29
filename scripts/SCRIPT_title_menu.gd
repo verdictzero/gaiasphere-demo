@@ -56,6 +56,7 @@ var _auto := false                # in the game, come from the title: opens by i
 
 var _view: Control
 var _backdrop: Control
+var _behind: CanvasLayer
 var _tabs: CanvasLayer
 var _tab_view: Control
 var _font: Font
@@ -95,6 +96,7 @@ func _ready() -> void:
 	var behind := CanvasLayer.new()
 	behind.layer = -2
 	add_child(behind)
+	_behind = behind
 	_backdrop = Control.new()
 	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -125,6 +127,8 @@ func _ready() -> void:
 	if entering:
 		entering = false
 		_auto = true
+		# (THE GAME BEING MADE READY: the loading screen is the loading cover's
+		# and nothing of the title is drawn over it, SCRIPT_loading_cover.gd.)
 		return
 	# RUN BY A SCRIPT (the bake, the tests, the renders: `godot --script ...`), there
 	# is nobody to press START: it stands aside, and comes up only if asked for.
@@ -181,6 +185,14 @@ func _process(delta: float) -> void:
 			_leave_options()
 	_view.queue_redraw()
 	_tab_view.queue_redraw()
+	# THE TITLE'S PICTURE IS GONE THE MOMENT THE TITLE IS: it is on a layer of
+	# its own and was only drawn again when the menu was, so once the menu shut
+	# it stayed as last drawn, over the game.
+	var wanted := menu_open and _boot and not _going and not _auto
+	if _backdrop.visible != wanted:
+		_backdrop.visible = wanted
+	if wanted:
+		_backdrop.queue_redraw()
 
 
 func _pane_open() -> bool:
@@ -459,8 +471,15 @@ func _draw_backdrop() -> void:
 
 
 func _draw_view() -> void:
-	_backdrop.queue_redraw()
 	if not menu_open:
+		return
+	# START PRESSED: from here until the game is there it is the loading screen
+	# (the same one the loading cover draws once the game's scene is in:
+	# LoadingCover.draw_screen), and nothing of the title is left on it.
+	if _going:
+		LoadingCover.draw_screen(_view, _font, _logo, "LOADING", true)
+		return
+	if _auto:
 		return
 	var k := _k()
 	var full := Rect2(Vector2.ZERO, _view.size)
@@ -489,13 +508,7 @@ func _draw_view() -> void:
 	var foot := Vector2(full.size.x * 0.5, full.size.y - 34.0 * k)
 	if _note_left > 0.0:
 		_label(foot, _note, 24.0, Color(1.0, 0.86, 0.4, minf(_note_left, 1.0)))
-	elif _going:
-		_label(foot, "PRE-LOADING", 22.0, Color(INK.r, INK.g, INK.b, 0.7))
-	elif not _ready_to_play:
-		var cover := get_parent().get_node_or_null(^"LoadingCover")
-		var how := String((cover.get("_label") as Label).text) if cover != null and cover.get("_label") is Label else "LOADING"
-		_label(foot, how, 22.0, Color(INK.r, INK.g, INK.b, 0.7))
-	else:
+	elif _ready_to_play:
 		_label(foot, "%s" % String(ProjectSettings.get_setting("application/config/version", "")), 18.0, Color(INK.r, INK.g, INK.b, 0.45))
 
 

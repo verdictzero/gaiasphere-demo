@@ -1,3 +1,4 @@
+class_name LoadingCover
 extends CanvasLayer
 
 # THE BLACK OVER THE FIRST HALF MINUTE. The island is generated when the program
@@ -27,6 +28,9 @@ var _phase := WORLD
 var _left := 0.0
 var _black: ColorRect
 var _label: Label
+var _face: Control
+var _font: Font
+var _logo: Texture2D
 var _shown := 0.0
 var _scatters: Array[Node] = []
 var _explorer: Node3D
@@ -48,14 +52,17 @@ func _ready() -> void:
 	var narrow := FontVariation.new()
 	narrow.base_font = load("res://branding/fonts/RobotoCondensed-Regular.ttf")
 	narrow.spacing_glyph = 2
+	# (What it says is kept on a label that is not shown: the screen is drawn,
+	# `draw_screen`, the game's name at the bottom left and LOADING with its
+	# spinner at the bottom right.)
 	_label = Label.new()
-	_label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_label.add_theme_font_override(&"font", narrow)
-	_label.add_theme_color_override(&"font_color", Color(0.62, 0.95, 0.8))
-	_label.add_theme_font_size_override(&"font_size", 18)
-	add_child(_label)
+	_font = narrow
+	_logo = load("res://branding/logo.png")
+	_face = Control.new()
+	_face.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_face.draw.connect(func() -> void: draw_screen(_face, _font, _logo, _label.text, false))
+	add_child(_face)
 	_show(0.0)
 	_explorer = get_node_or_null(explorer_path) as Node3D
 	for p in scatter_paths:
@@ -85,7 +92,34 @@ func _to_scatter() -> void:
 	_show(0.85)
 
 
+## THE LOADING SCREEN, drawn on `on` (this cover's own face, and the title's
+## while the game is first being read in, so the two are one screen): black if
+## `black`, THE GAME'S NAME AT THE BOTTOM LEFT, and at the bottom right `text`
+## (LOADING, and how far) with A SPINNER after it, a broken ring going round.
+static func draw_screen(on: Control, font: Font, logo: Texture2D, text: String, black: bool) -> void:
+	var size := on.size
+	var k := UiFit.scale(size)
+	if black:
+		on.draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK)
+	var pad := 46.0 * k
+	if logo != null:
+		var lw := minf(size.x * 0.26, 440.0 * k)
+		var lh := lw * float(logo.get_height()) / float(logo.get_width())
+		on.draw_texture_rect(logo, Rect2(Vector2(pad, size.y - pad - lh), Vector2(lw, lh)), false)
+	var ink := Color(0.62, 0.95, 0.8)
+	var radius := 15.0 * k
+	var hub := Vector2(size.x - pad - radius, size.y - pad - radius)
+	var turn := float(Time.get_ticks_msec()) * 0.001 * 5.5
+	on.draw_arc(hub, radius, 0.0, TAU, 40, Color(ink.r, ink.g, ink.b, 0.16), 4.0 * k, true)
+	on.draw_arc(hub, radius, turn, turn + TAU * 0.3, 20, ink, 4.0 * k, true)
+	if font != null and text != "":
+		var fs := int(26.0 * k)
+		var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		on.draw_string(font, Vector2(hub.x - radius - 18.0 * k - tw, hub.y + float(fs) * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+
+
 func _process(delta: float) -> void:
+	_face.queue_redraw()
 	match _phase:
 		SCATTER:
 			_left -= delta
@@ -130,7 +164,7 @@ func _process(delta: float) -> void:
 		FADE:
 			_left -= delta
 			_black.color.a = clampf(_left / maxf(fade, 0.01), 0.0, 1.0)
-			_label.modulate.a = _black.color.a
+			_face.modulate.a = _black.color.a
 			if _left <= 0.0:
 				_phase = DONE
 				queue_free()
@@ -156,7 +190,7 @@ func _show(ratio: float) -> void:
 	_shown = maxf(_shown, clampf(ratio, 0.0, 1.0))
 	# (Until anything has been counted it is getting ready to, and says so.)
 	var whole := int(round(_shown * 100.0))
-	_label.text = "LOADING %d%%" % whole if whole > 0 else "PRE-LOADING"
+	_label.text = "LOADING %d%%" % whole if whole > 0 else "LOADING"
 
 
 # Is the terrain's collision in under the explorer yet? One ray down.

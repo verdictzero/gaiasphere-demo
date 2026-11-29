@@ -65,6 +65,10 @@ signal mooed(cow: Node3D)
 ## A cow's size against the model's two metres.
 @export var size := 0.75
 @export var speed := 1.7
+## The herd in the meadow by the wreck bolts for another meadow this long after
+## the game starts, seconds, and the new one is at least this far from the old.
+@export var bolt_after := 7.0
+@export var bolt_clear := 240.0
 ## Seconds a herd stays afraid of you after one of it has been cut down.
 @export var wary_for := 90.0
 ## The hour of the night by which a herd that has lost cows is whole again.
@@ -80,6 +84,7 @@ const LOOPED := ["Idle_Float", "Move_Float", "Idle_Breathe", "Chew"]
 var _world: Node
 var _explorer: Node3D
 var _field: IslandField
+var _bolt_in := 0.0
 var _herds: Array = []        # each {"home", "centre", "wait", "cows": [...]}
 var _rng := RandomNumberGenerator.new()
 var _placed := false
@@ -138,12 +143,7 @@ func _place(start: Vector3) -> void:
 		var far := lerpf(nearest, farthest, sqrt(_rng.randf())) if (not homes.is_empty() or attempt > 250) \
 				else _rng.randf_range(nearest, nearest + 90.0)
 		var p := Vector2(start.x + cos(ang) * far, start.z + sin(ang) * far)
-		# Well inside a meadow: open ground here and all round, not its ragged edge.
-		var inside := _pasture(p.x, p.y, 0.97)
-		for k in 6:
-			var round := Vector2(cos(TAU * float(k) / 6.0), sin(TAU * float(k) / 6.0)) * 28.0
-			inside = inside and Flora.meadow(p.x + round.x, p.y + round.y) > 0.8
-		if not inside:
+		if not _well_inside(p):
 			continue
 		var crowded := false
 		for h in homes:
@@ -160,6 +160,79 @@ func _place(start: Vector3) -> void:
 			_add_cow(herd, (home as Vector2) + Vector2(cos(ang), sin(ang)) * _rng.randf_range(2.5, 8.0), start.y)
 		_herds.append(herd)
 	print("[cows] %d herds, %d cows" % [_herds.size(), _count()])
+	# THE HERD BY THE WRECK DOES NOT STAY THERE (the user: "make cows run away
+	# from the crash site and relocate to a new meadow"). A shuttle has just come
+	# down through their meadow: a few seconds after you come to, they bolt, all
+	# of them, away from the wreck and off through the wood to another meadow a
+	# good way off, and that is their pasture from then on.
+	if glade.z > 0.0 and not _herds.is_empty() and ((_herds[0]["home"] as Vector2) - Vector2(glade.x, glade.y)).length() < 1.0:
+		_bolt_in = bolt_after
+
+
+## Well inside a meadow: open ground here and all round, not its ragged edge.
+func _well_inside(p: Vector2) -> bool:
+	if not _pasture(p.x, p.y, 0.97):
+		return false
+	for k in 6:
+		var round := Vector2(cos(TAU * float(k) / 6.0), sin(TAU * float(k) / 6.0)) * 28.0
+		if Flora.meadow(p.x + round.x, p.y + round.y) <= 0.8:
+			return false
+	return true
+
+
+## The herd by the wreck bolts for another meadow: the nearest that is well
+## clear of the crash (`bolt_clear` metres from their own, at least), away from
+## the wreck rather than past it, and no other herd's. Every cow runs for a
+## place of its own there, flat out; the herd's pasture is there from now on.
+func _bolt() -> void:
+	var herd: Dictionary = _herds[0]
+	var from: Vector2 = herd["home"]
+	var wreck := Vector2(_explorer.global_position.x, _explorer.global_position.z)
+	var shuttle := get_node_or_null(^"../CrashedShuttle") as Node3D
+	if shuttle != null:
+		wreck = Vector2(shuttle.global_position.x, shuttle.global_position.z)
+	var away := (from - wreck).normalized()
+	var best := Vector2.INF
+	var least := INF
+	for attempt in 4000:
+		var p := from + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(bolt_clear, bolt_clear + 520.0)
+		# (Not back toward the wreck, and not so far that it is another country.)
+		var score := p.distance_to(from) * (1.0 if (p - from).normalized().dot(away) > 0.0 else 2.5)
+		if score >= least or not _well_inside(p):
+			continue
+		var taken := false
+		for other: Dictionary in _herds:
+			if other != herd and (other["home"] as Vector2).distance_to(p) < 110.0:
+				taken = true
+		if taken:
+			continue
+		best = p
+		least = score
+	if best == Vector2.INF:
+		print("[cows] the herd by the wreck found no other meadow to run to, and stays")
+		return
+	print("[cows] the herd by the wreck bolts %.0f m to another meadow" % best.distance_to(from))
+	herd["home"] = best
+	herd["bolting"] = true
+	herd["wait"] = 1e9
+	var cows: Array = herd["cows"]
+	for i in cows.size():
+		var cow: Dictionary = cows[i]
+		var a := TAU * float(i) / float(cows.size()) + _rng.randf_range(-0.5, 0.5)
+		cow.erase("leave_to")
+		cow.erase("face")
+		cow.erase("face_me")
+		cow.erase("then")
+		cow["state"] = "flee"
+		cow["spin"] = 0.0
+		cow["going"] = 0.0
+		cow["target"] = best + Vector2(cos(a), sin(a)) * _rng.randf_range(3.0, 9.0)
+		cow["dash"] = _rng.randf_range(1.5, 2.0)             # (faster than a cow that is only frightened)
+		cow["want_air"] = hover * 1.6
+		_play(cow, "Move_Float")
+		(cow["player"] as AnimationPlayer).speed_scale = 2.2
+		if i % 2 == 0:
+			_moo(cow)
 
 
 # ------------------------------------------------------------------ butchery
@@ -514,7 +587,32 @@ func _process(delta: float) -> void:
 		var body := truck.get("body") as RigidBody3D
 		if body != null and not body.freeze and body.linear_velocity.length() > 4.0:
 			_truck = body.global_position
+	if _bolt_in > 0.0:
+		_bolt_in -= delta
+		if _bolt_in <= 0.0:
+			_bolt()
 	for herd in _herds:
+		# A herd on the run is where its cows are, until they are all there; and
+		# one that runs out of sight is simply there.
+		if bool(herd.get("bolting", false)):
+			var mean := Vector2.ZERO
+			var arrived := true
+			for cow: Dictionary in herd["cows"]:
+				var cp: Vector3 = (cow["node"] as Node3D).position
+				mean += Vector2(cp.x, cp.z)
+				arrived = arrived and Vector2(cp.x, cp.z).distance_to(herd["home"]) < 14.0
+			if not (herd["cows"] as Array).is_empty():
+				herd["centre"] = mean / float((herd["cows"] as Array).size())
+			var seen := Vector2(me.x, me.z).distance_to(herd["centre"]) < view_range
+			if arrived or not seen:
+				for cow: Dictionary in herd["cows"]:
+					if not arrived:
+						var to: Vector2 = cow["target"]
+						(cow["node"] as Node3D).position = Vector3(to.x, _ground(Vector3(to.x, 0.0, to.y), (cow["node"] as Node3D).position.y) + hover, to.y)
+					cow.erase("dash")
+				herd["centre"] = herd["home"]
+				herd["wait"] = _rng.randf_range(stay.x, stay.y)
+				herd.erase("bolting")
 		var centre: Vector2 = herd["centre"]
 		var shown := Vector2(me.x, me.z).distance_to(centre) < view_range
 		if shown != bool(herd["shown"]):
@@ -640,7 +738,7 @@ func _cow_step(cow: Dictionary, herd: Dictionary, delta: float, me: Vector3) -> 
 			var want := atan2(gap.x, gap.y)
 			cow["yaw"] = lerp_angle(float(cow["yaw"]), want, minf(delta * (4.5 if running else 2.2), 1.0))
 			var facing := Vector2(sin(float(cow["yaw"])), cos(float(cow["yaw"])))
-			var pace := speed * (2.4 if running else float(cow.get("pace", 1.0)) * float(cow["quick"])) * clampf(facing.dot(gap.normalized()), 0.15, 1.0) \
+			var pace := speed * (2.4 * float(cow.get("dash", 1.0)) if running else float(cow.get("pace", 1.0)) * float(cow["quick"])) * clampf(facing.dot(gap.normalized()), 0.15, 1.0) \
 					* minf(gap.length() / 1.5 + 0.25, 1.0)
 			at += facing * pace * delta
 	else:
