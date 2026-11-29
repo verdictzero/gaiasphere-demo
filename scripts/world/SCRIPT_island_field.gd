@@ -2373,6 +2373,11 @@ class Hole extends RefCounted:
 @export var flow_toe_length := 45.0
 ## How a river is traced: metres a step, the most and least it may run, and how
 ## hard it leans toward the sea against the slope.
+## ONE RIVER ROUND THE ISLAND: more than 0, the creeks off the cones and vents
+## are not laid, and one closed river runs right round the island about this
+## many metres out from its middle (`FlowTerrain._place_ring`). It must lie
+## outside the mere (`flow_lagoon_radius` and its beach).
+@export var flow_ring_river := 0.0
 @export var flow_river_step := 10.0
 @export var flow_river_max := 1500.0
 @export var flow_river_min := 90.0

@@ -121,6 +121,8 @@ class River:
 	var toe := false
 	## Rises in a crater lake, which its head is.
 	var lake := false
+	## Closed: its last point is its first (the one river round the island).
+	var loop := false
 	var length := 0.0
 
 var cones: Array = []    ## Array[Cone]
@@ -743,6 +745,10 @@ func blocks_trail(x: float, z: float, pad: float) -> bool:
 	if not (_moving_blocks or _all_block) or not _nearest(x, z):
 		return false
 	var si := _hseg
+	# (The one river round the island stops no track: it would shut the middle
+	# of the island off from the rest of it. A track fords it.)
+	if (rivers[_sriver[si]] as River).loop:
+		return false
 	# (Every river, where `flow_rivers_block_trails`: a track is not led through water.)
 	if not _all_block and not (rivers[_sriver[si]] as River).moving:
 		return false
@@ -1230,7 +1236,104 @@ func _trace_grad(field: IslandField, isl, p: Vector2) -> Vector2:
 			_trace_h(field, isl, p + Vector2(0.0, e), false) - _trace_h(field, isl, p - Vector2(0.0, e), false)) / (2.0 * e)
 
 
+# ONE RIVER, ROUND THE ISLAND (the user: "make the river(s) a single river that
+# is a loop around the island"). Where `IslandField.flow_ring_river` is more than
+# 0 there are no creeks off the cones and vents: there is one river, CLOSED,
+# running right round the middle of the island at about that many metres out,
+# wandering in and out as it goes, and swinging wide round the back of the
+# meadow's hill (which is raised after the rivers are cut and would bury it).
+#
+# IT HAS NO SEA TO RUN DOWN TO, so its surface is not the old "never climbs":
+# it lies in the ground it passes through, a channel's depth under the lowest
+# ground near it, smoothed right round so that it rises and falls only gently
+# (at most RING_GRADE), cutting a gorge through whatever stands higher than
+# that across its way.
+const RING_GRADE := 0.035
+
+func _place_ring(field: IslandField, isl) -> void:
+	var step := _spline_step
+	var base: float = field.flow_ring_river
+	var n := maxi(int(TAU * base / step), 64)
+	# How far out it runs on each bearing: its wander, and clear of the hill.
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var middle: Vector2 = isl.center
+	var hill_c: Vector2 = _meadow_c - middle
+	var hill_far: float = hill_c.length()
+	var hill_r := MEADOW_R + MEADOW_RAMP + 28.0
+	for i in n:
+		var th := TAU * float(i) / float(n)
+		var r := base + base * 0.05 * sin(th * 3.0 + 0.7) + base * 0.03 * sin(th * 7.0 + 2.1) + base * 0.015 * sin(th * 13.0 + 4.4)
+		if _crash_out != Vector2.ZERO:
+			var off := angle_difference(hill_c.angle(), th)
+			var side := hill_far * sin(off)
+			if absf(side) < hill_r and cos(off) > 0.0:
+				r = maxf(r, hill_far * cos(off) + sqrt(hill_r * hill_r - side * side))
+		out[i] = r
+	# (The swing round the hill eased into the rest of it: a bend, not a corner.)
+	for _pass in 40:
+		var nxt := out.duplicate()
+		for i in n:
+			nxt[i] = maxf(out[i], (out[(i + n - 1) % n] + out[i] * 2.0 + out[(i + 1) % n]) * 0.25)
+		out = nxt
+	var pts := PackedVector2Array()
+	for i in n:
+		pts.append(middle + Vector2.from_angle(TAU * float(i) / float(n)) * out[i])
+	pts.append(pts[0])
+	var r := River.new()
+	r.moving = true
+	r.loop = true
+	r.points = _resample(pts, step)
+	var m := r.points.size()
+	r.points[m - 1] = r.points[0]
+	r.s.resize(m)
+	r.bed.resize(m)
+	r.width.resize(m)
+	var acc := 0.0
+	for i in m:
+		if i > 0:
+			acc += r.points[i].distance_to(r.points[i - 1])
+		r.s[i] = acc
+	r.length = acc
+	var w := (field.flow_moving_width.x + field.flow_moving_width.y) * 0.5
+	var k := m - 1                                  # the points that are not the seam's twin
+	var want := PackedFloat32Array()
+	want.resize(k)
+	for i in k:
+		want[i] = _trace_h(field, isl, r.points[i], true) - _depth_moving
+	# Under the lowest ground within forty metres either way ...
+	var reach := maxi(int(40.0 / step), 1)
+	var bed := PackedFloat32Array()
+	bed.resize(k)
+	for i in k:
+		var low := INF
+		for d in range(-reach, reach + 1):
+			low = minf(low, want[(i + d + k) % k])
+		bed[i] = low
+	# ... smoothed right round ...
+	for _pass in 30:
+		var nxt := bed.duplicate()
+		for i in k:
+			nxt[i] = (bed[(i + k - 1) % k] + bed[i] * 2.0 + bed[(i + 1) % k]) * 0.25
+		bed = nxt
+	# ... never standing over the ground, and never steeper than RING_GRADE.
+	for i in k:
+		bed[i] = minf(bed[i], want[i])
+	for _pass in 3:
+		for i in range(1, k * 2):
+			bed[i % k] = minf(bed[i % k], bed[(i - 1) % k] + RING_GRADE * step)
+		for i in range(k * 2 - 1, 0, -1):
+			bed[(i - 1) % k] = minf(bed[(i - 1) % k], bed[i % k] + RING_GRADE * step)
+	for i in m:
+		r.bed[i] = bed[i % k]
+		r.width[i] = w
+	rivers.append(r)
+
+
 func _place_rivers(field: IslandField, isl, keep_zones: Array, rng: RandomNumberGenerator) -> void:
+	if field.flow_ring_river > 0.0:
+		_place_ring(field, isl)
+		return
 	var taken := {}   # cell -> Array of [point, half-width] of rivers already laid
 	for ci in range(cones.size()):
 		var c: Cone = cones[ci]

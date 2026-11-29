@@ -58,14 +58,23 @@ func _process(_dt: float) -> bool:
 			lip.y = world.call(&"height_at", lip, 0.0)
 			var down := out_way * 1120.0
 			down.y = world.call(&"height_at", down, 0.0)
+			# The one river round the island: two places on it, from the air and from its bank.
+			var field: IslandField = world.call(&"get_field")
+			var river: FlowTerrain.River = null
+			for isl in field.islands_at(0.0, 0.0):
+				river = field.flows_for(isl).rivers[0]
+			var shots_river: Array = []
+			for part in [0.08, 0.55]:
+				var i := int(float(river.points.size()) * part)
+				var on := Vector3(river.points[i].x, river.bed[i], river.points[i].y)
+				var along := Vector3(river.points[i + 12].x - river.points[i].x, 0.0, river.points[i + 12].y - river.points[i].y).normalized()
+				shots_river.append(["river_%d_from_the_air" % shots_river.size(), on - along * 70.0 + Vector3(0, 55.0, 0), on + along * 40.0])
+				shots_river.append(["river_%d_from_its_bank" % shots_river.size(), on - along * 26.0 + along.cross(Vector3.UP) * 6.0 + Vector3(0, 3.0, 0), on + along * 30.0])
 			_shots = [
 				["0_terraces_from_over_the_water", wreck - up * 25.0 + Vector3(0, 38.0, 0), wreck + up * 95.0 + Vector3(0, 8.0, 0)],
-				["1_terraces_from_the_side", wreck + up * 75.0 + side * 85.0 + Vector3(0, 16.0, 0), wreck + up * 80.0 + Vector3(0, 8.0, 0)],
-				["2_on_the_beach", wreck + up * 62.0 + side * 30.0 + Vector3(0, 2.4, 0), wreck + up * 110.0 + side * 30.0 + Vector3(0, 9.0, 0)],
-				["3_the_edge_from_its_top", lip + Vector3(0, 14.0, 0), out_way * 1250.0 + Vector3(0, -110.0, 0)],
-				["4_on_the_slope", down + Vector3(0, 2.0, 0), out_way * 1250.0 + Vector3(0, -115.0, 0)],
-				["5_the_slope_from_the_air", out_way * 1000.0 + out_way.cross(Vector3.UP) * 260.0 + Vector3(0, 60.0, 0), out_way * 1150.0 + Vector3(0, -50.0, 0)],
-			]
+				["1_terraces_from_the_air_beside", wreck + up * 70.0 + side * 110.0 + Vector3(0, 45.0, 0), wreck + up * 85.0 + Vector3(0, 8.0, 0)],
+				["5_the_slope_from_the_air", out_way * 960.0 + out_way.cross(Vector3.UP) * 260.0 + Vector3(0, 60.0, 0), out_way * 1150.0 + Vector3(0, -50.0, 0)],
+			] + shots_river
 			_step = 0
 			_wait = 2
 		return false

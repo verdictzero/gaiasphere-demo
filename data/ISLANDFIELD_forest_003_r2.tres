@@ -228,6 +228,7 @@ flow_still_levee = 0.3
 flow_wall_soften = 2.0
 flow_toe_height = 0.0
 flow_toe_length = 40.0
+flow_ring_river = 520.0
 flow_river_step = 10.0
 flow_river_max = 1500.0
 flow_river_min = 90.0

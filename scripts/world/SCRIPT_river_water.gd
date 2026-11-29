@@ -401,7 +401,7 @@ func build_mesh(field: IslandField, hub: IslandField.Island, flows: FlowTerrain)
 			var level := hub.base_y + flows.water_level(field, hub, r, i) + lift - field.edge_drop(hub, field.mask_for(hub, p.x, p.y))
 			levels.append(level)
 			var ease := flows.shore_ease(field, hub, p)
-			var fade := 1.0 if r.lake else smoothstep(0.0, source_fade, r.s[i])
+			var fade := 1.0 if r.lake or r.loop else smoothstep(0.0, source_fade, r.s[i])
 			rows.append([p, tan, r.width[i], level, r.s[i], ease, fade, -1.0, 0.0, 0.0, 1.0])
 		var steep := hill_steepness(r.s, levels)
 		# WATER HAS WEIGHT. It does not take the speed of the slope under it at once:
@@ -442,8 +442,11 @@ func build_mesh(field: IslandField, hub: IslandField.Island, flows: FlowTerrain)
 			_index(_surfaces.size(), i, r.points[i], r.width[i] * (1.0 + under_bank))
 		# The round ends: a spring's, a lake's far shore and a pool's, never the
 		# coast's, where the water goes on over the lip as the falls.
+		# (A river that is a loop has no ends at all.)
 		var head: Array = []
 		for k in range(CAP.size() - 1, -1, -1):
+			if r.loop:
+				break
 			var e: float = CAP[k] * r.width[0]
 			var tan0 := (r.points[1] - r.points[0]).normalized()
 			var row: Array = rows[0].duplicate()
