@@ -132,9 +132,23 @@ func warm(stage: Node3D) -> void:
 	Prewarm.gather(self, before, stage)
 
 
-## How many swings a tree of this girth takes.
+## How many swings a tree of this girth takes: A BIG TREE IS A LONG JOB (a
+## thin fir three swings, a trunk half a metre through six, the biggest fourteen).
 static func bites_for(radius: float) -> int:
-	return clampi(int(round(radius * 9.0)) + 1, 3, 8)
+	return clampi(int(round(radius * 18.0)) + 1, 3, 14)
+
+
+## And each swing into a big one costs more breath than a swing at the air:
+## this much more, as a share of a swing's own cost (none for a thin tree,
+## as much again and a half for the thickest).
+static func effort_for(radius: float) -> float:
+	return clampf((radius - 0.12) * 3.0, 0.0, 1.5)
+
+
+## THE WOOD IN A LOG GOES BY HOW THICK IT IS (by the area of its end): a thin
+## length off the top of a tree is one piece, a fat one off its foot up to six.
+static func wood_in(radius: float) -> int:
+	return clampi(int(round(pow(radius / 0.14, 2.0))), 1, 6)
 
 
 ## A swing from `from` along `dir`. True if it met a tree. The first bite takes
@@ -156,6 +170,10 @@ func strike(from: Vector3, dir: Vector3, outright := false) -> bool:
 		toward.y = 0.0
 		cut["toward"] = toward.normalized() if toward.length() > 0.001 else Vector3(1, 0, 0)
 	cut["taken"] = int(cut["needed"]) if outright else int(cut["taken"]) + 1
+	if not outright:
+		var vitals := get_node_or_null(^"../Vitals")
+		if vitals != null and vitals.has_method(&"spend"):
+			vitals.call(&"spend", float(vitals.get("swing_cost")) * effort_for(float(cut["radius"])))
 	_carve(cut)
 	var root2: Node3D = cut["root"]
 	var mouth: Vector3 = root2.to_global((cut["centre"] as Vector3) + (cut["toward"] as Vector3) * float(cut["girth"]))
@@ -608,6 +626,7 @@ func _crash(f: Dictionary) -> void:
 		var t := float(i) / float(count)
 		var r := maxf(radius * 1.25 * (1.0 - 0.65 * t), 0.1)
 		var body := _log_body(r)
+		body.set_meta(&"wood", wood_in(r))
 		add_child(body)
 		var at := foot + away * (0.9 + (float(i) + 0.5) * trunk / float(count))
 		at.y = _ground(at, foot.y) + r + 0.35
@@ -861,8 +880,13 @@ func _process(delta: float) -> void:
 		entry[1] = float(entry[1]) + delta
 		if float(entry[1]) < 0.9 or body.global_position.distance_to(here) > gather_radius:
 			continue
-		if _inventory == null or int(_inventory.call(&"add", "log", 1)) > 0:
-			continue          # nowhere to put it
+		# (As many pieces as its thickness is worth; what the bag has no room
+		# for stays in the log, which lies there till there is.)
+		var wood := int(body.get_meta(&"wood", 1))
+		var left := wood if _inventory == null else int(_inventory.call(&"add", "log", wood))
+		if left > 0:
+			body.set_meta(&"wood", left)
+			continue
 		_logs.remove_at(i)
 		body.freeze = true
 		body.collision_layer = 0

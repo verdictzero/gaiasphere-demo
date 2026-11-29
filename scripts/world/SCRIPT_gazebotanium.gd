@@ -43,6 +43,9 @@ extends Node3D
 ## Blows to break one up, and the chunks it leaves (fewest, most).
 @export var blows := 4
 @export var gives := Vector2i(2, 4)
+## How far from the line of the shuttle's skid (the wreck back up its gouge) no
+## crystal grows, metres.
+@export var clear_of_crash := 18.0
 ## Days before a cluster that was mined stands there again.
 @export var regrow_days := 3.0
 
@@ -57,6 +60,7 @@ var mined := {}                  # [square x, square z, which cluster in it] -> 
 var _explorer: Node3D
 var _bag: Inventory
 var _field: IslandField
+var _flows: FlowTerrain
 var _water: Node
 var _enviro: Node
 var _scene: PackedScene
@@ -130,6 +134,12 @@ func _sites(square: Vector2i) -> Array:
 	for n in count:
 		var x := (float(square.x) + 0.1 + 0.8 * _lot(seed_value, n, 13)) * spacing
 		var z := (float(square.y) + 0.1 + 0.8 * _lot(seed_value, n, 14)) * spacing
+		# (None in the shuttle's path: the bowl it lies in and the gouge it cut.)
+		if _flows == null:
+			for isl in _field.islands_at(x, z):
+				_flows = _field.flows_for(isl)
+		if _flows != null and _flows.crash_clear(x, z) < clear_of_crash:
+			continue
 		var s := _field.sample(x, z)
 		if not bool(s.get("on_land", false)):
 			continue
