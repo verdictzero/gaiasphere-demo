@@ -9,8 +9,15 @@
 shader_type spatial;
 render_mode cull_disabled;
 
-uniform sampler2D marbling : source_color, filter_linear_mipmap, repeat_enable;
-uniform float marble_size = 1.7;           // metres to one repeat of the marbling
+// THE MEAT'S MAPS (assets/cow/meat_*.{jpg,png}, made by tools/build_meat_maps.py):
+// muscle cut across its grain, in bundles with sinew between and fat through
+// it; the slope of that as a normal map; and its hollows (red), roughness
+// (green: meat wet, fat waxy) and no metal, in one.
+uniform sampler2D marbling : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D meat_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D meat_orm : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float normal_depth = 1.6;          // how deep the relief reads
+uniform float marble_size = 1.6;          // metres to one repeat of the maps
 uniform float skin_width = 0.02;           // the hide's own thickness
 uniform float fat_width = 0.17;            // the fat under it
 uniform vec3 skin_color : source_color = vec3(0.16, 0.11, 0.1);
@@ -58,7 +65,13 @@ void fragment() {
 	// The marbling laid flat on the face, whichever way the face lies.
 	vec3 n = abs(normalize(facing));
 	vec2 flat_uv = n.y > n.x && n.y > n.z ? at.xz : (n.x > n.z ? at.zy : at.xy);
+	// (The two ways the picture runs across the face, in the model's own space,
+	// for the normal map to lean along.)
+	vec3 run_u = n.y > n.x && n.y > n.z ? vec3(1.0, 0.0, 0.0) : (n.x > n.z ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0));
+	vec3 run_v = n.y > n.x && n.y > n.z ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
 	vec3 meat = texture(marbling, flat_uv / marble_size).rgb;
+	vec3 lean = texture(meat_normal, flat_uv / marble_size).xyz * 2.0 - 1.0;
+	vec3 orm = texture(meat_orm, flat_uv / marble_size).rgb;
 	float wobble = texture(marbling, flat_uv / (marble_size * 1.9) + 0.3).r;
 	float d = UV.x;
 	// The fat is not a ruled band: thicker here, thinner there.
@@ -78,6 +91,15 @@ void fragment() {
 	color = mix(color, skin_color, skin);
 	ALBEDO = color;
 	// Meat is wet, fat is waxy, hide is dull.
-	ROUGHNESS = mix(mix(0.32, mix(0.6, 0.3, hollow), fat), 0.9, skin);
+	ROUGHNESS = mix(mix(orm.g, mix(0.6, 0.3, hollow), fat), 0.9, skin);
 	SPECULAR = 0.6;
+	// THE RELIEF: the meat's own, from its normal map (none on the hide's edge,
+	// and less in the rind, whose hollows are shaded instead), leant along the
+	// way the picture lies on this face; and its hollows darkened.
+	vec3 out_of = normalize(facing) * (FRONT_FACING ? 1.0 : -1.0);
+	float relief = normal_depth * (1.0 - fat * 0.7) * (1.0 - skin);
+	vec3 bent = normalize(out_of + (run_u * lean.x + run_v * lean.y) * relief);
+	NORMAL = normalize((VIEW_MATRIX * vec4(mat3(MODEL_MATRIX) * bent, 0.0)).xyz);
+	AO = mix(mix(orm.r, 1.0 - hollow * 0.5, fat), 1.0, skin);
+	AO_LIGHT_AFFECT = 0.6;
 }

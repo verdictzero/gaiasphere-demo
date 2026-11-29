@@ -86,7 +86,13 @@ func _ready() -> void:
 	marbled.generate_mipmaps = true
 	_meat = ShaderMaterial.new()
 	_meat.shader = load("res://shaders/SHADER_cut_meat.gdshader")
-	_meat.set_shader_parameter("marbling", marbled)
+	# (The meat's maps where they are; the noise above is what it was before
+	# there were any, and stands in if they are missing.)
+	var maps := ResourceLoader.exists("res://assets/cow/meat_albedo.jpg")
+	_meat.set_shader_parameter("marbling", load("res://assets/cow/meat_albedo.jpg") if maps else marbled)
+	if maps:
+		_meat.set_shader_parameter("meat_normal", load("res://assets/cow/meat_normal.png"))
+		_meat.set_shader_parameter("meat_orm", load("res://assets/cow/meat_orm.jpg"))
 	# GIBS: sixteen photographs of torn meat (assets/chips/gib_atlas.png, cut from
 	# one sheet by tools/build_chip_atlas.py), one to a particle, tumbling as they fly.
 	_gib_mat = StandardMaterial3D.new()
