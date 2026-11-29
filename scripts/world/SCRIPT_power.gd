@@ -715,6 +715,26 @@ func _glow(dev: Dev, heat: float) -> void:
 	lamp.omni_range = lerpf(5.0, 26.0, heat)
 
 
+## HOW FAR A PANEL MAY PITCH BEFORE IT GOES INTO ITS OWN BOX, radians, with its
+## shaft turned `yaw`. As the part stands (its own measure): the hinge is 0.48
+## over the box's top, the panel's underside 0.06 under the hinge, and the box
+## reaches 0.5 out from the shaft square on and 0.71 at its corners, so the
+## panel may lean about 38 degrees square to the box and 28 across a corner.
+## (It was let go to 58, and its low edge went through the box.)
+func _panel_may_lean(yaw: float) -> float:
+	var reach := 0.5 * (absf(cos(yaw)) + absf(sin(yaw))) + 0.04
+	var low := 0.0
+	var high := deg_to_rad(58.0)
+	for i in 10:
+		var mid := (low + high) * 0.5
+		# How far under the hinge the underside is where it passes over the box's edge.
+		if (reach - 0.06 * sin(mid)) * tan(mid) + 0.06 * cos(mid) < 0.48 - 0.04:
+			low = mid
+		else:
+			high = mid
+	return low
+
+
 ## A part broken up: bits of machine thrown and a cloud of dust, where it stood.
 func _wreckage(dev: Dev, pieces := 16, speed := 5.5) -> void:
 	var at := dev.node.global_position + Vector3(0, float((KINDS[dev.kind]["box"][0] as Vector3).y) * 0.5, 0)
@@ -1001,6 +1021,10 @@ func _new_cable(water := false) -> Line:
 
 
 func _plug(cable: Line, e: int, dev: Dev, socket: int) -> void:
+	# (A cable goes in a socket and a hose in a water port, and never the other
+	# way about, however this was come to: a water junction takes no power.)
+	if String(dev.sockets[socket]["medium"]) != ("water" if cable.water else "power"):
+		return
 	cable["ends"][e] = {"dev": dev, "socket": socket}
 	dev["sockets"][socket]["cable"] = cable
 	_lead_round(cable, e)
@@ -2094,7 +2118,7 @@ func _show_power(delta: float) -> void:
 				var local := (dev.node.global_basis.inverse() * sun_dir).normalized()
 				if Vector2(local.x, local.z).length() > 0.05:
 					dev.shaft.rotation.y = lerp_angle(dev.shaft.rotation.y, atan2(-local.z, local.x), clampf(delta * 0.5, 0.0, 1.0))
-				lean = minf(acos(clampf(local.y, -1.0, 1.0)), deg_to_rad(58.0))
+				lean = minf(acos(clampf(local.y, -1.0, 1.0)), _panel_may_lean(dev.shaft.rotation.y))
 			# (The panel pitches ABOUT THE ACTUATOR'S OWN AXLE: the actuator is a
 			# cylinder lying along the part's Z, and that is the hinge. Pitched about
 			# Z, the panel's face leans toward the shaft's +X, which is what the shaft
