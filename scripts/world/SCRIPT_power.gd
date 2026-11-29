@@ -164,6 +164,16 @@ const PLATE_IN := 0.04
 const CONN_SCALE := 0.062
 const UNIV_PLUG_OUT := 0.175
 const UNIV_FOLDER := "res://assets/univ/"
+## HOW A CONNECTOR SITS IN ITS PORT. As modelled a connector stands on its
+## MATING END: that is its foot (some 5.6 down from its origin), and its origin,
+## at its top, is where the line goes into it. (It was first put in the other
+## way up, nose out: the user, "looks like you've got the connector
+## orientations off".) So in a plug's frame, whose +X is out of the socket:
+## its length is laid along +X with the foot at the port (a little way in),
+## and it is turned about its length so that its shape is the way up the
+## port's is: the triangle and the pentagon point down, as the plates have
+## them.
+const CONN_SEAT := Transform3D(Basis(Vector3(0, 0, -CONN_SCALE), Vector3(CONN_SCALE, 0, 0), Vector3(0, -CONN_SCALE, 0)), Vector3(5.35 * CONN_SCALE, 0, 0))
 const HOSE_THICK := 0.045         # a hose's radius (a cable's is THICK)
 ## A water port's fitting stands out of its face: its rim is this far from the
 ## part's middle (as made), and a water plug's shoulder sits just outside it, its
@@ -330,6 +340,7 @@ var _query: PhysicsRayQueryParameters3D
 var _other := {}                  # the cables that have set, by cell: see `_others`
 var _other_of: Line
 var _other_stamp := -1
+var _other_age := 0
 var _stamp := 0                   # goes up whenever a cable sets, wakes or goes
 
 
@@ -522,14 +533,13 @@ static func _univ_model(kind: String) -> Node3D:
 	return made
 
 
-## One of the four connectors as a plug: turned so that its nose, which it was
-## modelled pointing up, points INTO the port (a plug's +X is out of its
-## socket), and brought down to the size of the ports.
+## One of the four connectors as a plug, seated (CONN_SEAT): its mating end in
+## the port, its shape the way up the port's is, the line leaving its back.
 static func _univ_plug(key: String) -> Node3D:
 	var holder := Node3D.new()
 	var mi := MeshInstance3D.new()
 	mi.mesh = _univ_plug_mesh(key)
-	mi.transform = Transform3D(Basis(Vector3(0, 0, 1), PI * 0.5).scaled(Vector3.ONE * CONN_SCALE), Vector3.ZERO)
+	mi.transform = CONN_SEAT
 	mi.visibility_range_end = 120.0
 	holder.add_child(mi)
 	return holder
@@ -1634,22 +1644,40 @@ func _solid(from: Vector3, to: Vector3) -> Dictionary:
 const CELL := 0.6
 
 
-## THE OTHER CABLES, as a cable being worked out meets them: every length of every
-## cable that has set, filed by the 60 cm cells it passes through. Made again only
-## when a cable sets, wakes or goes.
+## THE OTHER LINES, as a line being worked out meets them: every length of every
+## other line, filed by the 60 cm cells it passes through, WITH HOW THICK IT IS
+## (a waste line is nearly twice a power line). Every line that has SET is one;
+## and so is every line still being worked out that was LAID BEFORE this one
+## (earlier in `cables`), as it lies this step: so of several let go together
+## each keeps off those before it, and none of them is kept off by one that is
+## itself trying to keep off it. Lines neither cross through each other nor lie
+## in each other: the later lies over the earlier.
+##
+## Made again when a line sets, wakes or goes; and, while any other line is
+## still moving, every few steps.
 func _others(but: Line) -> Dictionary:
-	if _other_of == but and _other_stamp == _stamp:
+	var moving := false
+	var mine := cables.find(but)
+	for i in mine:
+		if (cables[i] as Line).live:
+			moving = true
+			break
+	_other_age += 1
+	if _other_of == but and _other_stamp == _stamp and not (moving and _other_age >= 3):
 		return _other
 	_other = {}
 	_other_of = but
 	_other_stamp = _stamp
-	# (Each filed a little wider than it is: it is asked for by the middle of a
-	# length of the other cable, whose ends reach half a length further.)
-	var reach := Vector3.ONE * (THICK * 2.0 + SEG * 0.5)
-	for cable: Line in cables:
-		if cable == but or cable.live:
+	_other_age = 0
+	for index in cables.size():
+		var cable: Line = cables[index]
+		if cable == but or (cable.live and index > mine):
 			continue
 		var pts := cable.pts
+		var radius := thick_of(cable)
+		# (Each filed a little wider than it is: it is asked for by the middle of a
+		# length of the other line, whose ends reach half a length further.)
+		var reach := Vector3.ONE * (radius + 0.05 + SEG * 0.5)
 		for i in pts.size() - 1:
 			var lo := ((pts[i].min(pts[i + 1]) - reach) / CELL).floor()
 			var hi := ((pts[i].max(pts[i + 1]) + reach) / CELL).floor()
@@ -1660,26 +1688,29 @@ func _others(but: Line) -> Dictionary:
 						var filed: PackedVector3Array = _other.get(key, PackedVector3Array())
 						filed.append(pts[i])
 						filed.append(pts[i + 1])
+						filed.append(Vector3(radius, 0.0, 0.0))
 						_other[key] = filed
 	return _other
 
 
-## A length of cable (from `p` to `q`) kept off the other cables: how its two ends
-## must move to be out of any it is in, and that mostly upward, so the one that
+## A length of line (from `p` to `q`, `own` its radius) kept off the other lines:
+## how its two ends must move to be clear of any it is in (by both their
+## thicknesses and a hair between), and that mostly upward, so the one that
 ## comes later lies over the one that was there.
-func _off_cables(p: Vector3, q: Vector3, others: Dictionary) -> Vector3:
+func _off_cables(p: Vector3, q: Vector3, others: Dictionary, own := THICK) -> Vector3:
 	var lengths: Variant = others.get(Vector3i(((p + q) * 0.5 / CELL).floor()))
 	if lengths == null:
 		return Vector3.ZERO
 	var list: PackedVector3Array = lengths
 	var move := Vector3.ZERO
-	for k in range(0, list.size(), 2):
+	for k in range(0, list.size(), 3):
 		var near := Geometry3D.get_closest_points_between_segments(p + move, q + move, list[k], list[k + 1])
 		var away := near[0] - near[1]
 		var d := away.length()
-		if d < THICK * 2.0:
+		var clear := own + list[k + 2].x + 0.006
+		if d < clear:
 			away = (away / d if d > 1e-4 else Vector3.UP) + Vector3.UP * 0.6
-			move += away.normalized() * (THICK * 2.0 - d)
+			move += away.normalized() * (clear - d)
 	return move
 
 
@@ -1742,6 +1773,7 @@ func _step_cable(cable: Line, dt: float) -> float:
 	var fb := _end_frame(cable, 1).basis.x
 	var stiff := n > 5
 	var others := _others(cable)
+	var own_thick := thick_of(cable)
 	var floor_at := PackedFloat32Array()
 	floor_at.resize(n)
 	var touching := PackedInt32Array()
@@ -1793,7 +1825,7 @@ func _step_cable(cable: Line, dt: float) -> float:
 		# on it drags (and what is barely moving on it does not move at all).
 		if not others.is_empty():
 			for i in range(first - 1, last + 1):
-				var move := _off_cables(pts[i], pts[i + 1], others)
+				var move := _off_cables(pts[i], pts[i + 1], others, own_thick)
 				if move != Vector3.ZERO:
 					if i >= first:
 						pts[i] += move
@@ -2230,12 +2262,17 @@ func _ease(cable: Line) -> void:
 	if n < 9:
 		return
 	var thick := thick_of(cable)
+	var near_by := _others(cable)
 	for pass_n in clampi(4 + n / 25, 4, 14):
 		for i in range(3, n - 3):
 			var was := cable.pts[i]
 			var to := was.lerp((cable.pts[i - 1] + cable.pts[i + 1]) * 0.5, 0.5)
 			to.y = maxf(to.y, _ground(to) + thick)
 			if was.distance_squared_to(to) < 1e-6 or not _solid(was, to).is_empty():
+				continue
+			# (Nor into another line: smoothing a bend must not lay it in its neighbour.)
+			if not near_by.is_empty() and (_off_cables(cable.pts[i - 1], to, near_by, thick) != Vector3.ZERO
+					or _off_cables(to, cable.pts[i + 1], near_by, thick) != Vector3.ZERO):
 				continue
 			cable.pts[i] = to
 	cable.old = cable.pts.duplicate()
@@ -2679,7 +2716,7 @@ func _show_ghost_plug(at: Transform3D, shown := true) -> void:
 	_plug_ghost.global_transform = at.scaled_local(Vector3.ONE * SCALE)
 	if UNIV.has(key):
 		# (A connector was modelled nose up and far bigger: as `_univ_plug` has it.)
-		_plug_ghost.global_transform = _plug_ghost.global_transform * Transform3D(Basis(Vector3(0, 0, 1), PI * 0.5).scaled(Vector3.ONE * CONN_SCALE), Vector3.ZERO)
+		_plug_ghost.global_transform = _plug_ghost.global_transform * CONN_SEAT
 
 
 # ------------------------------------------------------------------ the meters
