@@ -12,7 +12,9 @@ extends Node3D
 # creeps upwind). When its fuel is gone it is out, and BURNT: nothing there to
 # burn again.
 #
-# WHAT IT LOOKS LIKE is in the shaders, not here (SHADERINC_burn.gdshaderinc).
+# WHAT IT LOOKS LIKE is the effects alone (`_draw_flames`: fires, smoke, embers
+# on the burning squares). What follows describes shading that trees and ground
+# once had and no longer do (SHADERINC_burn is kept, unused).
 # This keeps a small picture of the ground round the player, a texel to a square
 # (red: how hot it burns now; green: how far it is charred), and hands it to
 # every shader as `wildfire_map`. From that one picture the grass, the ferns, the
@@ -190,7 +192,9 @@ func _mark(sq: Vector2i, c: Sq) -> void:
 ## The picture kept round the player: moved (and drawn again from the records)
 ## when they have gone a quarter of its width from its middle; sent when changed.
 func _keep_map() -> void:
-	if _explorer == null:
+	# (NOTHING READS THE PICTURE NOW: the trees and the ground no longer show
+	# burning or burnt in their shaders, only the fires, smoke and embers do.)
+	if _explorer == null or true:
 		return
 	var here := square_of(_explorer.global_position)
 	var mid := _corner + Vector2i(MAP / 2, MAP / 2)

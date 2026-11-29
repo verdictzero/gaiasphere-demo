@@ -41,6 +41,11 @@ extends Node3D
 
 const CELL := 2.0
 const STOREY := 2.0
+## How far the ground under a foundation may rise or fall across it, metres.
+const FLAT_WITHIN := 0.55
+## The least a surface's normal may point up for a part or a fire to stand on it
+## (about fifteen degrees of slope).
+const FLAT_NORMAL := 0.965
 const KIT := "res://assets/build/"
 ## Each thing that can be built: how it sits on the grid, and the models it is drawn from.
 const PIECES := {
@@ -267,6 +272,22 @@ func aim(item: String, from: Vector3, dir: Vector3, turns := 0) -> Dictionary:
 		var me: Vector3 = (plan["at"] as Transform3D).affine_inverse() * _explorer.global_position
 		if absf(me.x) < 1.35 and absf(me.z) < 1.35 and me.y > -0.5 and me.y < 3.0:
 			plan["free"] = false
+	# A FOUNDATION WANTS FLAT GROUND, or nearly: the ground under its four
+	# corners and its middle within `FLAT_WITHIN` of one height. (One laid on
+	# another, or well clear of the ground, is not asked.)
+	if plan["free"] and item == "foundation":
+		var world := get_node_or_null(^"../GaiaSphere")
+		if world != null and world.has_method(&"height_at"):
+			var stands: Transform3D = plan["at"]
+			var low := INF
+			var high := -INF
+			for corner: Vector3 in [Vector3.ZERO, Vector3(1, 0, 1), Vector3(1, 0, -1), Vector3(-1, 0, 1), Vector3(-1, 0, -1)]:
+				var h := float(world.call(&"height_at", stands * (corner * CELL * 0.5), stands.origin.y))
+				low = minf(low, h)
+				high = maxf(high, h)
+			if high - low > FLAT_WITHIN and stands.origin.y - low < STOREY * 1.5:
+				plan["free"] = false
+				plan["steep"] = true
 	return plan
 
 

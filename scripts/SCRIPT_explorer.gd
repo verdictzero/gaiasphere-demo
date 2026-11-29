@@ -81,6 +81,7 @@ var _torch: SpotLight3D
 var _sea: Node
 var _under := 0.0
 var _ripple := 0.0
+var _thrown := 0.0               # seconds left of being thrown through the air: no steering, no swimming
 
 
 func _ready() -> void:
@@ -253,6 +254,17 @@ func _physics_process(delta: float) -> void:
 	_fell_off(delta)
 
 
+## THROWN, as by a blast: off at `v` for `seconds`, in which the feet steer
+## nothing and only the fall acts. (Flying is ended by it.)
+func throw(v: Vector3, seconds: float) -> void:
+	if driving != null or not arrived:
+		return
+	flying = false
+	velocity = v
+	_thrown = seconds
+	global_position.y += 0.2          # (off the floor, so the first step does not snag on it)
+
+
 func _fly(move: Vector2, rise: float, fast: bool, delta: float) -> void:
 	var b := _cam.global_basis
 	var dir := b.x * move.x + b.z * move.y + Vector3.UP * rise
@@ -261,6 +273,13 @@ func _fly(move: Vector2, rise: float, fast: bool, delta: float) -> void:
 
 
 func _walk(move: Vector2, rise: float, fast: bool, delta: float) -> void:
+	if _thrown > 0.0:
+		_thrown -= delta
+		velocity.y -= gravity * delta
+		move_and_slide()
+		if is_on_floor() and velocity.y <= 0.0 and _thrown < 0.0:
+			_thrown = 0.0
+		return
 	var b := global_basis
 	var want := b.x * move.x + b.z * move.y
 	# How far the water stands over the feet, 0 on dry ground.

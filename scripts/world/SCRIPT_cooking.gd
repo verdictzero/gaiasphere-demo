@@ -129,7 +129,7 @@ func aim(from: Vector3, dir: Vector3) -> Dictionary:
 	if hit.is_empty():
 		return {}
 	var at: Vector3 = hit["position"]
-	var level: bool = (hit["normal"] as Vector3).y > 0.75
+	var level: bool = (hit["normal"] as Vector3).y > Building.FLAT_NORMAL
 	var clear := true
 	for fire in _fires:
 		if ((fire["node"] as Node3D).global_position - at).length() < fire_width * 1.2:

@@ -136,12 +136,12 @@ const KINDS := {
 	# sockets and ports 1.5 up from its foot: "ports" lists them, each the way it
 	# faces and "power" (a socket, 1.04 out to its floor) or "water" (a brass
 	# fitting, PORT_OUT out to where a plug's shoulder sits).
-	# (Its sockets and ports are two a side, 1.2 either way of the side's middle as
+	# (Its sockets and ports are two a side, 1.0 either way of the side's middle as
 	# made, in faces 2.4 out: "ports" has that as a third number.)
 	"fusion_reactor": {"name": "FUSION REACTOR", "stand": 0.0, "box": [Vector3(2.4, 2.4, 2.4), Vector3(0, 1.2, 0)], "port_y": 0.6,
 		"port_out": {"water": 2.4, "power": 2.04},
-		"ports": [[Vector3(1, 0, 0), "water", 1.2], [Vector3(1, 0, 0), "water", -1.2], [Vector3(-1, 0, 0), "water", 1.2], [Vector3(-1, 0, 0), "water", -1.2],
-			[Vector3(0, 0, 1), "power", 1.2], [Vector3(0, 0, 1), "power", -1.2], [Vector3(0, 0, -1), "power", 1.2], [Vector3(0, 0, -1), "power", -1.2]]},
+		"ports": [[Vector3(1, 0, 0), "water", 1.0], [Vector3(1, 0, 0), "water", -1.0], [Vector3(-1, 0, 0), "water", 1.0], [Vector3(-1, 0, 0), "water", -1.0],
+			[Vector3(0, 0, 1), "power", 1.0], [Vector3(0, 0, 1), "power", -1.0], [Vector3(0, 0, -1), "power", 1.0], [Vector3(0, 0, -1), "power", -1.0]]},
 	"water_pump": {"name": "WATER PUMP", "stand": 0.903, "box": [Vector3(1.34, 2.14, 1.25), Vector3(0, 0.168, 0)], "port_y": 0.75,
 		"ports": [[Vector3(1, 0, 0), "water"], [Vector3(0, 0, 1), "power"], [Vector3(0, 0, -1), "power"]]},
 	"water_filter": {"name": "WATER FILTER", "stand": 0.9075, "box": [Vector3(1.34, 2.23, 1.25), Vector3(0, 0.207, 0)], "port_y": 0.75,
@@ -770,11 +770,22 @@ func detonate(reactor: Dev) -> void:
 		for k in 22:
 			var a := rng.randf() * TAU
 			fire.call(&"ignite", at + Vector3(cos(a), 0, sin(a)) * sqrt(rng.randf()) * blast_fire)
-	if _explorer != null and not Vitals.debug:
+	# WHOEVER IS NEAR IS THROWN: away from it and high into the air, harder the
+	# nearer (at its foot, some thirty metres up and a long way off), and only
+	# then, in the air, does the harm come: YOU WERE VAPORIZED, if it was enough.
+	if _explorer != null:
 		var d := _explorer.global_position.distance_to(at)
-		var vitals := get_node_or_null(^"../Vitals")
-		if vitals != null and d < blast_fire * 1.4:
-			vitals.call(&"hurt", 170.0 * (1.0 - d / (blast_fire * 1.4)), "THE REACTOR WENT UP")
+		var near := 1.0 - d / (blast_fire * 1.4)
+		if near > 0.0:
+			var away := _explorer.global_position - at
+			away.y = 0.0
+			away = away.normalized() if away.length() > 0.05 else Vector3(1, 0, 0)
+			if _explorer.has_method(&"throw"):
+				_explorer.call(&"throw", (away * 42.0 + Vector3.UP * 36.0) * lerpf(0.45, 1.0, near), 2.4)
+			var vitals := get_node_or_null(^"../Vitals")
+			if vitals != null and not Vitals.debug:
+				get_tree().create_timer(2.2).timeout.connect(func() -> void:
+					vitals.call(&"hurt", 170.0 * near, "YOU WERE VAPORIZED"))
 
 
 ## A part blown to bits: its own explosion (if `bang`), its pieces, the cables and
@@ -2197,7 +2208,7 @@ func aim(kind: String, from: Vector3, dir: Vector3) -> Dictionary:
 	if hit.is_empty():
 		return {}
 	var at: Vector3 = hit["position"]
-	var level: bool = (hit["normal"] as Vector3).y > 0.8
+	var level: bool = (hit["normal"] as Vector3).y > Building.FLAT_NORMAL
 	var clear := _device_of(hit["collider"]) == null
 	var wide := maxf((KINDS[kind]["box"][0] as Vector3).x, (KINDS[kind]["box"][0] as Vector3).z)
 	for dev: Dev in devices:
@@ -2208,7 +2219,7 @@ func aim(kind: String, from: Vector3, dir: Vector3) -> Dictionary:
 	# A PUMP ONLY GOES WHERE IT WOULD STAND HALF UNDER WATER: anywhere else its
 	# ghost is red and it is not set down.
 	var dry := kind == "water_pump" and not _half_under(at)
-	return {"at": Transform3D(Basis(Vector3.UP, facing), at), "free": level and clear and not dry, "dry": dry}
+	return {"at": Transform3D(Basis(Vector3.UP, facing), at), "free": level and clear and not dry, "dry": dry, "steep": not level}
 
 
 func _say() -> void:
@@ -2250,6 +2261,8 @@ func _say() -> void:
 			_ghost_sun_wait = 0.3
 			_ghost_sun = sun_share(_plan["at"])
 		text = "NO SUN NOW" if _daylight() <= 0.02 else "SOLAR EFFICIENCY: %d%%" % int(round(_ghost_sun * 100.0))
+	if text == "" and holding() != "" and not _plan.is_empty() and bool(_plan.get("steep", false)):
+		text = "GROUND TOO STEEP"
 	if text == "" and holding() == "water_pump" and not _plan.is_empty() and bool(_plan.get("dry", false)):
 		text = "PUMP MUST BE SUBMERGED"
 	if cam == null or _menus():

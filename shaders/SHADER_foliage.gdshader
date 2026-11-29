@@ -50,7 +50,6 @@ global uniform vec4 plant_push_b;
 
 #include "res://shaders/SHADERINC_wind.gdshaderinc"
 #include "res://shaders/SHADERINC_lod_fade.gdshaderinc"
-#include "res://shaders/SHADERINC_burn.gdshaderinc"
 global uniform float enviro_wetness;
 
 // Away from `p` (xyz, radius w): out to the side and a little down, most at the
@@ -68,12 +67,9 @@ vec3 pushed_aside(vec3 v, vec4 p, float sway) {
 varying vec3 shade;
 varying float dissolve;
 varying float near_keep;
-varying float burn_up;
 
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
-	burn_state = burn_read(root.xz);
-	burn_up = UV2.x;
 	lod_keep = lod_fade_window(root, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
 	dissolve = 0.0;
 	near_keep = near_solid > 0.0 ? smoothstep(near_gone, near_solid, distance(root.xz, MAIN_CAM_INV_VIEW_MATRIX[3].xyz.xz)) : 1.0;
@@ -125,11 +121,7 @@ void fragment() {
 			discard;
 		}
 	}
-	if (burn_gone(burn_state, FRAGCOORD.xy, 0.8)) {
-		discard;
-	}
-	ALBEDO = burn_albedo(t.rgb * tint * shade * mix(1.0, 0.8, enviro_wetness), burn_state);
-	EMISSION = burn_emission(burn_state, burn_up);
+	ALBEDO = t.rgb * tint * shade * mix(1.0, 0.8, enviro_wetness);
 	ROUGHNESS = mix(roughness, 0.3, enviro_wetness * 0.7);
 	SPECULAR = specular;
 	if (!FRONT_FACING) {
