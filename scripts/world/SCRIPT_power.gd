@@ -885,7 +885,10 @@ func _aim(from: Vector3, dir: Vector3) -> Dictionary:
 	# the kind in hand are looked at.)
 	var medium := ("water" if _carry.water else "power") if carrying() else _holding_line()
 	if dev != null and medium != "":
-		var nearest := 1.5
+		# (The port LOOKED AT, of the plug's own kind: one within reach of where the
+		# eye falls on the part. It was any within a metre and a half, and a hose
+		# aimed at a socket went into a water port round the corner.)
+		var nearest := 0.75
 		for i in (dev["sockets"] as Array).size():
 			if dev["sockets"][i]["cable"] != null or String(dev["sockets"][i]["medium"]) != medium:
 				continue
@@ -1216,7 +1219,8 @@ func _wake(cable: Line) -> void:
 	cable["live"] = true
 	cable["still"] = 0.0
 	cable["age"] = 0.0
-	cable.reel = 15.0
+	# (Long enough to take in all it has: a long one has a lot.)
+	cable.reel = 15.0 + float(cable.pts.size()) * 0.12
 	cable.reel_wait = 20
 	cable.tight = 0
 
@@ -1626,7 +1630,9 @@ func _run_cables(delta: float) -> void:
 		if far:
 			cable.mark = cable.pts.duplicate()
 			cable["still"] = 0.0
-		if float(cable["still"]) > 0.7 or float(cable["age"]) > 6.0:
+		# (A long one is given longer to come to rest before it is set as it is.)
+		if float(cable["still"]) > 0.7 or float(cable["age"]) > 6.0 + float(cable.pts.size()) * 0.04:
+			_ease(cable)
 			cable["live"] = false
 			_stamp += 1
 			cable["old"] = (cable["pts"] as PackedVector3Array).duplicate()
@@ -1882,6 +1888,30 @@ func _set_hose_spray(hose: Line, on: bool) -> void:
 			hose.spray.queue_free()
 		hose.spray = _jet(plug, Vector3(-0.3, 0, 0), Vector3(-1, 0.15, 0).normalized())
 	hose.spray.emitting = true
+
+
+## A CABLE SET DOWN IS LAID FAIR. Whatever the working-out left in it (a kink
+## where it was dragged round something, a zigzag where it bunched, a length
+## standing off the ground), as it sets every point but those at its ends is
+## drawn toward the middle of its two neighbours, a few times over, which takes
+## the corners out and leaves the run where it was; a point is only moved where
+## that does not put it under the ground or through anything solid. The longer
+## the cable the more passes: a long one has more to come out.
+func _ease(cable: Line) -> void:
+	var n := cable.pts.size()
+	if n < 9:
+		return
+	var thick := HOSE_THICK if cable.water else THICK
+	for pass_n in clampi(4 + n / 25, 4, 14):
+		for i in range(3, n - 3):
+			var was := cable.pts[i]
+			var to := was.lerp((cable.pts[i - 1] + cable.pts[i + 1]) * 0.5, 0.5)
+			to.y = maxf(to.y, _ground(to) + thick)
+			if was.distance_squared_to(to) < 1e-6 or not _solid(was, to).is_empty():
+				continue
+			cable.pts[i] = to
+	cable.old = cable.pts.duplicate()
+	_draw_cable(cable)
 
 
 ## A CABLE OUT OF THE HAND TAKES ITS OWN SLACK IN. What was paid out walking about
