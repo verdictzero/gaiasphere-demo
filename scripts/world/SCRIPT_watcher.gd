@@ -46,7 +46,7 @@ signal lost_player
 @export var wide := 2.4
 @export var deep := 0.6
 ## How many cubes its body is made of.
-@export var cubes := 190
+@export var cubes := 380
 ## How far from the player it comes up (least, most), and how near it lets them.
 @export var stands_off := Vector2(38.0, 75.0)
 @export var shy := 11.0
@@ -176,18 +176,18 @@ func _throw(i: int) -> void:
 	# a bar, a sliver), standing its own distance out of the face it is on (a
 	# skin of it, or most of it), set anywhere and not on a grid.
 	var v := deep / 1.5
-	# (IN SIZE ABOVE ALL: from a chip five centimetres through to a block most of
-	# the slab's width, spread evenly over that whole range by ratio, so there are
-	# as many between 5 and 15 cm as between 60 cm and 1.8 m; and each of its
-	# three measures then up to twice or half that again.)
-	var base := v * exp(_rng.randf_range(log(0.12), log(4.5)))
-	var size := Vector3(base * exp(_rng.randf_range(-0.7, 0.7)), base * exp(_rng.randf_range(-0.7, 0.7)), base * exp(_rng.randf_range(-0.7, 0.7)))
+	# (SMALL AND CLOSE: the user, "tighter and smaller cubes". From a chip four
+	# centimetres through to a block of half a metre, spread evenly over that
+	# range by ratio, each of its three measures up to half as much again or a
+	# third less; and none standing far out of the slab.)
+	var base := v * exp(_rng.randf_range(log(0.1), log(1.3)))
+	var size := Vector3(base * exp(_rng.randf_range(-0.4, 0.4)), base * exp(_rng.randf_range(-0.4, 0.4)), base * exp(_rng.randf_range(-0.4, 0.4)))
 	size.x = minf(size.x, wide * 0.85)
 	size.y = minf(size.y, tall * 0.45)
 	size.z = minf(size.z, deep * 1.5)
 	var half := Vector3(wide * 0.5, 0.0, deep * 0.5)
 	var at := Vector3(_rng.randf_range(-half.x, half.x), _rng.randf_range(0.0, up), _rng.randf_range(-half.z, half.z))
-	var proud := _rng.randf_range(0.04, 0.75)                 # the share of it that stands out
+	var proud := _rng.randf_range(0.04, 0.4)                  # the share of it that stands out
 	match _rng.randi() % 8:
 		0, 1, 2, 3, 4:
 			at.z = (half.z - size.z * 0.5 + size.z * proud) * (1.0 if _rng.randf() < 0.5 else -1.0)      # a broad face
