@@ -7,7 +7,9 @@ extends SceneTree
 #
 #   godot --path . --resolution 1920x1080 --script res://tests/RENDER_title_bg.gd
 
-const HOURS := [7.6, 8.4, 17.2, 7.9, 16.6, 8.8]
+# (The first, which is the title's: late enough in the morning that the sun stands
+# above the nearer crowns, where there are gaps for it.)
+const HOURS := [8.9, 8.4, 17.2, 7.9, 16.6, 8.8]
 
 var _scene: Node
 var _cam: Camera3D
@@ -49,6 +51,10 @@ func _process(_d: float) -> bool:
 		var menu: GraphicsMenu = _scene.get_node("GraphicsMenu")
 		menu.values.merge(GraphicsMenu.preset("DESKTOP", 5), true)
 		menu.values["god_rays"] = true
+		# (The picture's own size, whatever this machine's settings were left at: a
+		# window of another size is what the picture comes out at.)
+		menu.values["window_mode"] = 0.0
+		menu.values["window_size"] = 4.0
 		menu.values["dof"] = false
 		menu.apply()
 		# EVERYTHING AT ITS FINEST, NO HAND-OVERS IN THE PICTURE. As the game is
@@ -137,10 +143,10 @@ func _process(_d: float) -> bool:
 		var flora: Flora = _scene.get_node("Flora")
 		var base := _cam.global_position
 		var found := false
-		for ring in 9:
-			for k in (1 if ring == 0 else 10):
-				var a := TAU * float(k) / 10.0 + float(ring) * 0.37
-				var at := base + Vector3(cos(a), 0, sin(a)) * float(ring) * 1.6
+		for ring in 26:
+			for k in (1 if ring == 0 else 14):
+				var a := TAU * float(k) / 14.0 + float(ring) * 0.37
+				var at := base + Vector3(cos(a), 0, sin(a)) * float(ring) * 1.5
 				at.y = _ground(at.x, at.z) + 1.75
 				if not bool(flora.call(&"tree_shade", at, sun, 120.0)) and flora.call(&"tree_on", at, Vector3(cos(a), 0, sin(a)), 1.5).is_empty():
 					_cam.global_position = at
