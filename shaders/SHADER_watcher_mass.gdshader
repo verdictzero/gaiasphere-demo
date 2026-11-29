@@ -62,9 +62,11 @@ void fragment() {
 	float lines = 0.82 + 0.18 * step(0.5, fract(FRAGCOORD.y / 4.0));
 	vec3 tv = vec3(snow) * bar * lines;
 	// (A tear shows a strip of the bent world's colour, hard, as a set does.)
-	tv = mix(tv, c * 3.0, torn * 0.6);
+	tv = mix(tv, c * 3.0 + vec3(0.25), torn * 0.6);
 	float share = mix(0.12, 0.9, throw_of.r * throw_of.r);
 	share = max(share, step(0.93, h2(vec2(throw_of.g * 71.0, tick * 0.37))));
-	vec3 shown = mix(glass, tv, share);
+	// (ADDED to what the glass bends, not laid over it: the world is still seen
+	// through every cube, with the snow alight on top of it.)
+	vec3 shown = glass + tv * share * 0.85;
 	ALBEDO = mix(shown, shown * vec3(1.5, 0.45, 0.4), fury * 0.6);
 }
