@@ -157,12 +157,15 @@ const UNIV := {
 ## Where on a plate each port is: how far to the LEFT of the plate's middle
 ## (seen from in front of it) and how far UP, as the plate was made; and how far
 ## in from the plate's face a connector's nose goes.
-const PLATE_PORTS := {"u_water": Vector2(0.40, 0.07), "u_steam": Vector2(0.04, 0.16), "u_waste": Vector2(-0.35, 0.07), "u_power": Vector2(0.05, -0.25)}
+## (Measured off the plate with each connector laid over its port: the middle
+## of the port's outline, less how far the connector's own middle is from the
+## point it is held by, which for the pentagon and the triangle is not nothing.)
+const PLATE_PORTS := {"u_water": Vector2(0.392, 0.068), "u_steam": Vector2(0.024, 0.153), "u_waste": Vector2(-0.378, 0.068), "u_power": Vector2(0.026, -0.23)}
 const PLATE_IN := 0.04
 ## The connectors against the plates they go in: as made they are far bigger.
 ## And how far behind its nose the line leaves a connector, metres.
-const CONN_SCALE := 0.062
-const UNIV_PLUG_OUT := 0.175
+const CONN_SCALE := 0.076
+const UNIV_PLUG_OUT := 0.213
 const UNIV_FOLDER := "res://assets/univ/"
 ## HOW A CONNECTOR SITS IN ITS PORT. As modelled a connector stands on its
 ## MATING END: that is its foot (some 5.6 down from its origin), and its origin,
