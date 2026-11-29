@@ -2251,7 +2251,7 @@ func _say() -> void:
 			_ghost_sun = sun_share(_plan["at"])
 		text = "NO SUN NOW" if _daylight() <= 0.02 else "SOLAR EFFICIENCY: %d%%" % int(round(_ghost_sun * 100.0))
 	if text == "" and holding() == "water_pump" and not _plan.is_empty() and bool(_plan.get("dry", false)):
-		text = "NOT DEEP ENOUGH: THE PUMP MUST STAND HALF UNDER WATER"
+		text = "PUMP MUST BE SUBMERGED"
 	if cam == null or _menus():
 		_show_ghost_plug(Transform3D.IDENTITY, false)
 	_hint.text = text
