@@ -53,12 +53,19 @@ const ITEMS := {
 	"water_junction": {"name": "Water Junction", "icon": "res://assets/ui/item_water_junction.png"},
 	"water_tank": {"name": "Water Tank", "icon": "res://assets/ui/item_water_tank.png"},
 	"hose": {"name": "Hose", "icon": "res://assets/ui/item_hose.png"},
+	# The universal connector kit (SCRIPT_power.gd's UNIV), beside the first one.
+	"univ_box": {"name": "Source Box", "icon": "res://assets/ui/item_univ_box.png"},
+	"univ_tube": {"name": "Test Article", "icon": "res://assets/ui/item_univ_tube.png"},
+	"uc_power": {"name": "Power Line", "icon": "res://assets/ui/item_uc_power.png"},
+	"uc_steam": {"name": "Steam Line", "icon": "res://assets/ui/item_uc_steam.png"},
+	"uc_waste": {"name": "Waste Line", "icon": "res://assets/ui/item_uc_waste.png"},
+	"uc_water": {"name": "Water Line", "icon": "res://assets/ui/item_uc_water.png"},
 	"fire_starter": {"name": "Fire Starter", "icon": "res://assets/ui/item_fire_starter.png"},
 }
 
 ## What can be made, in the order the list shows it, and what each takes.
 ## The crafting menu's tabs, in order; each recipe says which it is under ("tab").
-const TABS := ["BUILDING", "CAMP", "POWER", "WATER", "DEFENCE"]
+const TABS := ["BUILDING", "CAMP", "POWER", "WATER", "DEFENCE", "UNIVERSAL"]
 const RECIPES := [
 	# (Beef is cooked on the fire, not in the bag: SCRIPT_cooking.gd.)
 	{"makes": "campfire", "tab": 1, "needs": {"log": 3, "stone": 6}},
@@ -84,6 +91,12 @@ const RECIPES := [
 	{"makes": "water_tank", "tab": 3, "needs": {"log": 6, "stone": 14}},
 	{"makes": "hose", "tab": 3, "needs": {"log": 1, "stone": 2}},
 	{"makes": "laser_ciws", "tab": 4, "needs": {"log": 8, "stone": 20}},
+	{"makes": "univ_box", "tab": 5, "needs": {"log": 2, "stone": 6}},
+	{"makes": "univ_tube", "tab": 5, "needs": {"log": 2, "stone": 6}},
+	{"makes": "uc_power", "tab": 5, "needs": {"log": 1, "stone": 1}},
+	{"makes": "uc_steam", "tab": 5, "needs": {"log": 1, "stone": 1}},
+	{"makes": "uc_waste", "tab": 5, "needs": {"log": 1, "stone": 1}},
+	{"makes": "uc_water", "tab": 5, "needs": {"log": 1, "stone": 1}},
 ]
 
 const PANEL := Color(0.075, 0.085, 0.1, 0.9)

@@ -1,0 +1,115 @@
+extends SceneTree
+
+# THE UNIVERSAL CONNECTOR KIT, by itself (no island: quick). A source box, and
+# two test articles in a row after it. What is checked: each plate's four
+# ports; a connector goes only in its own port (and no first-kit cable in any);
+# water from the box fills the first article's tube and, passed through, the
+# second's; steam passes through too; with the water line taken off the box the
+# tubes drain.
+#
+#   godot --headless --path . --script res://tests/CHECK_univ.gd
+
+var _power: Power
+var _box: Power.Dev
+var _one: Power.Dev
+var _two: Power.Dev
+var _water: Power.Line
+var _step := 0
+var _fails := 0
+
+
+func _check(what: String, ok: bool, detail := "") -> void:
+	print("univ: %s %s %s" % ["ok  " if ok else "FAIL", what, detail])
+	if not ok:
+		_fails += 1
+
+
+func _initialize() -> void:
+	Engine.max_fps = 60
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(80, 1, 80)
+	shape.shape = bs
+	body.add_child(shape)
+	root.add_child(body)
+	body.global_position = Vector3(0, -0.5, 0)
+	_power = Power.new()
+	root.add_child(_power)
+
+
+## The port of `dev` for `key` on its first plate of that `role`.
+func _port(dev: Power.Dev, key: String, role: String) -> int:
+	for i in dev.sockets.size():
+		if String(dev.sockets[i]["medium"]) == key and String(dev.sockets[i]["role"]) == role and dev.sockets[i]["cable"] == null:
+			return i
+	return -1
+
+
+func _line(key: String, a: Power.Dev, b: Power.Dev) -> Power.Line:
+	var line: Power.Line = _power.call(&"_new_cable", false, key)
+	_power.call(&"_plug", line, 0, a, _port(a, key, "out"))
+	_power.call(&"_plug", line, 1, b, _port(b, key, "in"))
+	var p0: Vector3 = _power.call(&"_end_point", line, 0)
+	var p1: Vector3 = _power.call(&"_end_point", line, 1)
+	line.pts = PackedVector3Array([p0, p0.lerp(p1, 0.5), p1])
+	line.old = line.pts.duplicate()
+	return line
+
+
+func _run(seconds: float) -> void:
+	for i in int(seconds * 2.0):
+		_power.call(&"_univ", 0.5)
+
+
+func _process(_d: float) -> bool:
+	_step += 1
+	if _step != 3:
+		return false
+	_box = _power.set_down("univ_box", Transform3D(Basis(), Vector3.ZERO))
+	_one = _power.set_down("univ_tube", Transform3D(Basis(), Vector3(4, 0, 0)))
+	_two = _power.set_down("univ_tube", Transform3D(Basis(), Vector3(8, 0, 0)))
+	_power.set_process(false)
+	var outs := 0
+	for s: Dictionary in _box.sockets:
+		outs += 1 if String(s["role"]) == "out" else 0
+	_check("the box has four plates of four ports, three of them outputs; an article one in and one out",
+			_box.sockets.size() == 16 and outs == 12 and _one.sockets.size() == 8, "(%d ports, %d out)" % [_box.sockets.size(), outs])
+	# A connector in a port that is not its own, and a first-kit cable in a plate: neither goes.
+	var steam: Power.Line = _power.call(&"_new_cable", false, "u_steam")
+	_power.call(&"_plug", steam, 0, _box, _port(_box, "u_water", "out"))
+	var old: Power.Line = _power.call(&"_new_cable")
+	_power.call(&"_plug", old, 0, _box, _port(_box, "u_power", "out"))
+	_check("a steam connector does not go in the water port, nor a first-kit cable in the power port",
+			steam.ends[0].get("dev") == null and old.ends[0].get("dev") == null and int(_power.call(&"_in_use", _box)) == 0)
+	_power.coil(steam)
+	_power.coil(old)
+	_run(2.0)
+	_check("nothing plugged in: the tubes are empty, nothing reaches them", _one.fill == 0.0 and _one.has.is_empty(), "(%s)" % _one.note)
+	_water = _line("u_water", _box, _one)
+	_line("u_water", _one, _two)
+	_line("u_steam", _box, _one)
+	_run(4.0)
+	_check("water from the box: the first article's tube is filling, and so (passed through) is the second's",
+			_one.fill > 0.3 and _two.fill > 0.3 and _one.state == "filling", "(%.2f and %.2f; %s)" % [_one.fill, _two.fill, _one.note])
+	_check("steam reaches the first and is not passed where there is no line for it", _one.has.has("u_steam") and not _two.has.has("u_steam"))
+	_run(10.0)
+	_check("and they fill to the top and stop", _one.fill == 1.0 and _two.fill == 1.0 and _one.state == "full", "(%s)" % _one.state)
+	_power.coil(_water)
+	_run(4.0)
+	_check("the water line off the box: both tubes are draining", _one.fill < 0.9 and _two.fill < 0.9 and _one.state == "draining" and not _one.has.has("u_water"),
+			"(%.2f and %.2f)" % [_one.fill, _two.fill])
+	_run(20.0)
+	_check("and they empty", _one.fill == 0.0 and _two.fill == 0.0 and _one.state == "empty")
+	# Saved and put back: the parts, the lines and what they are.
+	_one.fill = 0.4
+	var kept := _power.saved()
+	_power.restore(kept)
+	var kinds := {}
+	for line: Power.Line in _power.cables:
+		kinds[line.kind] = int(kinds.get(line.kind, 0)) + 1
+	_check("saved and put back: three parts, a water line and a steam line as they were, the tube as full as it was",
+			_power.devices.size() == 3 and int(kinds.get("u_water", 0)) == 1 and int(kinds.get("u_steam", 0)) == 1
+			and is_equal_approx((_power.devices[1] as Power.Dev).fill, 0.4), "(%s)" % kinds)
+	print("univ: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
+	return true

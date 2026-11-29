@@ -82,6 +82,10 @@ extends Node3D
 @export var lamp_draw := 1.0
 ## What a turret draws, armed, day and night.
 @export var ciws_draw := 2.0
+## A test article's glass tube: the share of it that fills in a second with water
+## reaching it, and that drains in a second without.
+@export var tube_fills := 0.11
+@export var tube_drains := 0.07
 ## How far off a laser CIWS will shoot at the Watcher, metres.
 @export var ciws_range := 130.0
 ## How near a part its meters come up.
@@ -112,6 +116,54 @@ extends Node3D
 
 const CABLE := "cable"
 const HOSE := "hose"
+# ------------------------------------------------------------------ THE UNIVERSAL CONNECTORS
+# A SECOND KIT, BESIDE THE FIRST (the user: "don't replace our existing system
+# yet. I want these to exist side by side as I build new assets for the new
+# system"). The first kit has two kinds of line, each with one plug and one kind
+# of port: cable and socket, hose and fitting. The new kit has PLATES: a plate
+# has four ports in it, each its own shape and colour, one for each of FOUR
+# things that can be carried:
+#
+#     POWER   the red triangle        STEAM   the white pentagon
+#     WASTE   the yellow octagon      WATER   the blue hexagon
+#
+# and a connector for each, which goes in its own port and no other, on a line
+# of its own look (UNIV: how thick, what colour). A part has an INPUT plate
+# (green) or OUTPUT plates (red) or both. Two parts so far:
+#
+#   THE SOURCE BOX   three output plates: a source of all four, without end, to
+#                    whatever is plugged into any of them. (A test piece: it
+#                    stands in for whatever will make these things.)
+#   THE TEST ARTICLE one input plate, one output plate, and a GLASS TUBE on
+#                    top. Whatever reaches its input it passes on from its
+#                    output, all four alike, so articles can be strung in a
+#                    row; and WATER reaching its input FILLS THE TUBE, seen
+#                    rising in the glass, and drains out of it again when the
+#                    water stops (`_univ`, SHADER_tube_water).
+#
+# The two kits do not join: an old cable does not go in a plate, nor a new
+# connector in an old socket. Everything else about a line (carrying it,
+# plugging, the cable's own hang and set, coiling it up) is the one code.
+#
+# The keys of what a line carries: "power" and "water" are the first kit's;
+# these are the new kit's. Each: its item, what it is called, its radius, its
+# colour, and the piece of the connector set that is its plug.
+const UNIV := {
+	"u_power": {"item": "uc_power", "name": "POWER LINE", "thick": 0.026, "color": Color(0.62, 0.07, 0.06), "plug": "power_connector"},
+	"u_steam": {"item": "uc_steam", "name": "STEAM LINE", "thick": 0.042, "color": Color(0.86, 0.86, 0.84), "plug": "steam_connector"},
+	"u_waste": {"item": "uc_waste", "name": "WASTE LINE", "thick": 0.048, "color": Color(0.82, 0.6, 0.08), "plug": "waste_connector"},
+	"u_water": {"item": "uc_water", "name": "WATER LINE", "thick": 0.036, "color": Color(0.12, 0.42, 0.85), "plug": "water_connector"},
+}
+## Where on a plate each port is: how far to the LEFT of the plate's middle
+## (seen from in front of it) and how far UP, as the plate was made; and how far
+## in from the plate's face a connector's nose goes.
+const PLATE_PORTS := {"u_water": Vector2(0.40, 0.07), "u_steam": Vector2(0.04, 0.16), "u_waste": Vector2(-0.35, 0.07), "u_power": Vector2(0.05, -0.25)}
+const PLATE_IN := 0.04
+## The connectors against the plates they go in: as made they are far bigger.
+## And how far behind its nose the line leaves a connector, metres.
+const CONN_SCALE := 0.062
+const UNIV_PLUG_OUT := 0.175
+const UNIV_FOLDER := "res://assets/univ/"
 const HOSE_THICK := 0.045         # a hose's radius (a cable's is THICK)
 ## A water port's fitting stands out of its face: its rim is this far from the
 ## part's middle (as made), and a water plug's shoulder sits just outside it, its
@@ -152,6 +204,13 @@ const KINDS := {
 		"ports": [[Vector3(1, 0, 0), "water"], [Vector3(-1, 0, 0), "water"], [Vector3(0, 0, 1), "water"], [Vector3(0, 0, -1), "water"]]},
 	"water_tank": {"name": "WATER TANK", "stand": 2.6985, "box": [Vector3(1.66, 5.08, 1.66), Vector3(0, -0.16, 0)], "port_y": 0.75,
 		"ports": [[Vector3(1, 0, 0), "water"], [Vector3(-1, 0, 0), "water"], [Vector3(0, 0, 1), "power"], [Vector3(0, 0, -1), "power"]]},
+	# THE UNIVERSAL KIT'S (see UNIV above). "plates": each plate's face (its
+	# middle, as the model has it), the way it faces, and "in" or "out".
+	"univ_box": {"name": "SOURCE BOX", "stand": 0.95, "box": [Vector3(1.3, 1.45, 1.3), Vector3(0, -0.225, 0.073)],
+		"plates": [[Vector3(-1.25, 0, 0.146), Vector3(-1, 0, 0), "in"], [Vector3(1.25, 0, 0.146), Vector3(1, 0, 0), "out"],
+			[Vector3(0, 0, -1.104), Vector3(0, 0, -1), "out"], [Vector3(0, 0, 1.396), Vector3(0, 0, 1), "out"]]},
+	"univ_tube": {"name": "TEST ARTICLE", "stand": 0.95, "box": [Vector3(1.3, 4.92, 1.3), Vector3(0, 1.51, 0.03)],
+		"plates": [[Vector3(-1.25, 3.103, 0.099), Vector3(-1, 0, 0), "in"], [Vector3(1.27, 3.103, 0.099), Vector3(1, 0, 0), "out"]]},
 }
 ## What each piece of the kit a kind is drawn from is called.
 ## THE PARTS WITH A SWITCH: looked at and used (with nothing in hand to plumb or
@@ -192,6 +251,8 @@ class Dev extends RefCounted:
 	var tilt: Node3D
 	var shaft: Node3D
 	var turn: Node3D              # the turret's head (its riser stands still)
+	var fill := 0.0               # a test article: how full its glass tube is, 0 to 1
+	var has := {}                 # a universal part: what is reaching it now (the UNIV keys)
 	var sun := 1.0                # how much of the panel the sun reaches, 0..1
 	var flow := 0.0               # what it is giving the circuit now (taking from it, if under 0)
 	var water := 0.0              # a tank: what is in it
@@ -220,6 +281,7 @@ class Line extends RefCounted:
 	var box := AABB()                     # what holds all of it (for finding it under the eye)
 	var water := false                    # a hose, not a cable
 	var spray: GPUParticles3D             # a hose pouring out of a loose end
+	var kind := ""                        # "" the first kit's (a cable, or a hose if `water`); else its key in UNIV
 	var node: MeshInstance3D
 	var plugs: Array = []
 	var live := true
@@ -250,6 +312,11 @@ var _step_left := 0.0
 var _sun_wait := 0.0
 var _plug_ghost: MeshInstance3D
 var _hose_mat: StandardMaterial3D
+var _univ_mats := {}              # a UNIV key -> its line's material
+static var _univ_stand: StandardMaterial3D
+static var _univ_glass: ShaderMaterial
+static var _univ_water: ShaderMaterial
+static var _univ_meshes := {}     # a UNIV key -> its connector's mesh
 var _hot_mat: ShaderMaterial
 var _switch_pane: Control
 var _drop_tex: Texture2D
@@ -332,6 +399,9 @@ func _holding_line() -> String:
 	if _bag == null or _bag.slots[_bag.selected] == null:
 		return ""
 	var id := String(_bag.slots[_bag.selected][0])
+	for key: String in UNIV:
+		if id == String(UNIV[key]["item"]):
+			return key
 	return "power" if id == CABLE else ("water" if id == HOSE else "")
 
 
@@ -421,6 +491,88 @@ static func part(piece: String, with_impostor := true) -> Node3D:
 	return holder
 
 
+## A part of the universal kit as it was modelled (assets/univ, made by
+## tools/build_univ_kit.py): its nodes as they are, the stand it is on painted
+## (it came with no paint), and, on the test article, the tube made GLASS with
+## the WATER in it: the tube's own shape again, a little smaller, cut off at the
+## water's height (SHADER_tube_water; `_univ` sets the height).
+static func _univ_model(kind: String) -> Node3D:
+	var made: Node3D = (load(UNIV_FOLDER + kind + ".glb") as PackedScene).instantiate()
+	made.name = "Univ"
+	for mi: MeshInstance3D in made.find_children("*", "MeshInstance3D", true, false):
+		mi.visibility_range_end = 320.0
+		if String(mi.name).begins_with("standard_platform"):
+			if _univ_stand == null:
+				_univ_stand = StandardMaterial3D.new()
+				_univ_stand.albedo_color = Color(0.2, 0.21, 0.23)
+				_univ_stand.metallic = 0.6
+				_univ_stand.roughness = 0.55
+			mi.material_override = _univ_stand
+		elif String(mi.name).contains("glass_tube"):
+			if _univ_glass == null:
+				_univ_glass = ShaderMaterial.new()
+				_univ_glass.shader = load("res://shaders/SHADER_tube_glass.gdshader")
+				_univ_glass.render_priority = 3
+				_univ_water = ShaderMaterial.new()
+				_univ_water.shader = load("res://shaders/SHADER_tube_water.gdshader")
+				_univ_water.render_priority = 2
+			mi.material_override = _univ_glass
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var water := MeshInstance3D.new()
+			water.name = "Water"
+			water.mesh = mi.mesh
+			water.material_override = _univ_water
+			water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			# (Inside the glass: narrower, and a little short of its top and bottom.)
+			water.scale = Vector3(0.9, 0.985, 0.9)
+			water.position = Vector3(0, 0.02, 0)
+			water.set_instance_shader_parameter(&"level", -1000.0)
+			mi.add_child(water)
+	return made
+
+
+## One of the four connectors as a plug: turned so that its nose, which it was
+## modelled pointing up, points INTO the port (a plug's +X is out of its
+## socket), and brought down to the size of the ports.
+static func _univ_plug(key: String) -> Node3D:
+	var holder := Node3D.new()
+	var mi := MeshInstance3D.new()
+	mi.mesh = _univ_plug_mesh(key)
+	mi.transform = Transform3D(Basis(Vector3(0, 0, 1), PI * 0.5).scaled(Vector3.ONE * CONN_SCALE), Vector3.ZERO)
+	mi.visibility_range_end = 120.0
+	holder.add_child(mi)
+	return holder
+
+
+static func _univ_plug_mesh(key: String) -> Mesh:
+	if not _univ_meshes.has(key):
+		var set_of: Node3D = (load(UNIV_FOLDER + "univ_connectors.glb") as PackedScene).instantiate()
+		for mi: MeshInstance3D in set_of.find_children("*", "MeshInstance3D", true, false):
+			for k: String in UNIV:
+				if String(mi.name) == String(UNIV[k]["plug"]):
+					_univ_meshes[k] = mi.mesh
+		set_of.free()
+	return _univ_meshes.get(key)
+
+
+## What a line is, as a port knows it: "power" (a cable), "water" (a hose), or
+## its key in UNIV. A plug goes in a port of the same and no other.
+static func key_of(line: Line) -> String:
+	return line.kind if line.kind != "" else ("water" if line.water else "power")
+
+
+static func thick_of(line: Line) -> float:
+	return float(UNIV[line.kind]["thick"]) if line.kind != "" else (HOSE_THICK if line.water else THICK)
+
+
+static func item_of(line: Line) -> String:
+	return String(UNIV[line.kind]["item"]) if line.kind != "" else (HOSE if line.water else CABLE)
+
+
+static func name_of(line: Line) -> String:
+	return String(UNIV[line.kind]["name"]) if line.kind != "" else ("HOSE" if line.water else "CABLE")
+
+
 ## What a kind looks like, standing on its own lowest point. `plain`: the finest
 ## level only (a ghost, an icon).
 static func model(kind: String, plain := false) -> Node3D:
@@ -430,6 +582,9 @@ static func model(kind: String, plain := false) -> Node3D:
 	body.position = Vector3(0, float(KINDS[kind]["stand"]), 0)
 	body.scale = Vector3.ONE * SCALE
 	root.add_child(body)
+	if KINDS[kind].has("plates"):
+		body.add_child(_univ_model(kind))
+		return root
 	var pieces: Array = []
 	match kind:
 		"solar_panel":
@@ -494,6 +649,18 @@ static func _piece(piece: String, with_impostor: bool, plain: bool) -> Node3D:
 func _socket_list(kind: String) -> Array:
 	var out: Array = []
 	var box: Array = KINDS[kind]["box"]
+	if KINDS[kind].has("plates"):
+		# Four ports to a plate, each where the plate has it (PLATE_PORTS): left
+		# and up from the plate's middle as it is seen from in front.
+		for plate: Array in KINDS[kind]["plates"]:
+			var face: Vector3 = plate[0]
+			var way: Vector3 = plate[1]
+			var left := way.cross(Vector3.UP)
+			for key: String in PLATE_PORTS:
+				var where: Vector2 = PLATE_PORTS[key]
+				out.append({"at": Vector3(0, float(KINDS[kind]["stand"]), 0) + (face + left * where.x + Vector3.UP * where.y - way * PLATE_IN) * SCALE,
+					"way": way, "cable": null, "medium": key, "role": String(plate[2])})
+		return out
 	if KINDS[kind].has("ports"):
 		var far: Dictionary = KINDS[kind].get("port_out", {"water": PORT_OUT, "power": 1.04})
 		for port: Array in KINDS[kind]["ports"]:
@@ -715,6 +882,83 @@ func _glow(dev: Dev, heat: float) -> void:
 	lamp.light_color = (run[i] as Color).lerp(run[i + 1], along - float(i))
 	lamp.light_energy = lerpf(0.4, 9.0, heat * heat)
 	lamp.omni_range = lerpf(5.0, 26.0, heat)
+
+
+## THE UNIVERSAL KIT'S FLOW, twice a second (with the water). WHAT REACHES WHAT:
+## a source box gives all four from every OUTPUT plate; a line carries its one
+## thing from the port at one end to the port at the other; a test article that
+## has a thing reaching its INPUT plate has it, and gives it on from its OUTPUT
+## plate (everything passes through it, water with the rest). Worked outward
+## from the boxes until nothing more is reached. A line with a loose end
+## carries nothing on.
+##
+## AND THE GLASS TUBE: a test article with WATER reaching it fills (`tube_fills`
+## of the tube a second), and one whose water has stopped drains
+## (`tube_drains`), which is seen: `_univ_show`.
+func _univ(dt: float) -> void:
+	var reached := {}                # a part -> {key: true}
+	var edge: Array = []
+	for dev: Dev in devices:
+		if not KINDS[dev.kind].has("plates"):
+			continue
+		reached[dev] = {}
+		if dev.kind == "univ_box":
+			for key: String in UNIV:
+				reached[dev][key] = true
+			edge.append(dev)
+	while not edge.is_empty():
+		var from: Dev = edge.pop_back()
+		for socket: Dictionary in from.sockets:
+			var line: Variant = socket["cable"]
+			if line == null or String(socket.get("role", "")) != "out":
+				continue
+			var key := String(socket["medium"])
+			if not (reached[from] as Dictionary).has(key):
+				continue
+			for end: Dictionary in (line as Line).ends:
+				var to: Variant = end.get("dev")
+				if to == null or to == from or not reached.has(to):
+					continue
+				# (Into an input plate only: nothing is pushed back up an output.)
+				if String((to as Dev).sockets[int(end["socket"])].get("role", "")) != "in":
+					continue
+				if not (reached[to] as Dictionary).has(key):
+					reached[to][key] = true
+					edge.append(to)
+	for dev: Dev in reached:
+		dev.has = reached[dev]
+		if dev.kind == "univ_tube":
+			var was := dev.fill
+			dev.fill = clampf(dev.fill + (tube_fills if dev.has.has("u_water") else -tube_drains) * dt, 0.0, 1.0)
+			dev.pours = (dev.fill - was) / dt
+			var passing: Array = []
+			for key: String in UNIV:
+				if dev.has.has(key):
+					passing.append(String(UNIV[key]["name"]).trim_suffix(" LINE"))
+			dev.note = "nothing reaching it" if passing.is_empty() else "passing " + ", ".join(passing).to_lower()
+			dev.state = "filling" if dev.pours > 0.001 else ("draining" if dev.pours < -0.001 else ("full" if dev.fill >= 1.0 else ("empty" if dev.fill <= 0.0 else "holding")))
+		else:
+			dev.note = "a source of power, steam, waste and water"
+			dev.state = "on"
+
+
+## The water in every glass tube, at its height (every frame: it rises smoothly
+## between the half seconds the flow is worked out in).
+func _univ_show(delta: float) -> void:
+	for dev: Dev in devices:
+		if dev.kind != "univ_tube":
+			continue
+		var water := dev.node.find_child("Water", true, false) as MeshInstance3D
+		if water == null:
+			continue
+		var shown := float(water.get_meta(&"shown", dev.fill))
+		shown = move_toward(shown, dev.fill, maxf(tube_fills, tube_drains) * delta * 1.2)
+		water.set_meta(&"shown", shown)
+		water.visible = shown > 0.002
+		# The tube as it stands in the world: from its foot to its top.
+		var box := water.global_transform * water.mesh.get_aabb()
+		water.set_instance_shader_parameter(&"level", lerpf(box.position.y, box.end.y, shown))
+		water.set_instance_shader_parameter(&"stir", clampf(absf(dev.pours) * 8.0, 0.0, 1.0))
 
 
 ## A TURRET DEFENDS. Armed (switched on, with its power), and the Watcher up out
@@ -962,7 +1206,7 @@ func _aim(from: Vector3, dir: Vector3) -> Dictionary:
 	var socket := -1
 	# (A cable's plug goes in a socket and a hose's in a water port: only those of
 	# the kind in hand are looked at.)
-	var medium := ("water" if _carry.water else "power") if carrying() else _holding_line()
+	var medium := key_of(_carry) if carrying() else _holding_line()
 	if dev != null and medium != "":
 		# (The port LOOKED AT, of the plug's own kind: one within reach of where the
 		# eye falls on the part. It was any within a metre and a half, and a hose
@@ -1033,7 +1277,7 @@ func try_use(from: Vector3, dir: Vector3) -> bool:
 		"start":
 			if not Vitals.debug and not _bag.take_selected():
 				return false
-			var cable := _new_cable(_holding_line() == "water")
+			var cable := _new_cable(false, _holding_line())
 			_plug(cable, 0, plan["dev"] as Dev, int(plan["socket"]))
 			_take_up(cable, 1)
 			var start := _end_point(cable, 0)
@@ -1078,24 +1322,36 @@ func drink(tank: Dev) -> bool:
 
 # ------------------------------------------------------------------ cables
 
-func _new_cable(water := false) -> Line:
+func _new_cable(water := false, kind := "") -> Line:
+	if kind == "water":
+		water = true
+		kind = ""
+	elif kind == "power":
+		kind = ""
 	var node := MeshInstance3D.new()
 	node.mesh = ArrayMesh.new()
+	if kind != "" and not _univ_mats.has(kind):
+		var look := StandardMaterial3D.new()
+		look.albedo_color = UNIV[kind]["color"]
+		look.roughness = 0.45 if kind != "u_steam" else 0.3
+		look.metallic = 0.5 if kind == "u_steam" else 0.0
+		_univ_mats[kind] = look
 	if water and _hose_mat == null:
 		_hose_mat = StandardMaterial3D.new()
 		_hose_mat.albedo_color = Color(0.95, 0.42, 0.06)
 		_hose_mat.roughness = 0.5
-	node.material_override = _hose_mat if water else _rubber
+	node.material_override = _univ_mats[kind] if kind != "" else (_hose_mat if water else _rubber)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 	node.global_transform = Transform3D.IDENTITY
 	var plugs: Array = []
 	for e in 2:
-		var plug := part("water_plug" if water else "plug_end")
+		var plug: Node3D = _univ_plug(kind) if kind != "" else part("water_plug" if water else "plug_end")
 		add_child(plug)
 		plugs.append(plug)
 	var cable := Line.new()
 	cable.water = water
+	cable.kind = kind
 	cable.node = node
 	cable.plugs = plugs
 	cables.append(cable)
@@ -1105,7 +1361,7 @@ func _new_cable(water := false) -> Line:
 func _plug(cable: Line, e: int, dev: Dev, socket: int) -> void:
 	# (A cable goes in a socket and a hose in a water port, and never the other
 	# way about, however this was come to: a water junction takes no power.)
-	if String(dev.sockets[socket]["medium"]) != ("water" if cable.water else "power"):
+	if String(dev.sockets[socket]["medium"]) != key_of(cable):
 		return
 	cable["ends"][e] = {"dev": dev, "socket": socket}
 	dev["sockets"][socket]["cable"] = cable
@@ -1135,7 +1391,7 @@ func _lead_round(cable: Line, e: int) -> void:
 	var box: Array = KINDS[dev.kind]["box"]
 	var half := Vector2((box[0] as Vector3).x, (box[0] as Vector3).z) * 0.5 + Vector2(0.24, 0.24)
 	var out_frame := _socket_world(dev, int(end["socket"]))
-	var exit := out_frame.origin + out_frame.basis.x * (WATER_PLUG_OUT if cable.water else PLUG_OUT)
+	var exit := out_frame.origin + out_frame.basis.x * (UNIV_PLUG_OUT if cable.kind != "" else (WATER_PLUG_OUT if cable.water else PLUG_OUT))
 	var lead := exit + out_frame.basis.x * SEG
 	# Where the cable is first well clear of the part.
 	var j := seq.size() - 1
@@ -1290,7 +1546,7 @@ func coil(cable: Line) -> void:
 	cables.erase(cable)
 	_stamp += 1
 	if _bag != null and not Vitals.debug:
-		_bag.add(HOSE if cable.water else CABLE, 1)
+		_bag.add(item_of(cable), 1)
 
 
 func _wake(cable: Line) -> void:
@@ -1320,7 +1576,7 @@ func _end_frame(cable: Line, e: int) -> Transform3D:
 
 func _end_point(cable: Line, e: int) -> Vector3:
 	var f := _end_frame(cable, e)
-	return f.origin + f.basis.x * (WATER_PLUG_OUT if cable.water else PLUG_OUT)
+	return f.origin + f.basis.x * (UNIV_PLUG_OUT if cable.kind != "" else (WATER_PLUG_OUT if cable.water else PLUG_OUT))
 
 
 ## THE GROUND'S HEIGHT, KEPT. Asking the island for a height is dear (some 0.18 ms:
@@ -1648,7 +1904,7 @@ func _draw_cable(cable: Line) -> void:
 		for s in SIDES:
 			var ang := TAU * float(s) / float(SIDES)
 			var out := side * cos(ang) + other * sin(ang)
-			verts[i * SIDES + s] = pts[i] + out * (HOSE_THICK if cable.water else THICK)
+			verts[i * SIDES + s] = pts[i] + out * thick_of(cable)
 			normals[i * SIDES + s] = out
 	for i in n - 1:
 		for s in SIDES:
@@ -1982,7 +2238,7 @@ func _ease(cable: Line) -> void:
 	var n := cable.pts.size()
 	if n < 9:
 		return
-	var thick := HOSE_THICK if cable.water else THICK
+	var thick := thick_of(cable)
 	for pass_n in clampi(4 + n / 25, 4, 14):
 		for i in range(3, n - 3):
 			var was := cable.pts[i]
@@ -2084,7 +2340,7 @@ func _circuits(dt: float) -> void:
 		for cable: Line in cables:
 			var d0 := cable.ends[0].get("dev") as Dev
 			var d1 := cable.ends[1].get("dev") as Dev
-			if cable.water or d0 == null or d1 == null or d0.net == d1.net:
+			if cable.water or cable.kind != "" or d0 == null or d1 == null or d0.net == d1.net:
 				continue
 			var low := mini(d0.net, d1.net)
 			d0.net = low
@@ -2300,8 +2556,10 @@ func _process(delta: float) -> void:
 		_water_tick = 0.0
 	if _water_tick <= 0.0:
 		_water(0.5)
+		_univ(0.5)
 		_water_tick = 0.5
 	_show_power(delta)
+	_univ_show(delta)
 	_look_at_sun(delta)
 	_place()
 	_say()
@@ -2378,9 +2636,9 @@ func _say() -> void:
 			"switch":
 				text = "SWITCH THE %s %s" % [String(KINDS[(plan["dev"] as Dev).kind]["name"]), "OFF" if (plan["dev"] as Dev).on else "ON"]
 			"take":
-				text = "TAKE THE PLUG   ·   RIGHT CLICK: TAKE THE %s UP" % ("HOSE" if (plan["cable"] as Line).water else "CABLE")
+				text = "TAKE THE PLUG   ·   RIGHT CLICK: TAKE THE %s UP" % name_of(plan["cable"] as Line)
 			"drop":
-				text = "PUT THE PLUG DOWN   ·   TURN: COIL THE %s UP" % ("HOSE" if _carry.water else "CABLE")
+				text = "PUT THE PLUG DOWN   ·   TURN: COIL THE %s UP" % name_of(_carry)
 		# THE GHOST OF THE PLUG, where using would put it: in the socket looked at,
 		# or on the ground.
 		match String(plan.get("do", "")):
@@ -2394,7 +2652,7 @@ func _say() -> void:
 		# at the sides of the screen are for.)
 	if text == "" and cam != null and not _menus() and not carrying() and holding() == "" \
 			and cable_at(cam.global_position, -cam.global_basis.z) != null:
-		text = "RIGHT CLICK: TAKE THE %s UP" % ("HOSE" if cable_at(cam.global_position, -cam.global_basis.z).water else "CABLE")
+		text = "RIGHT CLICK: TAKE THE %s UP" % name_of(cable_at(cam.global_position, -cam.global_basis.z))
 	# A panel in hand: how much sun there is where it would stand.
 	if text == "" and holding() == "solar_panel" and not _plan.is_empty() and bool(_plan["free"]):
 		_ghost_sun_wait -= get_process_delta_time()
@@ -2413,22 +2671,24 @@ func _say() -> void:
 
 
 func _show_ghost_plug(at: Transform3D, shown := true) -> void:
-	var water := (_carry.water if carrying() else _holding_line() == "water")
-	if shown and _plug_ghost != null and bool(_plug_ghost.get_meta(&"water", false)) != water:
-		_plug_ghost.mesh = PowerKit.lods("water_plug" if water else "plug_end")[0]
-		_plug_ghost.set_meta(&"water", water)
 	if not shown:
 		if _plug_ghost != null:
 			_plug_ghost.visible = false
 		return
+	var key := key_of(_carry) if carrying() else _holding_line()
 	if _plug_ghost == null:
 		_plug_ghost = MeshInstance3D.new()
-		_plug_ghost.mesh = PowerKit.lods("plug_end")[0]
 		_plug_ghost.material_override = _ghost_ok
 		_plug_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_plug_ghost)
+	if String(_plug_ghost.get_meta(&"key", "")) != key or _plug_ghost.mesh == null:
+		_plug_ghost.mesh = _univ_plug_mesh(key) if UNIV.has(key) else PowerKit.lods("water_plug" if key == "water" else "plug_end")[0]
+		_plug_ghost.set_meta(&"key", key)
 	_plug_ghost.visible = true
 	_plug_ghost.global_transform = at.scaled_local(Vector3.ONE * SCALE)
+	if UNIV.has(key):
+		# (A connector was modelled nose up and far bigger: as `_univ_plug` has it.)
+		_plug_ghost.global_transform = _plug_ghost.global_transform * Transform3D(Basis(Vector3(0, 0, 1), PI * 0.5).scaled(Vector3.ONE * CONN_SCALE), Vector3.ZERO)
 
 
 # ------------------------------------------------------------------ the meters
@@ -2507,6 +2767,14 @@ func _draw_meters() -> void:
 			rows.append(["PORTS", "%d of %d in use" % [_in_use(dev), dev.sockets.size()], float(_in_use(dev)) / float(dev.sockets.size()), blue])
 		"junction":
 			rows.append(["PORTS", "%d of %d in use" % [_in_use(dev), dev.sockets.size()], float(_in_use(dev)) / float(dev.sockets.size()), blue])
+		"univ_box":
+			rows.append(["SOURCE", "POWER  STEAM  WASTE  WATER", -1.0, green])
+			rows.append(["PORTS", "%d of %d in use" % [_in_use(dev), dev.sockets.size()], float(_in_use(dev)) / float(dev.sockets.size()), blue])
+		"univ_tube":
+			rows.append(["WATER", "%d%%   %s" % [int(round(dev.fill * 100.0)), dev.state.to_upper()], dev.fill, blue])
+			for key: String in UNIV:
+				var name_of_it := String(UNIV[key]["name"]).trim_suffix(" LINE")
+				rows.append([name_of_it, "PASSING" if dev.has.has(key) else "NONE", -1.0, green if dev.has.has(key) else Color(1, 1, 1, 0.4)])
 	var system: Array = []
 	if not info.is_empty():
 		system.append(["SUPPLY", "%.1f of %.1f kW" % [info["made"], info["made_max"]], float(info["made"]) / maxf(float(info["made_max"]), 0.001) if float(info["made_max"]) > 0.0 else 0.0, green])
@@ -2638,7 +2906,7 @@ func saved() -> Dictionary:
 	var parts: Array = []
 	for dev: Dev in devices:
 		parts.append({"kind": dev["kind"], "at": (dev["node"] as Node3D).global_transform, "charge": dev["charge"],
-			"water": dev.water, "clean": dev.clean, "on": dev.on, "temp": dev.temp})
+			"water": dev.water, "clean": dev.clean, "on": dev.on, "temp": dev.temp, "fill": dev.fill})
 	var lines: Array = []
 	for cable: Line in cables:
 		var ends: Array = []
@@ -2649,7 +2917,7 @@ func saved() -> Dictionary:
 			else:
 				# (An end in hand is saved lying where it is.)
 				ends.append({"at": _end_frame(cable, e)})
-		lines.append({"ends": ends, "pts": (cable["pts"] as PackedVector3Array).duplicate(), "water": cable.water})
+		lines.append({"ends": ends, "pts": (cable["pts"] as PackedVector3Array).duplicate(), "water": cable.water, "kind": cable.kind})
 	return {"parts": parts, "cables": lines}
 
 
@@ -2672,8 +2940,9 @@ func restore(data: Dictionary) -> void:
 		put.clean = float(p.get("clean", 0.0))
 		put.on = bool(p.get("on", String(p["kind"]) != "fusion_reactor"))
 		put.temp = float(p.get("temp", 20.0))
+		put.fill = float(p.get("fill", 0.0))
 	for line: Dictionary in data.get("cables", []):
-		var cable := _new_cable(bool(line.get("water", false)))
+		var cable := _new_cable(bool(line.get("water", false)), String(line.get("kind", "")))
 		for e in 2:
 			var end: Dictionary = line["ends"][e]
 			if end.has("dev") and int(end["dev"]) >= 0 and int(end["dev"]) < devices.size():

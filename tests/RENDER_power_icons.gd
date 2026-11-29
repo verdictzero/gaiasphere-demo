@@ -7,7 +7,8 @@ extends SceneTree
 # Writes assets/ui/item_<part>.png (256 square).
 
 const ITEMS := ["solar_panel", "battery", "junction", "light_pole", "cable", "laser_ciws",
-	"water_pump", "water_filter", "water_junction", "water_tank", "hose", "fusion_reactor"]
+	"water_pump", "water_filter", "water_junction", "water_tank", "hose", "fusion_reactor",
+	"univ_box", "univ_tube", "uc_power", "uc_steam", "uc_waste", "uc_water"]
 
 var _i := 0
 var _port: SubViewport
@@ -40,6 +41,8 @@ func _initialize() -> void:
 	_cam = Camera3D.new()
 	_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	_port.add_child(_cam)
+	# (ICONS_FROM=univ_box in the environment: only that one and those after it.)
+	_i = maxi(ITEMS.find(OS.get_environment("ICONS_FROM")), 0)
 	_next()
 
 
@@ -47,7 +50,12 @@ func _next() -> void:
 	if _model != null:
 		_model.free()
 	var item: String = ITEMS[_i]
-	if item == "cable" or item == "hose":
+	if item.begins_with("uc_"):
+		_model = Node3D.new()
+		var mi := MeshInstance3D.new()
+		mi.mesh = Power._univ_plug_mesh("u_" + item.trim_prefix("uc_"))
+		_model.add_child(mi)
+	elif item == "cable" or item == "hose":
 		_model = Node3D.new()
 		var mi := MeshInstance3D.new()
 		mi.mesh = PowerKit.lods("plug_end" if item == "cable" else "water_plug")[0]
