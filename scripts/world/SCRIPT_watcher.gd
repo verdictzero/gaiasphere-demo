@@ -7,13 +7,14 @@ extends Node3D
 # WHAT IT IS cannot be made out, and that is the point of it: a MONOLITH (the
 # user: "obelisk = 2001 obelisk, not washington monument"), an upright slab one
 # deep to four wide to nine tall, three times the height of a man, BUILT OF
-# CUBES THAT WRITHE AND BEND THE LIGHT: each a block of something clear, the
-# world seen through it coarse and thrown a long way off true, with a glowing
-# line along its every edge as in a cartoon; the whole stack swaying in slow
-# waves so that its outline is never still, and its cubes moving about in it
-# (SHADER_watcher_mass). In it, flat, AN EYE: drawn, black, in a pale line: an
-# almond with a ring and a dot (SHADER_watcher_eye), always toward whoever
-# looks at it.
+# CUBES THAT BEND THE LIGHT: each a block of something clear, the world seen
+# through it coarse and thrown a long way off true and swimming
+# (SHADER_watcher_mass). Its shape is STILL (the user: "stabilize obelisk
+# outline"): the slab, with cubes standing a little out of its faces, and ONE
+# GLOWING LINE ROUND THE WHOLE OF IT ("use combined outline shader on all
+# shapes": SHADER_watcher_outline), not one round each cube. In it, flat, AN
+# EYE: drawn, black, in a pale line: an almond with a ring and a dot
+# (SHADER_watcher_eye), always toward whoever looks at it.
 #
 # AT NIGHT IT COMES UP out of the ground somewhere `stands_off` metres from the
 # player, and from its eye it throws A SEARCHLIGHT, a hard narrow beam, which it
@@ -41,7 +42,7 @@ signal lost_player
 @export var wide := 2.4
 @export var deep := 0.6
 ## How many cubes its body is made of.
-@export var cubes := 150
+@export var cubes := 90
 ## How far from the player it comes up (least, most), and how near it lets them.
 @export var stands_off := Vector2(38.0, 75.0)
 @export var shy := 11.0
@@ -69,6 +70,7 @@ var _body: MultiMeshInstance3D
 var _cubes: MultiMesh
 var _due := PackedFloat32Array()     # seconds until each cube is thrown again
 var _mass: ShaderMaterial
+var _line: ShaderMaterial
 var _eye: MeshInstance3D
 var _eye_mat: ShaderMaterial
 var _lamp: SpotLight3D
@@ -105,6 +107,16 @@ func _ready() -> void:
 	_body.material_override = _mass
 	_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_body)
+	# ONE OUTLINE ROUND ALL OF IT: the same cubes again, a little bigger, inside
+	# out and bright, drawn after the cubes proper (SHADER_watcher_outline).
+	_line = ShaderMaterial.new()
+	_line.shader = load("res://shaders/SHADER_watcher_outline.gdshader")
+	_line.render_priority = 4
+	var around := MultiMeshInstance3D.new()
+	around.multimesh = _cubes
+	around.material_override = _line
+	around.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_body.add_child(around)
 	for i in cubes:
 		_throw(i)
 	_eye_mat = ShaderMaterial.new()
@@ -145,23 +157,38 @@ func _ready() -> void:
 	_show()
 
 
-## One cube put somewhere in the slab (as much of it as is out of the ground), on
-## the grid, of a size in whole cubes; and when it will be moved again.
+## One cube set ON THE SLAB'S SURFACE, on the grid: most of it sunk in, a little
+## of it standing out, which is what makes the mass lumpy and vague. (The first
+## cube is the slab itself, whole, so that nothing shows between the others.)
+## Each stays where it is put for a long while: THE OUTLINE IS STILL.
 func _throw(i: int) -> void:
-	var v := deep / 1.5
 	var up := tall * presence
-	var size := v * float([1, 1, 1, 2][_rng.randi() % 4])
+	if i == 0:
+		_cubes.set_instance_transform(0, Transform3D(Basis().scaled(Vector3(wide, maxf(up, 0.01), deep)), Vector3(0, up * 0.5, 0)))
+		_cubes.set_instance_custom_data(0, Color(0.5, 0.5, _rng.randf(), 1.0))
+		_due[0] = 0.25 if presence < 1.0 else 1e9
+		return
+	var v := deep / 1.5
+	var size := v * float([1, 1, 2][_rng.randi() % 3])
+	var out := size * _rng.randf_range(0.1, 0.38)             # how far it stands out of the face
 	var half := Vector3(wide * 0.5, 0.0, deep * 0.5)
-	var at := Vector3(_rng.randf_range(-half.x, half.x), _rng.randf() * up, _rng.randf_range(-half.z, half.z))
-	# (Kept inside the slab, whatever its size: nothing of it is loose in the air.)
-	at.x = clampf(at.x, -maxf(half.x - size * 0.5, 0.0), maxf(half.x - size * 0.5, 0.0))
-	at.z = clampf(at.z, -maxf(half.z - size * 0.5, 0.0), maxf(half.z - size * 0.5, 0.0))
-	at.y = clampf(at.y, size * 0.5, maxf(up - size * 0.5, size * 0.5))
-	at = (at / v).round() * v
+	var at := Vector3(_rng.randf_range(-half.x, half.x), _rng.randf_range(0.0, up), _rng.randf_range(-half.z, half.z))
+	match _rng.randi() % 6:
+		0, 1:
+			at.z = (half.z - size * 0.5 + out) * (1.0 if _rng.randf() < 0.5 else -1.0)      # a broad face
+		2, 3:
+			at.z = (half.z - size * 0.5 + out) * (1.0 if _rng.randf() < 0.5 else -1.0)
+		4:
+			at.x = (half.x - size * 0.5 + out) * (1.0 if _rng.randf() < 0.5 else -1.0)      # an edge
+		5:
+			at.y = up - size * 0.5 + out                                                    # the top
+	at.x = clampf(at.x, -half.x - out, half.x + out)
+	at.y = clampf(at.y, size * 0.5, maxf(up - size * 0.5 + out, size * 0.5))
+	at = (at / (v * 0.5)).round() * (v * 0.5)
 	_cubes.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * size), at))
 	_cubes.set_instance_custom_data(i, Color(_rng.randf(), _rng.randf(), _rng.randf(), 1.0))
-	# (There a while: it writhes, it does not flicker. Less long when it has seen you.)
-	_due[i] = _rng.randf_range(0.5, 1.2) if seeing else _rng.randf_range(1.5, 5.0)
+	# (While it is coming up out of the ground they are set again as it rises.)
+	_due[i] = 0.25 if presence < 1.0 else _rng.randf_range(20.0, 70.0)
 
 
 func _ground(at: Vector3) -> float:
@@ -283,10 +310,13 @@ func _show() -> void:
 		return
 	var fury := 1.0 if seeing else 0.0
 	_mass.set_shader_parameter(&"fury", fury)
+	_line.set_shader_parameter(&"fury", fury)
 	# The cubes whose time is up are somewhere else.
 	var dt := get_process_delta_time()
 	for i in cubes:
 		_due[i] -= dt
+		if presence < 1.0:
+			_due[i] = minf(_due[i], 0.25)         # (rising or sinking: kept to its height)
 		if _due[i] <= 0.0:
 			_throw(i)
 	var eye := global_position + Vector3(0, tall * 0.62 * presence, 0)
@@ -327,7 +357,7 @@ func _show() -> void:
 
 ## FIRST TIMES (SCRIPT_prewarm.gd): its two shaders drawn once behind the loading screen.
 func warm(stage: Node3D) -> void:
-	for mat: Material in [_mass, _eye_mat]:
+	for mat: Material in [_mass, _line, _eye_mat]:
 		var mi := MeshInstance3D.new()
 		var q := QuadMesh.new()
 		q.size = Vector2(0.1, 0.1)
