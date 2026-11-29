@@ -62,6 +62,9 @@ signal lost_player
 ## Seconds out of the light before it loses you, and harm a second while held in it.
 @export var forgets := 3.5
 @export var gaze_harm := 7.0
+## The slab turns its broad face to whoever looks at it. (Off, it stands as it
+## was set, and can be seen edge on: a render's use.)
+@export var faces_viewer := true
 ## Seconds between its moving of itself (least, most).
 @export var moves_every := Vector2(40.0, 95.0)
 
@@ -338,7 +341,8 @@ func _show() -> void:
 		var toward := cam.global_position - eye
 		if toward.length() > 0.1:
 			# (Its face square on to the slab's broad side: the slab turns to face.)
-			_body.global_basis = Basis(Vector3.UP, atan2(toward.x, toward.z))
+			if faces_viewer:
+				_body.global_basis = Basis(Vector3.UP, atan2(toward.x, toward.z))
 			_eye.global_transform = Transform3D(Basis.looking_at(-toward.normalized(), Vector3.UP), eye)
 			var aim := (_spot - eye).normalized()
 			var flat := _eye.global_basis.inverse() * aim

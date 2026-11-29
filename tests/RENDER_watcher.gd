@@ -2,7 +2,8 @@ extends SceneTree
 
 # THE WATCHER, LOOKED AT (no island: a floor at night, some posts to hide
 # behind): searching, and then with the player in its beam. To
-# renders/watcher_0.png (searching), _1 (it has seen you), _2 (its eye, near).
+# renders/watcher_0.png (searching), _1 (it has seen you), _2 (its eye, near),
+# _3 (edge on) and _4 (from three quarters).
 #
 #   godot --path . --resolution 1280x720 --script res://tests/RENDER_watcher.gd
 
@@ -96,5 +97,18 @@ func _process(_d: float) -> bool:
 		_cam.fov = 17.0
 	if _n == 350:
 		root.get_texture().get_image().save_png("res://renders/watcher_2.png")
+		# From the side, and from three quarters: the slab left as it stands.
+		_watcher.faces_viewer = false
+		_cam.fov = 40.0
+	if _n > 350:
+		_watcher.global_position = Vector3(0, -0.1, -34)
+		_watcher.presence = 1.0
+		_watcher.set("_move_in", 9999.0)
+		var from := Vector3(16, 3.5, -34) if _n < 380 else Vector3(11, 3.5, -23)
+		_cam.look_at_from_position(from, Vector3(0, 4.3, -34))
+	if _n == 378:
+		root.get_texture().get_image().save_png("res://renders/watcher_3_side.png")
+	if _n == 400:
+		root.get_texture().get_image().save_png("res://renders/watcher_4_three_quarter.png")
 		return true
 	return false
