@@ -31,8 +31,8 @@ extends Node3D
 # and is somewhere else. Now and then it moves of itself. With the first light
 # it goes back into the ground.
 
-## How far up it the eye is: the middle of its upper third.
-const EYE_UP := 5.0 / 6.0
+## How far up it the eye is: a little under the middle of its upper third.
+const EYE_UP := 0.79
 
 signal saw_player
 signal lost_player
@@ -132,7 +132,7 @@ func _ready() -> void:
 	_eye_mat.shader = load("res://shaders/SHADER_watcher_eye.gdshader")
 	_eye_mat.render_priority = 8
 	var quad := QuadMesh.new()
-	quad.size = Vector2(wide * 0.82, wide * 0.41)
+	quad.size = Vector2(wide * 1.0, wide * 0.5)
 	_eye = MeshInstance3D.new()
 	_eye.mesh = quad
 	_eye.material_override = _eye_mat
