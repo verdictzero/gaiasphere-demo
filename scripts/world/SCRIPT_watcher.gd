@@ -82,8 +82,8 @@ var _line: ShaderMaterial
 var _eye: MeshInstance3D
 var _eye_mat: ShaderMaterial
 var _lamp: SpotLight3D
-var _beam: MeshInstance3D
-var _beam_mat: StandardMaterial3D
+var _beam: Node3D
+var _beam_mat: ShaderMaterial
 var _spot := Vector3.ZERO        # where the beam falls
 var _goal := Vector3.ZERO        # where it is being swept to
 var _looked := 0.0               # seconds it has been looking this time
@@ -152,17 +152,31 @@ func _ready() -> void:
 	cone.rings = 1
 	cone.cap_top = false
 	cone.cap_bottom = false
-	_beam_mat = StandardMaterial3D.new()
-	_beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_beam_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_beam_mat.no_depth_test = false
-	_beam = MeshInstance3D.new()
-	_beam.mesh = cone
-	_beam.material_override = _beam_mat
-	_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# (Smoke for the beam to show in: SHADER_watcher_beam. Three cones, one
+	# inside another, so that its middle is brighter than its edge.)
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.012
+	noise.fractal_octaves = 4
+	var smoke := NoiseTexture2D.new()
+	smoke.noise = noise
+	smoke.width = 256
+	smoke.height = 256
+	smoke.seamless = true
+	smoke.generate_mipmaps = true
+	_beam_mat = ShaderMaterial.new()
+	_beam_mat.shader = load("res://shaders/SHADER_watcher_beam.gdshader")
+	_beam_mat.set_shader_parameter(&"smoke", smoke)
+	_beam_mat.render_priority = 2
+	_beam = Node3D.new()
 	add_child(_beam)
+	for shell: float in [1.0, 0.62, 0.3]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = cone
+		mi.material_override = _beam_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.scale = Vector3(shell, 1.0, shell)
+		_beam.add_child(mi)
 	_show()
 
 
@@ -373,12 +387,13 @@ func _show() -> void:
 	var side := up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.FORWARD).normalized()
 	var across := far * tan(deg_to_rad(beam_angle))
 	_beam.global_transform = Transform3D(Basis(side * across, up * far, side.cross(up).normalized() * across), eye + run * 0.5)
-	_beam_mat.albedo_color = Color(color.r, color.g, color.b, 0.018 * smoothstep(0.6, 1.0, presence))
+	_beam_mat.set_shader_parameter(&"color", color)
+	_beam_mat.set_shader_parameter(&"strength", (0.6 if seeing else 0.42) * smoothstep(0.6, 1.0, presence))
 
 
 ## FIRST TIMES (SCRIPT_prewarm.gd): its two shaders drawn once behind the loading screen.
 func warm(stage: Node3D) -> void:
-	for mat: Material in [_mass, _line, _eye_mat]:
+	for mat: Material in [_mass, _line, _eye_mat, _beam_mat]:
 		var mi := MeshInstance3D.new()
 		var q := QuadMesh.new()
 		q.size = Vector2(0.1, 0.1)
