@@ -481,7 +481,8 @@ func scare() -> void:
 ## watcher if base undefended / based on defense density, while sleeping, i
 ## realize we dont have a bed yet but put this idea in there for later").
 ## NOTHING CALLS THIS YET: there is no bed and no sleeping. When there is, a
-## night slept through at `at` is to end in sudden death ("IT FOUND YOU ASLEEP")
+## night slept through at `at` is to end in sudden death (Vitals.die with
+## DeathNote.undefended(): YOU DIED, and under it [ DEFEND YOUR BASE BETTER ])
 ## with these odds: `sleep_odds` with nothing defending the place, and less for
 ## every armed turret near it (Power.defences_near), each one cutting what is
 ## left by `sleep_guard`, so a well-defended base is all but safe and an open

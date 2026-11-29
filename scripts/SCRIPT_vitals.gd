@@ -122,6 +122,8 @@ var _airborne := false
 var _dead := false
 var _shroud: ColorRect
 var _epitaph: Label
+var _epitaph_note: Label
+var _epitaph_box: VBoxContainer
 const BLOOD := Color(0.86, 0.2, 0.22)
 
 
@@ -146,16 +148,31 @@ func _ready() -> void:
 	_shroud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_shroud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_shroud)
+	# THE DEATH SCREEN'S WORDS (a DeathNote, SCRIPT_death_note.gd): the title in
+	# the middle of the screen and, on the line under it, smaller and dimmer,
+	# the note in its brackets; both centred, and the pair of them centred.
+	_epitaph_box = VBoxContainer.new()
+	_epitaph_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_epitaph_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_epitaph_box.add_theme_constant_override(&"separation", 10)
+	_epitaph_box.modulate.a = 0.0
+	_epitaph_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_epitaph_box)
 	_epitaph = Label.new()
-	_epitaph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_epitaph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_epitaph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_epitaph.add_theme_font_override(&"font", _font)
 	_epitaph.add_theme_font_size_override(&"font_size", 34)
 	_epitaph.add_theme_color_override(&"font_color", Color(0.9, 0.9, 0.92))
-	_epitaph.modulate.a = 0.0
 	_epitaph.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_epitaph)
+	_epitaph_box.add_child(_epitaph)
+	_epitaph_note = Label.new()
+	_epitaph_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_epitaph_note.add_theme_font_override(&"font", _font)
+	_epitaph_note.add_theme_font_size_override(&"font_size", 19)
+	_epitaph_note.add_theme_color_override(&"font_color", Color(0.9, 0.9, 0.92, 0.62))
+	_epitaph_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_epitaph_note.visible = false
+	_epitaph_box.add_child(_epitaph_note)
 	if _explorer != null and _explorer.has_signal(&"fell"):
 		_explorer.connect(&"fell", _lost.bind("YOU FELL FROM THE ISLAND", false))
 
@@ -185,7 +202,8 @@ func spend(amount: float, needed := false) -> bool:
 
 ## Harm done: health down, the screen's edge red for a moment, and the end if
 ## that was the last of it (`how` is what the screen then says).
-func hurt(amount: float, how := "YOU DIED") -> void:
+## (`how`: plain words, or a DeathNote for a title with a note under it.)
+func hurt(amount: float, how: Variant = "YOU DIED") -> void:
 	if debug:
 		return
 	if _dead or amount <= 0.0:
@@ -196,24 +214,35 @@ func hurt(amount: float, how := "YOU DIED") -> void:
 		_lost(how, true)
 
 
+## Killed outright, whatever health there was (`how` as for `hurt`).
+func die(how: Variant = "YOU DIED") -> void:
+	if debug or _dead:
+		return
+	health = 0.0
+	_lost(how, true)
+
+
 ## The end, and the beginning again: the screen goes dark, the player is put
 ## back at the start (unless the island has already done that), mended and fed
 ## enough to go on, and the dark lifts. Nothing carried is lost.
-func _lost(how: String, put_back: bool) -> void:
+func _lost(how: Variant, put_back: bool) -> void:
 	if _dead:
 		return
 	_dead = true
-	_epitaph.text = how
+	var words := DeathNote.of(how)
+	_epitaph.text = words.title
+	_epitaph_note.text = words.shown_note()
+	_epitaph_note.visible = _epitaph_note.text != ""
 	if not is_inside_tree():
 		_revive(put_back)
 		return
 	var fade := create_tween()
 	fade.tween_property(_shroud, "color:a", 1.0, 0.12 if not put_back else 0.7)
-	fade.parallel().tween_property(_epitaph, "modulate:a", 1.0, 0.5)
+	fade.parallel().tween_property(_epitaph_box, "modulate:a", 1.0, 0.5)
 	fade.tween_callback(_revive.bind(put_back))
 	fade.tween_interval(1.6)
 	fade.tween_property(_shroud, "color:a", 0.0, 1.2)
-	fade.parallel().tween_property(_epitaph, "modulate:a", 0.0, 0.7)
+	fade.parallel().tween_property(_epitaph_box, "modulate:a", 0.0, 0.7)
 
 
 func _revive(put_back: bool) -> void:
