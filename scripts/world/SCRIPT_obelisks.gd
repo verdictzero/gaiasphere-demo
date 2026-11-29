@@ -127,10 +127,20 @@ func _stand(of: String, kind: String, field: IslandField, where: Vector2, tall: 
 	# Its foot (the middle of its base) on the ground, less what it has sunk; and
 	# a leaning stone a little deeper, so that no corner of its foot is in the air.
 	var foot := Vector3(0.0, box.position.y, 0.0) * size
-	var deep := sunk * box.size.y * size + sin(absf(lean)) * maxf(box.size.x, box.size.z) * size * 0.5
+	var wide := maxf(box.size.x, box.size.z) * size
+	var deep := sunk * box.size.y * size + sin(absf(lean)) * wide * 0.5
+	# (ONE THAT HAS FALLEN LIES ON THE GROUND, not in it: turned about its foot
+	# its whole length is at its foot's height, so sunk as a standing one is it
+	# was buried to its upper side. It is laid with most of its thickness out.)
+	deep = lerpf(deep, -wide * 0.22, smoothstep(deg_to_rad(45.0), deg_to_rad(78.0), absf(lean)))
 	var at := Vector3(where.x, ground - deep, where.y) - basis * foot
-	var reach := maxf(box.size.x, box.size.z) * size * 0.5 + sin(absf(lean)) * box.size.y * size
-	stones.append({"of": of, "kind": kind, "at": Transform3D(basis.scaled(Vector3.ONE * size), at), "reach": reach, "where": where})
+	var reach := wide * 0.5 + sin(absf(lean)) * box.size.y * size
+	# What is swept bare under it: its own foot's width, and as long as it lies
+	# (a strip under a fallen one, not a square round it).
+	var lies := sin(absf(lean)) * box.size.y * size
+	var swept := Transform3D(Basis(Vector3.UP, -lean_to), Vector3(where.x + over.x * lies * 0.5, ground, where.y + over.z * lies * 0.5))
+	stones.append({"of": of, "kind": kind, "at": Transform3D(basis.scaled(Vector3.ONE * size), at), "reach": reach, "where": where,
+			"swept": swept, "swept_half": Vector2(wide * 0.5 + lies * 0.5 + 0.25, wide * 0.5 + 0.25)})
 
 
 static func _lot(seed_value: int, i: int, salt: int) -> float:
@@ -257,6 +267,4 @@ func _process(_delta: float) -> void:
 	if flora == null or not flora.has_method(&"clear_ground"):
 		return
 	for stone: Dictionary in stones:
-		var where: Vector2 = stone["where"]
-		var reach := float(stone["reach"]) + 0.4
-		flora.call(&"clear_ground", Transform3D(Basis(), Vector3(where.x, (stone["at"] as Transform3D).origin.y, where.y)), Vector2(reach, reach))
+		flora.call(&"clear_ground", stone["swept"], stone["swept_half"])
