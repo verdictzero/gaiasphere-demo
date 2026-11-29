@@ -141,6 +141,9 @@ static func _ghost_material(color: Color) -> StandardMaterial3D:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.albedo_color = color
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# (Drawn after the water, which paints what is behind it over anything see-
+	# through drawn before it: so a ghost under the water is still seen.)
+	m.render_priority = 20
 	return m
 
 
