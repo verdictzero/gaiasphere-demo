@@ -43,16 +43,21 @@ func _initialize() -> void:
 
 
 var _frames := 0
+var _after: Array = []
+var _waited := 0
 
 
 func _process(_d: float) -> bool:
+	if not _after.is_empty():
+		return _aftermath()
 	_frames += 1
 	if _frames < 3:
 		return false
 	var reactor := _power.set_down("fusion_reactor", Transform3D(Basis(), Vector3.ZERO))
 	var tank := _power.set_down("water_tank", Transform3D(Basis(), Vector3(5, 0, 0)))
 	var lamp := _power.set_down("light_pole", Transform3D(Basis(), Vector3(0, 0, 6)))
-	var far := _power.set_down("junction", Transform3D(Basis(), Vector3(30, 0, 0)))
+	var far := _power.set_down("junction", Transform3D(Basis(), Vector3(60, 0, 0)))
+	var wired := _power.set_down("junction", Transform3D(Basis(), Vector3(0, 0, 55)))
 	var water := 0
 	var sockets := 0
 	for s: Dictionary in reactor.sockets:
@@ -62,6 +67,7 @@ func _process(_d: float) -> bool:
 	tank.water = 30.0
 	var hose := _line(reactor, 0, tank, 1, true)
 	_line(reactor, 4, lamp, 3, false)
+	_line(lamp, 0, wired, 0, false)
 	_run(5.0)
 	_check("switched off: nothing made, cold", reactor.flow == 0.0 and reactor.temp < 25.0, "(%s)" % reactor.state)
 	reactor.on = true
@@ -80,8 +86,22 @@ func _process(_d: float) -> bool:
 		_run(1.0)
 		took += 1.0
 	_check("on with no water: it goes up, in under a minute", not _power.devices.has(reactor) and took < 60.0, "(after %.0f s)" % took)
-	_check("... taking what was near it, and not what was far", not _power.devices.has(tank) and not _power.devices.has(lamp) and _power.devices.has(far),
+	# (What it takes goes as the blast reaches it: a few seconds are let pass.)
+	_after = [tank, lamp, far, wired, hose]
+	return false
+
+
+func _aftermath() -> bool:
+	_waited += 1
+	if _waited < 200:
+		return false
+	var tank: Variant = _after[0]
+	var lamp: Variant = _after[1]
+	var far: Variant = _after[2]
+	var wired: Variant = _after[3]
+	_check("... taking the equipment near it, and what was wired to it however far, and not what was far and apart",
+			not _power.devices.has(tank) and not _power.devices.has(lamp) and not _power.devices.has(wired) and _power.devices.has(far),
 			"(%d parts left)" % _power.devices.size())
-	_check("... and the hose that was on it lies loose", hose.ends[0].get("dev") == null and hose.ends[1].get("dev") == null)
+	_check("... and the cables and hoses on them burnt away", not _power.cables.has(_after[4]) and _power.cables.is_empty(), "(%d left)" % _power.cables.size())
 	print("reactor: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
 	return true

@@ -104,7 +104,7 @@ extends Node3D
 @export var reactor_heats := 55.0
 @export var reactor_cools := 90.0
 @export var blast_fire := 40.0
-@export var blast_wrecks := 10.0
+@export var blast_wrecks := 28.0
 ## Nights of one light that a full battery holds.
 @export var battery_nights := 2.0
 
@@ -719,17 +719,50 @@ func _wreckage(dev: Dev, pieces := 16, speed := 5.5) -> void:
 	Fx.spawn(self, "dust_cloud", dev.node.global_position + Vector3(0, 0.2, 0), 1.6)
 
 
-## A REACTOR GOES UP: the blast and its cloud; the reactor and everything built
-## within `blast_wrecks` of it gone (in pieces, nothing given back); the wood set
-## alight out to `blast_fire`; and whoever is near hurt by how near.
+## A REACTOR GOES UP: the blast and its cloud; and IT TAKES THE EQUIPMENT WITH IT.
+## Every part within `blast_wrecks` of it, and every part wired or piped to it
+## however far the run (the surge goes down the line), BLOWS UP: each with its own
+## explosion and its pieces thrown, the nearest first and the rest as the blast
+## reaches them; the cables and hoses on them burnt away; nothing given back.
+## Another reactor caught in it goes up in its turn, with all that that means.
+## The wood is set alight out to `blast_fire`, and whoever is near is hurt by
+## how near.
 func detonate(reactor: Dev) -> void:
+	if reactor.node.has_meta(&"gone_up"):
+		return
+	reactor.node.set_meta(&"gone_up", true)
 	var at := reactor.node.global_position
 	Blast.detonate(self, at)
-	for dev: Dev in devices.duplicate():
-		if dev.node.global_position.distance_to(at) <= blast_wrecks:
-			if dev != reactor:
-				_wreckage(dev, 24, 16.0)
-			remove(dev)
+	# What it takes: all that is near, and all that is on its lines.
+	var doomed := {}
+	for dev: Dev in devices:
+		if dev != reactor and dev.node.global_position.distance_to(at) <= blast_wrecks:
+			doomed[dev] = true
+	var edge: Array = [reactor]
+	var seen := {reactor: true}
+	while not edge.is_empty():
+		var from: Dev = edge.pop_back()
+		for socket: Dictionary in from.sockets:
+			var line: Variant = socket["cable"]
+			if line == null:
+				continue
+			for end: Dictionary in (line as Line).ends:
+				var other: Variant = end.get("dev")
+				if other != null and not seen.has(other):
+					seen[other] = true
+					doomed[other] = true
+					edge.append(other)
+	_destroy(reactor, false)
+	for dev: Dev in doomed:
+		# (As the blast gets to it; down a line, the surge is quicker than that.)
+		var wait := minf(dev.node.global_position.distance_to(at) / 45.0, 1.6) + randf() * 0.25
+		get_tree().create_timer(wait).timeout.connect(func() -> void:
+			if not devices.has(dev):
+				return
+			if dev.kind == "fusion_reactor":
+				detonate(dev)
+			else:
+				_destroy(dev, true))
 	var fire := get_node_or_null(^"../Wildfire")
 	if fire != null and fire.has_method(&"ignite"):
 		var rng := RandomNumberGenerator.new()
@@ -742,6 +775,36 @@ func detonate(reactor: Dev) -> void:
 		var vitals := get_node_or_null(^"../Vitals")
 		if vitals != null and d < blast_fire * 1.4:
 			vitals.call(&"hurt", 170.0 * (1.0 - d / (blast_fire * 1.4)), "THE REACTOR WENT UP")
+
+
+## A part blown to bits: its own explosion (if `bang`), its pieces, the cables and
+## hoses on it burnt away (not coiled back into the bag), and it gone.
+func _destroy(dev: Dev, bang: bool) -> void:
+	if bang:
+		var size := float((KINDS[dev.kind]["box"][0] as Vector3).length())
+		var at := dev.node.global_position
+		Fx.spawn(self, "explosion_fiery" if randf() < 0.5 else "explosion_medium", at + Vector3(0, size * 0.3, 0), clampf(size * 1.1, 1.6, 4.5))
+		Fx.spawn(self, "explosion_sparks", at + Vector3(0, size * 0.3, 0), 2.0)
+		_wreckage(dev, 28, 17.0)
+	for socket: Dictionary in dev.sockets:
+		var line: Variant = socket["cable"]
+		if line != null and cables.has(line):
+			var c: Line = line
+			if c == _carry:
+				_carry = null
+				_carry_end = -1
+			(c.node as Node).queue_free()
+			for plug: Node in c.plugs:
+				plug.queue_free()
+			# (Its other end let go of what it was in.)
+			for end: Dictionary in c.ends:
+				var other: Variant = end.get("dev")
+				if other != null and other != dev:
+					(other as Dev).sockets[int(end["socket"])]["cable"] = null
+			cables.erase(c)
+			_stamp += 1
+		socket["cable"] = null
+	remove(dev)
 
 
 ## The axe on a part: true if one was hit.
