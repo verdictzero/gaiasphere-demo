@@ -1,0 +1,342 @@
+class_name Watcher
+extends Node3D
+
+# THE WATCHER. Something that stands on the island at night and looks for you.
+# The first of the island's enemies.
+#
+# WHAT IT IS cannot be made out, and that is the point of it: a MONOLITH (the
+# user: "obelisk = 2001 obelisk, not washington monument"), a plain upright
+# slab, one deep to four wide to nine tall, three times the height of a man,
+# and made of VOXEL STATIC (the user: "make it look like voxel static; look at
+# the glitch enemies in the golf repo"): a cloud of cubes on a grid, each there
+# for a blink and then somewhere else in the slab, each black or white or a
+# window on the world bent, with strays of it flickering in the air round it
+# (SHADER_watcher_mass). In it, flat, AN EYE: drawn, black, in a pale line: an
+# almond with a ring and a dot (SHADER_watcher_eye), always toward whoever
+# looks at it.
+#
+# AT NIGHT IT COMES UP out of the ground somewhere `stands_off` metres from the
+# player, and from its eye it throws A SEARCHLIGHT, a hard narrow beam, which it
+# sweeps over the ground round where it thinks you are. It does not know where
+# you are: the beam wanders, and comes nearer the longer it has looked. If the
+# beam falls on you and nothing stands between you and the eye (a trunk, a
+# rock, a wall: it can be hidden from), IT HAS SEEN YOU: the beam turns red and
+# stays on you, the eye opens on you, the body comes apart faster. Get out of
+# the light, or behind something, for `forgets` seconds and it goes back to
+# looking. IT IS AN ENEMY (the island's first): being held in its light is harm,
+# `gaze_harm` a second, for as long as it holds you; break its sight to live.
+#
+# IT IS NOT TO BE WALKED UP TO: come within `shy` metres and it is not there,
+# and is somewhere else. Now and then it moves of itself. With the first light
+# it goes back into the ground.
+
+signal saw_player
+signal lost_player
+
+@export var explorer_path: NodePath = ^"../Explorer"
+@export var enviro_path: NodePath = ^"../Enviro"
+@export var world_path: NodePath = ^"../GaiaSphere"
+## How tall it stands, how wide and how deep, metres: nine to four to one.
+@export var tall := 5.4
+@export var wide := 2.4
+@export var deep := 0.6
+## How many cubes its body is made of.
+@export var cubes := 420
+## How far from the player it comes up (least, most), and how near it lets them.
+@export var stands_off := Vector2(38.0, 75.0)
+@export var shy := 11.0
+## The daylight (Enviro's, 0 night to 1 day) under which it is about.
+@export var comes_at := 0.04
+## The beam: half its angle in degrees, how fast its spot crosses the ground
+## (metres a second), and how far from the player the spot may wander to begin
+## with (it closes in to a quarter of that over `closes_in` seconds).
+@export var beam_angle := 7.0
+@export var sweep_speed := 9.0
+@export var sweep_reach := 55.0
+@export var closes_in := 150.0
+## Seconds out of the light before it loses you, and harm a second while held in it.
+@export var forgets := 3.5
+@export var gaze_harm := 7.0
+## Seconds between its moving of itself (least, most).
+@export var moves_every := Vector2(40.0, 95.0)
+
+var presence := 0.0              # 0 not there, 1 all there
+var seeing := false
+var _explorer: Node3D
+var _enviro: Node
+var _world: Node
+var _body: MultiMeshInstance3D
+var _cubes: MultiMesh
+var _due := PackedFloat32Array()     # seconds until each cube is thrown again
+var _mass: ShaderMaterial
+var _eye: MeshInstance3D
+var _eye_mat: ShaderMaterial
+var _lamp: SpotLight3D
+var _beam: MeshInstance3D
+var _beam_mat: StandardMaterial3D
+var _spot := Vector3.ZERO        # where the beam falls
+var _goal := Vector3.ZERO        # where it is being swept to
+var _looked := 0.0               # seconds it has been looking this time
+var _unseen := 0.0
+var _move_in := 60.0
+var _blink := 0.0
+var _placed := false
+var _rng := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	_explorer = get_node_or_null(explorer_path)
+	_enviro = get_node_or_null(enviro_path)
+	_world = get_node_or_null(world_path)
+	_rng.randomize()
+	add_to_group(Prewarm.GROUP)
+	_mass = ShaderMaterial.new()
+	_mass.shader = load("res://shaders/SHADER_watcher_mass.gdshader")
+	# THE BODY: a cloud of cubes on a grid, thrown about (`_throw`).
+	_cubes = MultiMesh.new()
+	_cubes.transform_format = MultiMesh.TRANSFORM_3D
+	_cubes.use_custom_data = true
+	_cubes.mesh = BoxMesh.new()
+	_cubes.instance_count = cubes
+	_cubes.custom_aabb = AABB(Vector3(-wide * 3.0, -1.0, -wide * 3.0), Vector3(wide * 6.0, tall + 2.0, wide * 6.0))
+	_due.resize(cubes)
+	_body = MultiMeshInstance3D.new()
+	_body.multimesh = _cubes
+	_body.material_override = _mass
+	_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_body)
+	for i in cubes:
+		_throw(i)
+	_eye_mat = ShaderMaterial.new()
+	_eye_mat.shader = load("res://shaders/SHADER_watcher_eye.gdshader")
+	_eye_mat.render_priority = 8
+	var quad := QuadMesh.new()
+	quad.size = Vector2(wide * 0.82, wide * 0.41)
+	_eye = MeshInstance3D.new()
+	_eye.mesh = quad
+	_eye.material_override = _eye_mat
+	_eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_eye)
+	_lamp = SpotLight3D.new()
+	_lamp.spot_angle = beam_angle
+	_lamp.spot_angle_attenuation = 0.35
+	_lamp.spot_attenuation = 0.25
+	_lamp.shadow_enabled = true
+	add_child(_lamp)
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.0
+	cone.bottom_radius = 1.0
+	cone.height = 1.0
+	cone.radial_segments = 20
+	cone.rings = 1
+	cone.cap_top = false
+	cone.cap_bottom = false
+	_beam_mat = StandardMaterial3D.new()
+	_beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_beam_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_beam_mat.no_depth_test = false
+	_beam = MeshInstance3D.new()
+	_beam.mesh = cone
+	_beam.material_override = _beam_mat
+	_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_beam)
+	_show()
+
+
+## One cube thrown: somewhere in the slab (as much of it as is out of
+## the ground), on the grid, of a size in whole voxels; or, one in a few, a small
+## stray out round it. And when it will be thrown again.
+func _throw(i: int) -> void:
+	var v := deep / 2.5
+	var up := tall * presence
+	var stray := _rng.randf() < (0.2 if seeing else 0.1)
+	var size := v * float([1, 1, 1, 2, 2][_rng.randi() % 5])
+	var half := Vector3(wide * 0.5, 0.0, deep * 0.5)
+	var at := Vector3(_rng.randf_range(-half.x, half.x), _rng.randf() * up, _rng.randf_range(-half.z, half.z))
+	if stray:
+		var out := wide * (1.5 if seeing else 0.9)
+		size = v * _rng.randf_range(0.3, 0.8)
+		at = Vector3(_rng.randf_range(-half.x - out, half.x + out), _rng.randf() * (up + out * 0.5), _rng.randf_range(-half.z - out, half.z + out))
+	else:
+		# (Kept inside the slab, whatever its size: its faces are flat.)
+		at.x = clampf(at.x, -maxf(half.x - size * 0.5, 0.0), maxf(half.x - size * 0.5, 0.0))
+		at.z = clampf(at.z, -maxf(half.z - size * 0.5, 0.0), maxf(half.z - size * 0.5, 0.0))
+		at.y = clampf(at.y, size * 0.5, maxf(up - size * 0.5, size * 0.5))
+	at = (at / v).round() * v
+	_cubes.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * size), at))
+	_cubes.set_instance_custom_data(i, Color(_rng.randf(), _rng.randf(), _rng.randf(), 1.0))
+	_due[i] = _rng.randf_range(0.03, 0.11 if seeing else 0.3)
+
+
+func _ground(at: Vector3) -> float:
+	if _world != null and _world.has_method(&"height_at"):
+		return float(_world.call(&"height_at", at, at.y))
+	return 0.0
+
+
+## Where its eye is, in the world.
+func eye_at() -> Vector3:
+	return global_position + Vector3(0, tall * 0.62, 0)
+
+
+## It is somewhere else: a place `stands_off` from the player, on the ground.
+func _move() -> void:
+	if _explorer == null:
+		return
+	var here := _explorer.global_position
+	for attempt in 12:
+		var a := _rng.randf() * TAU
+		var at := here + Vector3(cos(a), 0.0, sin(a)) * _rng.randf_range(stands_off.x, stands_off.y)
+		var y := -1e9
+		if _world != null and _world.has_method(&"height_at"):
+			y = float(_world.call(&"height_at", at, -1e9))
+		else:
+			y = 0.0
+		if y < -1e8:
+			continue                  # (off the island)
+		global_position = Vector3(at.x, y - tall * 0.03, at.z)
+		_placed = true
+		break
+	_move_in = _rng.randf_range(moves_every.x, moves_every.y)
+	_spot = global_position + (here - global_position) * 0.5
+	_goal = _spot
+
+
+func _night() -> bool:
+	if _enviro == null or not _enviro.has_method(&"daylight"):
+		return true
+	return float(_enviro.call(&"daylight")) < comes_at
+
+
+## Is the player in the beam, with nothing between them and the eye?
+func _sees() -> bool:
+	if _explorer == null or presence < 0.9:
+		return false
+	var eye := eye_at()
+	var chest := _explorer.global_position + Vector3(0, 1.0, 0)
+	var to := chest - eye
+	var along := (_spot - eye).normalized()
+	if to.normalized().dot(along) < cos(deg_to_rad(beam_angle * 1.15)):
+		return false
+	var q := PhysicsRayQueryParameters3D.create(eye, chest)
+	if _explorer is CollisionObject3D:
+		q.exclude = [(_explorer as CollisionObject3D).get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+func _process(delta: float) -> void:
+	var wanted := 1.0 if _night() and _explorer != null else 0.0
+	if wanted > 0.0 and presence <= 0.0:
+		_move()
+		_looked = 0.0
+	presence = move_toward(presence, wanted if _placed else 0.0, delta / 4.0)
+	if presence <= 0.0:
+		if seeing:
+			seeing = false
+			lost_player.emit()
+		_show()
+		return
+	var here := _explorer.global_position
+	# Not to be walked up to; and it moves of itself.
+	_move_in -= delta
+	var away := Vector2(here.x - global_position.x, here.z - global_position.z).length()
+	if away < shy or away > stands_off.y * 2.2 or (_move_in <= 0.0 and not seeing):
+		_move()
+		presence = minf(presence, 0.15)           # (and comes up again where it now is)
+	# THE SEARCH: the spot is swept toward a place near the player, and when it
+	# gets there another is chosen; nearer, the longer it has looked.
+	_looked += delta
+	if seeing:
+		_goal = here
+	elif Vector2(_spot.x - _goal.x, _spot.z - _goal.z).length() < 3.0:
+		var reach := sweep_reach * lerpf(1.0, 0.25, clampf(_looked / closes_in, 0.0, 1.0))
+		var a := _rng.randf() * TAU
+		_goal = here + Vector3(cos(a), 0.0, sin(a)) * reach * sqrt(_rng.randf())
+	var step := _goal - _spot
+	step.y = 0.0
+	var pace := sweep_speed * (2.2 if seeing else 1.0) * delta
+	_spot += step.limit_length(pace)
+	_spot.y = _ground(_spot)
+	# Seen, or not.
+	if _sees():
+		_unseen = 0.0
+		if not seeing:
+			seeing = true
+			saw_player.emit()
+		if gaze_harm > 0.0 and not Vitals.debug:
+			var vitals := get_node_or_null(^"../Vitals")
+			if vitals != null:
+				vitals.call(&"hurt", gaze_harm * delta, "IT SAW YOU")
+	elif seeing:
+		_unseen += delta
+		if _unseen > forgets:
+			seeing = false
+			_looked *= 0.5
+			lost_player.emit()
+	_show()
+
+
+## Everything drawn, as it stands.
+func _show() -> void:
+	var there := presence > 0.0
+	_body.visible = there
+	_eye.visible = there
+	_lamp.visible = presence > 0.6
+	_beam.visible = presence > 0.6
+	if not there:
+		return
+	var fury := 1.0 if seeing else 0.0
+	_mass.set_shader_parameter(&"fury", fury)
+	# The cubes whose time is up are somewhere else.
+	var dt := get_process_delta_time()
+	for i in cubes:
+		_due[i] -= dt
+		if _due[i] <= 0.0:
+			_throw(i)
+	var eye := global_position + Vector3(0, tall * 0.62 * presence, 0)
+	var cam := get_viewport().get_camera_3d()
+	# The eye: flat to whoever looks, its ring and dot turned to where the beam falls.
+	if cam != null:
+		var toward := cam.global_position - eye
+		if toward.length() > 0.1:
+			# (Its face square on to the slab's broad side: the slab turns to face.)
+			_body.global_basis = Basis(Vector3.UP, atan2(toward.x, toward.z))
+			_eye.global_transform = Transform3D(Basis.looking_at(-toward.normalized(), Vector3.UP), eye)
+			var aim := (_spot - eye).normalized()
+			var flat := _eye.global_basis.inverse() * aim
+			_eye_mat.set_shader_parameter(&"look", Vector2(clampf(flat.x, -1.0, 1.0) * 0.4, clampf(flat.y, -1.0, 1.0) * 0.2))
+	_blink -= get_process_delta_time()
+	if _blink < -0.16:
+		_blink = _rng.randf_range(1.5, 7.0)
+	_eye_mat.set_shader_parameter(&"open", 0.0 if _blink < 0.0 and not seeing else 1.0)
+	_eye_mat.set_shader_parameter(&"seen", fury)
+	_eye_mat.set_shader_parameter(&"presence", smoothstep(0.5, 1.0, presence))
+	# The light, and the beam that shows where it goes.
+	var run := _spot - eye
+	var far := run.length()
+	if far < 1.0:
+		return
+	var color := Color(1.0, 0.1, 0.08) if seeing else Color(0.86, 0.93, 1.0)
+	_lamp.global_position = eye
+	_lamp.global_basis = Basis.looking_at(run.normalized(), Vector3.UP if absf(run.normalized().y) < 0.98 else Vector3.RIGHT)
+	_lamp.spot_range = far * 1.25
+	_lamp.light_color = color
+	_lamp.light_energy = 18.0 * smoothstep(0.6, 1.0, presence)
+	var up := -run.normalized()                         # the cone's point is at the eye
+	var side := up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.FORWARD).normalized()
+	var across := far * tan(deg_to_rad(beam_angle))
+	_beam.global_transform = Transform3D(Basis(side * across, up * far, side.cross(up).normalized() * across), eye + run * 0.5)
+	_beam_mat.albedo_color = Color(color.r, color.g, color.b, 0.018 * smoothstep(0.6, 1.0, presence))
+
+
+## FIRST TIMES (SCRIPT_prewarm.gd): its two shaders drawn once behind the loading screen.
+func warm(stage: Node3D) -> void:
+	for mat: Material in [_mass, _eye_mat]:
+		var mi := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(0.1, 0.1)
+		mi.mesh = q
+		mi.material_override = mat
+		stage.add_child(mi)
