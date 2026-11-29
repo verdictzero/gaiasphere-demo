@@ -91,11 +91,11 @@ func _process(_d: float) -> bool:
 	if _n == 420:
 		root.get_texture().get_image().save_png("res://renders/univ_0.png")
 		_cam.fov = 30.0
-		_cam.look_at_from_position(Vector3(-0.9, 1.0, 1.1), Vector3(-2.55, 0.95, 0.07))
+		_cam.look_at_from_position(Vector3(-0.9, 0.6, 1.1), Vector3(-2.55, 0.5, 0.07))
 	if _n == 430:
 		root.get_texture().get_image().save_png("res://renders/univ_1.png")
 		_cam.fov = 34.0
-		_cam.look_at_from_position(Vector3(1.6, 4.3, 5.0), Vector3(1.6, 3.7, 0))
+		_cam.look_at_from_position(Vector3(1.6, 3.9, 5.0), Vector3(1.6, 3.35, 0))
 	if _n == 440:
 		root.get_texture().get_image().save_png("res://renders/univ_2.png")
 		return true

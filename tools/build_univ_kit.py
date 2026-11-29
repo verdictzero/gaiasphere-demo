@@ -54,6 +54,13 @@ def main():
                 Image.open(io.BytesIO(raw)).convert("RGB").save(OUT / (pictures[i] + ".jpg"), quality=90)
                 written.add(pictures[i])
             doc["images"][i] = {"uri": pictures[i] + ".jpg", "name": pictures[i]}
+        # THE STAND IS LEFT OUT (the user: "delete that untextured stand, that
+        # wasn't supposed to be included"): the plain frame both parts were
+        # modelled standing on. Its node is taken out of the scene; they stand
+        # on the ground.
+        drop = [i for i, node in enumerate(doc["nodes"]) if node.get("name", "").startswith("standard_platform")]
+        for scene in doc.get("scenes", []):
+            scene["nodes"] = [i for i in scene["nodes"] if i not in drop]
         # What is left of the buffer: the geometry's views, packed again.
         packed = bytearray()
         remap = {}

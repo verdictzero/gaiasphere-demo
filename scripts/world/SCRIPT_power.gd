@@ -128,7 +128,7 @@ const HOSE := "hose"
 #     WASTE   the yellow octagon      WATER   the blue hexagon
 #
 # and a connector for each, which goes in its own port and no other, on a line
-# of its own look (UNIV: how thick, what colour). A part has an INPUT plate
+# of its own look (UNIV: how thick, and THE COLOUR OF ITS CONNECTOR). A part has an INPUT plate
 # (green) or OUTPUT plates (red) or both. Two parts so far:
 #
 #   THE SOURCE BOX   three output plates: a source of all four, without end, to
@@ -149,10 +149,10 @@ const HOSE := "hose"
 # these are the new kit's. Each: its item, what it is called, its radius, its
 # colour, and the piece of the connector set that is its plug.
 const UNIV := {
-	"u_power": {"item": "uc_power", "name": "POWER LINE", "thick": 0.026, "color": Color(0.62, 0.07, 0.06), "plug": "power_connector"},
-	"u_steam": {"item": "uc_steam", "name": "STEAM LINE", "thick": 0.042, "color": Color(0.86, 0.86, 0.84), "plug": "steam_connector"},
-	"u_waste": {"item": "uc_waste", "name": "WASTE LINE", "thick": 0.048, "color": Color(0.82, 0.6, 0.08), "plug": "waste_connector"},
-	"u_water": {"item": "uc_water", "name": "WATER LINE", "thick": 0.036, "color": Color(0.12, 0.42, 0.85), "plug": "water_connector"},
+	"u_power": {"item": "uc_power", "name": "POWER LINE", "thick": 0.026, "color": Color(0.8, 0.07, 0.04), "plug": "power_connector"},
+	"u_steam": {"item": "uc_steam", "name": "STEAM LINE", "thick": 0.042, "color": Color(0.9, 0.9, 0.88), "plug": "steam_connector"},
+	"u_waste": {"item": "uc_waste", "name": "WASTE LINE", "thick": 0.048, "color": Color(0.95, 0.62, 0.04), "plug": "waste_connector"},
+	"u_water": {"item": "uc_water", "name": "WATER LINE", "thick": 0.036, "color": Color(0.1, 0.47, 0.92), "plug": "water_connector"},
 }
 ## Where on a plate each port is: how far to the LEFT of the plate's middle
 ## (seen from in front of it) and how far UP, as the plate was made; and how far
@@ -206,10 +206,10 @@ const KINDS := {
 		"ports": [[Vector3(1, 0, 0), "water"], [Vector3(-1, 0, 0), "water"], [Vector3(0, 0, 1), "power"], [Vector3(0, 0, -1), "power"]]},
 	# THE UNIVERSAL KIT'S (see UNIV above). "plates": each plate's face (its
 	# middle, as the model has it), the way it faces, and "in" or "out".
-	"univ_box": {"name": "SOURCE BOX", "stand": 0.95, "box": [Vector3(1.3, 1.45, 1.3), Vector3(0, -0.225, 0.073)],
+	"univ_box": {"name": "SOURCE BOX", "stand": 0.5, "box": [Vector3(1.3, 1.0, 1.3), Vector3(0, 0, 0.073)],
 		"plates": [[Vector3(-1.25, 0, 0.146), Vector3(-1, 0, 0), "in"], [Vector3(1.25, 0, 0.146), Vector3(1, 0, 0), "out"],
 			[Vector3(0, 0, -1.104), Vector3(0, 0, -1), "out"], [Vector3(0, 0, 1.396), Vector3(0, 0, 1), "out"]]},
-	"univ_tube": {"name": "TEST ARTICLE", "stand": 0.95, "box": [Vector3(1.3, 4.92, 1.3), Vector3(0, 1.51, 0.03)],
+	"univ_tube": {"name": "TEST ARTICLE", "stand": 0.596, "box": [Vector3(1.3, 4.56, 1.3), Vector3(0, 1.685, 0.03)],
 		"plates": [[Vector3(-1.25, 3.103, 0.099), Vector3(-1, 0, 0), "in"], [Vector3(1.27, 3.103, 0.099), Vector3(1, 0, 0), "out"]]},
 }
 ## What each piece of the kit a kind is drawn from is called.
@@ -313,7 +313,6 @@ var _sun_wait := 0.0
 var _plug_ghost: MeshInstance3D
 var _hose_mat: StandardMaterial3D
 var _univ_mats := {}              # a UNIV key -> its line's material
-static var _univ_stand: StandardMaterial3D
 static var _univ_glass: ShaderMaterial
 static var _univ_water: ShaderMaterial
 static var _univ_meshes := {}     # a UNIV key -> its connector's mesh
@@ -492,8 +491,7 @@ static func part(piece: String, with_impostor := true) -> Node3D:
 
 
 ## A part of the universal kit as it was modelled (assets/univ, made by
-## tools/build_univ_kit.py): its nodes as they are, the stand it is on painted
-## (it came with no paint), and, on the test article, the tube made GLASS with
+## tools/build_univ_kit.py): its nodes as they are, and, on the test article, the tube made GLASS with
 ## the WATER in it: the tube's own shape again, a little smaller, cut off at the
 ## water's height (SHADER_tube_water; `_univ` sets the height).
 static func _univ_model(kind: String) -> Node3D:
@@ -501,14 +499,7 @@ static func _univ_model(kind: String) -> Node3D:
 	made.name = "Univ"
 	for mi: MeshInstance3D in made.find_children("*", "MeshInstance3D", true, false):
 		mi.visibility_range_end = 320.0
-		if String(mi.name).begins_with("standard_platform"):
-			if _univ_stand == null:
-				_univ_stand = StandardMaterial3D.new()
-				_univ_stand.albedo_color = Color(0.2, 0.21, 0.23)
-				_univ_stand.metallic = 0.6
-				_univ_stand.roughness = 0.55
-			mi.material_override = _univ_stand
-		elif String(mi.name).contains("glass_tube"):
+		if String(mi.name).contains("glass_tube"):
 			if _univ_glass == null:
 				_univ_glass = ShaderMaterial.new()
 				_univ_glass.shader = load("res://shaders/SHADER_tube_glass.gdshader")
