@@ -432,15 +432,27 @@ const MEADOW_RAMP := 115.0
 const MEADOW_OVER_WATER := 20.0
 ## The terraces up the hill: how many, and the share of each one's climb that is
 ## its wall (the rest of it is level).
-const MEADOW_TIERS := 5
-const TIER_WALL := 0.14
+## (Five tiers with a wall a metre and a half through were more terrace than
+## hill, and each wall's brow and foot a hard crease the ground's mesh could not
+## hold: the user, "less terraced and smoother ... the top and bottom of the
+## cliffs look jagged". Four now, each wall a few metres through and rounded
+## over at its brow and in at its foot.)
+const MEADOW_TIERS := 4
+const TIER_WALL := 0.3
+## ALONG THE SHUTTLE'S PATH the walls are not taken away, they are BROKEN DOWN
+## (the user: "intersect some terrace cliff with the shuttle crash path so it
+## doesn't look like the crash path just deletes the cliff"): each wall still
+## crosses the path, as a bank this share of the tread through, which can be
+## walked up; and the cut is this wide, the walls standing whole at its sides.
+const PATH_WALL := 0.62
+const PATH_CUT := Vector2(4.0, 9.5)
 ## The beach by the wreck: how far back from the water it lies flat, its slope
 ## (rise over run), and how far either side of the shuttle's path it runs.
 const BEACH_WIDE := 30.0
 const BEACH_GRADE := 0.035
 const BEACH_ALONG := 95.0
 ## How far apart the terraces' walls stand, going back from the beach, metres.
-const TIER_TREAD := 11.0
+const TIER_TREAD := 13.0
 const CRASH_GRADE := 0.2
 
 var _meadow_c := Vector2.ZERO
@@ -519,11 +531,12 @@ func meadow(x: float, z: float, g: float) -> float:
 	h = lerpf(h, minf(h, laid), by)
 	# AND THE WAY UP: along the shuttle's own path the tiers are cut through by
 	# its skid, an even climb of CRASH_GRADE from the shore to the meadow.
-	var near := 1.0 - smoothstep(7.0, 16.0, off_path)
+	var near := 1.0 - smoothstep(PATH_CUT.x, PATH_CUT.y, off_path)
 	if near > 0.0:
-		# (The beach, then one even slope from its back to the top, which it
-		# reaches where the last terrace does.)
-		var ramp := minf(laid, foot) + maxf(_meadow_h - foot, 0.0) * clampf((out - BEACH_WIDE) / (TIER_TREAD * float(MEADOW_TIERS)), 0.0, 1.0)
+		# (The beach, then the same tiers, each wall laid back into a bank.)
+		var ramp := minf(laid, foot)
+		if u > 0.0:
+			ramp = foot + tier_h * minf(floorf(u) + smoothstep(1.0 - PATH_WALL, 1.0, u - floorf(u)), float(MEADOW_TIERS))
 		h = lerpf(h, ramp, near)
 	return h
 

@@ -13,6 +13,7 @@ shader_parameter/rock_albedo = ExtResource("2")
 shader_parameter/rock_normal = ExtResource("3")
 shader_parameter/rock_orm = ExtResource("4")
 shader_parameter/rock_scale = 0.3
+shader_parameter/glisten = 1.0
 shader_parameter/moss_albedo = ExtResource("5")
 shader_parameter/moss_normal = ExtResource("6")
 shader_parameter/moss_amount = 0.45

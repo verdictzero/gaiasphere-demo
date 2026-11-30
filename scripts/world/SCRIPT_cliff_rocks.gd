@@ -81,7 +81,7 @@ const KIT := [
 ]
 const TILE := 256.0
 const LOD_BAND := 0.12
-const CACHE_VERSION := 20   # (the layout; how it is drawn is not kept)
+const CACHE_VERSION := 21   # (the layout; how it is drawn is not kept)
 ## Past this every rock in a square is drawn in ONE draw, as the simplest shard
 ## (at this distance one broken column is as good as another): a draw a square,
 ## not one for every kind of rock in it.
@@ -143,7 +143,7 @@ func _ready() -> void:
 		if lods.size() > 2:
 			lods = [lods[0], lods.back()]
 		_meshes.append(lods)
-		_lod_ends.append(MeshLods.distances(lods.size(), 24.0, 1.7))
+		_lod_ends.append(MeshLods.distances(lods.size(), 45.0, 1.7))
 	var sizes := {}
 	for entry in JSON.parse_string(FileAccess.get_file_as_string("res://assets/cliff/manifest.json")):
 		var sz: Array = entry["size_m"]
@@ -351,7 +351,7 @@ func _layout(field: IslandField) -> Array:
 			if p.distance_to(isl.center) < keep and not on_hill:
 				continue
 			# (No rock on the shuttle's path: the exception to the rule.)
-			if flows != null and flows.crash_clear(p.x, p.y) < (20.0 if on_hill else (90.0 if hills else 130.0)):
+			if flows != null and flows.crash_clear(p.x, p.y) < (11.0 if on_hill else (90.0 if hills else 130.0)):
 				continue
 			var m := field.mask_for(isl, p.x, p.y)
 			if m < (0.04 if hills else field.mesa_shore * 1.5):
