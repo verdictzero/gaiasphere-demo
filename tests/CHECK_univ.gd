@@ -62,6 +62,58 @@ func _run(seconds: float) -> void:
 		_power.call(&"_univ", 0.5)
 
 
+## THE NEW EQUIPMENT: box -> battery unit -> pump unit -> junction unit -> an
+## article off each of two of its outputs.
+func _new_parts() -> void:
+	_power.restore({"devices": [], "cables": []})
+	var box := _power.set_down("univ_box", Transform3D(Basis(), Vector3.ZERO))
+	var batt := _power.set_down("univ_battery", Transform3D(Basis(), Vector3(5, 0, 0)))
+	var pump := _power.set_down("univ_pump", Transform3D(Basis(), Vector3(10, 0, 0)))
+	var junc := _power.set_down("univ_junction", Transform3D(Basis(), Vector3(15, 0, 0)))
+	var one := _power.set_down("univ_tube", Transform3D(Basis(), Vector3(20, 0, 0)))
+	var two := _power.set_down("univ_tube", Transform3D(Basis(), Vector3(20, 0, 5)))
+	_power.set_process(false)
+	var outs := 0
+	for s: Dictionary in junc.sockets:
+		outs += 1 if String(s["role"]) == "out" else 0
+	_check("a pump unit and a battery unit have one plate in and one out, a junction unit one in and three out",
+			pump.sockets.size() == 8 and batt.sockets.size() == 8 and junc.sockets.size() == 16 and outs == 12)
+	# Every port is outside its part's body and over the ground.
+	var clear := true
+	for dev: Power.Dev in [pump, batt, junc]:
+		for i in dev.sockets.size():
+			var at: Transform3D = _power.call(&"_socket_world", dev, i)
+			var off := at.origin - dev.node.global_position
+			clear = clear and off.y > 1.2 and off.y < 1.8 and Vector2(off.x, off.z).length() > 0.55
+	_check("their ports are on their plates, a metre and a half up", clear)
+	var feed := _line("u_power", box, batt)
+	_line("u_power", batt, pump)
+	_line("u_water", pump, junc)
+	_line("u_water", junc, one)
+	_line("u_water", junc, two)
+	_run(4.0)
+	_check("the pump unit has power (through the battery unit) but stands dry: no water", pump.state == "dry" and not junc.has.has("u_water") and one.fill == 0.0, "(%s)" % pump.state)
+	pump.wet = true
+	_run(4.0)
+	_check("standing in water it pumps: water through the junction unit to both articles", pump.state == "pumping" and junc.has.has("u_water")
+			and one.fill > 0.3 and two.fill > 0.3, "(%.2f and %.2f)" % [one.fill, two.fill])
+	_check("and the battery unit is charging", batt.state == "charging" and batt.fill > 0.05, "(%s)" % batt.note)
+	var held := batt.fill
+	_power.coil(feed)
+	_run(4.0)
+	_check("the power off the battery unit: it runs the pump from what it holds", pump.state == "pumping" and batt.state == "giving" and batt.fill < held, "(%s)" % batt.note)
+	batt.on = false
+	_run(1.0)
+	_check("switched off it gives nothing: the pump stops", pump.state == "no power" and batt.state == "off")
+	batt.on = true
+	pump.on = false
+	_run(1.0)
+	_check("the pump switched off does not pump", pump.state == "off" and not junc.has.has("u_water"))
+	pump.on = true
+	_run(400.0)
+	_check("and the battery unit runs out in the end", batt.fill == 0.0 and pump.state == "no power" and batt.state == "empty", "(%s)" % batt.note)
+
+
 func _process(_d: float) -> bool:
 	_step += 1
 	if _step != 3:
@@ -111,5 +163,6 @@ func _process(_d: float) -> bool:
 	_check("saved and put back: three parts, a water line and a steam line as they were, the tube as full as it was",
 			_power.devices.size() == 3 and int(kinds.get("u_water", 0)) == 1 and int(kinds.get("u_steam", 0)) == 1
 			and is_equal_approx((_power.devices[1] as Power.Dev).fill, 0.4), "(%s)" % kinds)
+	_new_parts()
 	print("univ: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
 	return true

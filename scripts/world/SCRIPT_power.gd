@@ -86,6 +86,10 @@ extends Node3D
 ## reaching it, and that drains in a second without.
 @export var tube_fills := 0.11
 @export var tube_drains := 0.07
+## A battery unit: how much of itself it takes on a second with power coming
+## in, and gives up a second feeding a line with none.
+@export var unit_charges := 0.02
+@export var unit_spends := 0.008
 ## How far off a laser CIWS will shoot at the Watcher, metres.
 @export var ciws_range := 130.0
 ## How near a part its meters come up.
@@ -224,6 +228,21 @@ const KINDS := {
 			[Vector3(0, 0, -1.104), Vector3(0, 0, -1), "out"], [Vector3(0, 0, 1.396), Vector3(0, 0, 1), "out"]]},
 	"univ_tube": {"name": "TEST ARTICLE", "stand": 0.596, "box": [Vector3(1.3, 4.56, 1.3), Vector3(0, 1.685, 0.03)],
 		"plates": [[Vector3(-1.25, 3.103, 0.099), Vector3(-1, 0, 0), "in"], [Vector3(1.27, 3.103, 0.099), Vector3(1, 0, 0), "out"]]},
+	# THE NEW EQUIPMENT on the same plates, each on the stand it was modelled on
+	# (its foot is the ground: no "stand" to lift it by).
+	#   THE PUMP UNIT     POWER reaching its input, and standing in water ("sunk":
+	#                     how deep, metres), it gives WATER from its output.
+	#   THE BATTERY UNIT  POWER reaching its input charges it; charged, it gives
+	#                     POWER from its output, with or without any coming in.
+	#   THE JUNCTION BOX  one input, three outputs: what reaches it goes on from all three.
+	# And each passes on whatever else reaches its input, as the test article does.
+	"univ_pump": {"name": "PUMP UNIT", "stand": 0.0, "sunk": 1.05, "box": [Vector3(1.5, 2.38, 1.64), Vector3(-0.13, 1.19, -0.2)],
+		"plates": [[Vector3(0, 3.006, 1.25), Vector3(0, 0, 1), "in"], [Vector3(1.25, 3.006, 0), Vector3(1, 0, 0), "out"]]},
+	"univ_battery": {"name": "BATTERY UNIT", "stand": 0.0, "box": [Vector3(2.12, 3.51, 2.12), Vector3(0, 1.755, 0)],
+		"plates": [[Vector3(-1, 3.006, 2.25), Vector3(0, 0, 1), "in"], [Vector3(-2.25, 3.006, 1), Vector3(-1, 0, 0), "out"]]},
+	"univ_junction": {"name": "JUNCTION UNIT", "stand": 0.0, "box": [Vector3(1.25, 2.5, 1.25), Vector3(0, 1.25, 0)],
+		"plates": [[Vector3(0, 3.006, 1.25), Vector3(0, 0, 1), "in"], [Vector3(-1.25, 3.006, 0), Vector3(-1, 0, 0), "out"],
+			[Vector3(0, 3.006, -1.25), Vector3(0, 0, -1), "out"], [Vector3(1.25, 3.006, 0), Vector3(1, 0, 0), "out"]]},
 }
 ## What each piece of the kit a kind is drawn from is called.
 ## THE PARTS WITH A SWITCH: looked at and used (with nothing in hand to plumb or
@@ -231,7 +250,7 @@ const KINDS := {
 ## the screen. All but the reactor are ON when set down. Off: a panel gives
 ## nothing, a battery neither takes nor gives, a light is dark, a turret stands
 ## down, a pump does not pump and a filter does not filter (water still passes).
-const SWITCHED := ["fusion_reactor", "solar_panel", "battery", "light_pole", "laser_ciws", "water_pump", "water_filter"]
+const SWITCHED := ["fusion_reactor", "solar_panel", "battery", "light_pole", "laser_ciws", "water_pump", "water_filter", "univ_pump", "univ_battery"]
 const PIECE_OF := {"fusion_reactor": "fusion_reactor", "water_pump": "water_pump", "water_filter": "water_filter", "water_junction": "water_junction", "water_tank": "water_tank"}
 ## How far out from a box's middle the floor of a socket is: the face is a metre
 ## out as the kit was made, the socket's well 0.2 deep, and the prongs' own holes
@@ -737,8 +756,8 @@ func set_down(kind: String, at: Transform3D, charge := 0.0) -> Dev:
 		head.shape = hs
 		head.position = Vector3(0, 0.4985, 0) + Vector3(0, 1.0 + 2.8, 0) * SCALE
 		body.add_child(head)
-	elif kind == "water_pump":
-		dev.wet = _half_under(at.origin)
+	elif kind == "water_pump" or kind == "univ_pump":
+		dev.wet = _half_under(at.origin, kind)
 	elif kind == "fusion_reactor":
 		# Its near levels in the shader that glows with its heat.
 		if _hot_mat == null:
@@ -889,35 +908,37 @@ func _glow(dev: Dev, heat: float) -> void:
 
 
 ## THE UNIVERSAL KIT'S FLOW, twice a second (with the water). WHAT REACHES WHAT:
-## a source box gives all four from every OUTPUT plate; a line carries its one
-## thing from the port at one end to the port at the other; a test article that
-## has a thing reaching its INPUT plate has it, and gives it on from its OUTPUT
-## plate (everything passes through it, water with the rest). Worked outward
-## from the boxes until nothing more is reached. A line with a loose end
-## carries nothing on.
+## a part GIVES, from every OUTPUT plate, whatever reaches its INPUT plate
+## (everything passes through every part, so they can be strung in a row) and
+## whatever it makes itself (`_univ_makes`: a source box all four, a pump unit
+## water, a charged battery unit power); a line carries its one thing from the
+## port at one end to the port at the other. Worked outward until nothing more
+## is reached (a part that comes to have power may then make something, and is
+## gone over again). A line with a loose end carries nothing on.
 ##
 ## AND THE GLASS TUBE: a test article with WATER reaching it fills (`tube_fills`
 ## of the tube a second), and one whose water has stopped drains
-## (`tube_drains`), which is seen: `_univ_show`.
+## (`tube_drains`), which is seen: `_univ_show`. THE BATTERY UNIT: charges with
+## power reaching it (`unit_charges`), and with none is run down by whatever
+## power line is on its output and goes somewhere (`unit_spends`).
 func _univ(dt: float) -> void:
-	var reached := {}                # a part -> {key: true}
+	var reached := {}                # a part -> {key: true}: what reaches its input
 	var edge: Array = []
 	for dev: Dev in devices:
 		if not KINDS[dev.kind].has("plates"):
 			continue
 		reached[dev] = {}
-		if dev.kind == "univ_box":
-			for key: String in UNIV:
-				reached[dev][key] = true
-			edge.append(dev)
+		edge.append(dev)
 	while not edge.is_empty():
 		var from: Dev = edge.pop_back()
+		var gives: Dictionary = (reached[from] as Dictionary).duplicate()
+		gives.merge(_univ_makes(from, reached[from]))
 		for socket: Dictionary in from.sockets:
 			var line: Variant = socket["cable"]
 			if line == null or String(socket.get("role", "")) != "out":
 				continue
 			var key := String(socket["medium"])
-			if not (reached[from] as Dictionary).has(key):
+			if not gives.has(key):
 				continue
 			for end: Dictionary in (line as Line).ends:
 				var to: Variant = end.get("dev")
@@ -931,19 +952,63 @@ func _univ(dt: float) -> void:
 					edge.append(to)
 	for dev: Dev in reached:
 		dev.has = reached[dev]
-		if dev.kind == "univ_tube":
-			var was := dev.fill
-			dev.fill = clampf(dev.fill + (tube_fills if dev.has.has("u_water") else -tube_drains) * dt, 0.0, 1.0)
-			dev.pours = (dev.fill - was) / dt
-			var passing: Array = []
-			for key: String in UNIV:
-				if dev.has.has(key):
-					passing.append(String(UNIV[key]["name"]).trim_suffix(" LINE"))
-			dev.note = "nothing reaching it" if passing.is_empty() else "passing " + ", ".join(passing).to_lower()
-			dev.state = "filling" if dev.pours > 0.001 else ("draining" if dev.pours < -0.001 else ("full" if dev.fill >= 1.0 else ("empty" if dev.fill <= 0.0 else "holding")))
-		else:
-			dev.note = "a source of power, steam, waste and water"
-			dev.state = "on"
+		var passing: Array = []
+		for key: String in UNIV:
+			if dev.has.has(key):
+				passing.append(String(UNIV[key]["name"]).trim_suffix(" LINE"))
+		var reaching := "nothing reaching it" if passing.is_empty() else "passing " + ", ".join(passing).to_lower()
+		match dev.kind:
+			"univ_tube":
+				var was := dev.fill
+				dev.fill = clampf(dev.fill + (tube_fills if dev.has.has("u_water") else -tube_drains) * dt, 0.0, 1.0)
+				dev.pours = (dev.fill - was) / dt
+				dev.note = reaching
+				dev.state = "filling" if dev.pours > 0.001 else ("draining" if dev.pours < -0.001 else ("full" if dev.fill >= 1.0 else ("empty" if dev.fill <= 0.0 else "holding")))
+			"univ_pump":
+				dev.state = "off" if not dev.on else ("dry" if not dev.wet else ("pumping" if dev.has.has("u_power") else "no power"))
+				dev.note = {"off": "off", "dry": "not in the water", "pumping": "pumping water", "no power": "no power reaching it"}[dev.state]
+				dev.pours = 1.0 if dev.state == "pumping" else 0.0
+			"univ_battery":
+				var was := dev.fill
+				if dev.on and dev.has.has("u_power"):
+					dev.fill = minf(dev.fill + unit_charges * dt, 1.0)
+				elif dev.on and _univ_feeds(dev, "u_power"):
+					dev.fill = maxf(dev.fill - unit_spends * dt, 0.0)
+				dev.state = "off" if not dev.on else ("charging" if dev.fill > was else ("giving" if dev.fill < was else ("full" if dev.fill >= 1.0 else ("empty" if dev.fill <= 0.0 else "holding"))))
+				dev.note = "%d%% charged   ·   %s" % [int(round(dev.fill * 100.0)), dev.state]
+			"univ_junction":
+				dev.state = "on"
+				dev.note = reaching
+			_:
+				dev.note = "a source of power, steam, waste and water"
+				dev.state = "on"
+
+
+## What a universal part makes itself, given what is `reaching` its input.
+func _univ_makes(dev: Dev, reaching: Dictionary) -> Dictionary:
+	match dev.kind:
+		"univ_box":
+			return {"u_power": true, "u_steam": true, "u_waste": true, "u_water": true}
+		"univ_pump":
+			if dev.on and dev.wet and reaching.has("u_power"):
+				return {"u_water": true}
+		"univ_battery":
+			# (Off, it gives nothing of its own: what comes in still passes.)
+			if dev.on and dev.fill > 0.0:
+				return {"u_power": true}
+	return {}
+
+
+## Is there a `key` line on one of the part's outputs that goes into another part?
+func _univ_feeds(dev: Dev, key: String) -> bool:
+	for socket: Dictionary in dev.sockets:
+		var line: Variant = socket["cable"]
+		if line == null or String(socket.get("role", "")) != "out" or String(socket["medium"]) != key:
+			continue
+		for end: Dictionary in (line as Line).ends:
+			if end.get("dev") != null and end.get("dev") != dev:
+				return true
+	return false
 
 
 ## The water in every glass tube, at its height (every frame: it rises smoothly
@@ -2002,13 +2067,13 @@ func _run_cables(delta: float) -> void:
 # ------------------------------------------------------------------ the water
 
 ## Does a pump standing at `foot` have the water at least half way up it?
-func _half_under(foot: Vector3) -> bool:
+func _half_under(foot: Vector3, kind := "water_pump") -> bool:
 	var water := get_node_or_null(^"../RiverWater")
 	if water == null or not water.has_method(&"world_level_at"):
 		return false
 	var level := float(water.call(&"world_level_at", foot))
-	var body: Vector3 = KINDS["water_pump"]["box"][0]
-	return not is_nan(level) and level >= foot.y + body.y * 0.5
+	var body: Vector3 = KINDS[kind]["box"][0]
+	return not is_nan(level) and level >= foot.y + float(KINDS[kind].get("sunk", body.y * 0.5))
 
 
 ## THE WATER, twice a second. From each pump that is running (powered, and half
@@ -2648,7 +2713,7 @@ func aim(kind: String, from: Vector3, dir: Vector3) -> Dictionary:
 	var facing := atan2(-dir.x, -dir.z) + float(_turns) * deg_to_rad(15.0)
 	# A PUMP ONLY GOES WHERE IT WOULD STAND HALF UNDER WATER: anywhere else its
 	# ghost is red and it is not set down.
-	var dry := kind == "water_pump" and not _half_under(at)
+	var dry := (kind == "water_pump" or kind == "univ_pump") and not _half_under(at, kind)
 	return {"at": Transform3D(Basis(Vector3.UP, facing), at), "free": level and clear and not dry, "dry": dry, "steep": not level}
 
 
@@ -2693,7 +2758,7 @@ func _say() -> void:
 		text = "NO SUN NOW" if _daylight() <= 0.02 else "SOLAR EFFICIENCY: %d%%" % int(round(_ghost_sun * 100.0))
 	if text == "" and holding() != "" and not _plan.is_empty() and bool(_plan.get("steep", false)):
 		text = "GROUND TOO STEEP"
-	if text == "" and holding() == "water_pump" and not _plan.is_empty() and bool(_plan.get("dry", false)):
+	if text == "" and not _plan.is_empty() and bool(_plan.get("dry", false)):
 		text = "PUMP MUST BE SUBMERGED"
 	if cam == null or _menus():
 		_show_ghost_plug(Transform3D.IDENTITY, false)
@@ -2801,6 +2866,18 @@ func _draw_meters() -> void:
 		"univ_box":
 			rows.append(["SOURCE", "POWER  STEAM  WASTE  WATER", -1.0, green])
 			rows.append(["PORTS", "%d of %d in use" % [_in_use(dev), dev.sockets.size()], float(_in_use(dev)) / float(dev.sockets.size()), blue])
+		"univ_pump":
+			rows.append(["POWER", "REACHING IT" if dev.has.has("u_power") else "NONE", -1.0, green if dev.has.has("u_power") else red])
+			rows.append(["WATER", "STANDING IN IT" if dev.wet else "NOT IN THE WATER", -1.0, blue if dev.wet else red])
+			rows.append(["STATE", dev.state.to_upper(), -1.0, green if dev.state == "pumping" else amber])
+		"univ_battery":
+			rows.append(["CHARGE", "%d%%   %s" % [int(round(dev.fill * 100.0)), dev.state.to_upper()], dev.fill, green])
+			rows.append(["POWER IN", "REACHING IT" if dev.has.has("u_power") else "NONE", -1.0, green if dev.has.has("u_power") else Color(1, 1, 1, 0.4)])
+		"univ_junction":
+			rows.append(["PORTS", "%d of %d in use" % [_in_use(dev), dev.sockets.size()], float(_in_use(dev)) / float(dev.sockets.size()), blue])
+			for key: String in UNIV:
+				var name_of_it := String(UNIV[key]["name"]).trim_suffix(" LINE")
+				rows.append([name_of_it, "PASSING" if dev.has.has(key) else "NONE", -1.0, green if dev.has.has(key) else Color(1, 1, 1, 0.4)])
 		"univ_tube":
 			rows.append(["WATER", "%d%%   %s" % [int(round(dev.fill * 100.0)), dev.state.to_upper()], dev.fill, blue])
 			for key: String in UNIV:
