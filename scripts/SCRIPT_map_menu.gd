@@ -364,3 +364,11 @@ func _draw_compass(k: float, bearing: float) -> void:
 	# The mark in the middle, and the bearing under it.
 	_view.draw_colored_polygon(PackedVector2Array([mid + Vector2(0, -15) * k, mid + Vector2(7, -24) * k, mid + Vector2(-7, -24) * k]), ACCENT)
 	_label(Vector2(mid.x, mid.y + 40.0 * k), "%03d" % (int(round(bearing)) % 360), 17.0, Color(INK.r, INK.g, INK.b, 0.75), 1)
+	# AND WHERE THE PLAYER STANDS, in the world's own metres (the user: "we can
+	# get a coordinate system in the debug info and I can tell you where it is"):
+	# east, up, south, as the game's code has them.
+	var explorer := get_node_or_null(explorer_path) as Node3D
+	if explorer != null:
+		var at := explorer.global_position
+		_label(Vector2(mid.x, mid.y + 58.0 * k), "X %d   Y %d   Z %d" % [int(round(at.x)), int(round(at.y)), int(round(at.z))], 14.0,
+				Color(INK.r, INK.g, INK.b, 0.6), 1)
