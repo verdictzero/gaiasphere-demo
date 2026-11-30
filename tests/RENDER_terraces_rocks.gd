@@ -84,10 +84,10 @@ func _process(_dt: float) -> bool:
 				var away := on - rock.origin
 				away.y = 0.0
 				away = away.normalized()
-				var mid := rock.origin + Vector3.UP * 2.0
+				var heart := rock.origin + Vector3.UP * 2.0
 				print("rocks: the rock by the river at %.2f of its way is kind %d, %.0f m from the water" % [part, int(cliffs._rocks[best][0]), rock.origin.distance_to(on)])
 				for back in [30.0, 14.0, 6.0]:
-					_shots.append(["rock_%d_from_%d_m" % [n, int(back)], eye.call(rock.origin + away * back, 2.5), mid, mid])
+					_shots.append(["rock_%d_from_%d_m" % [n, int(back)], eye.call(rock.origin + away * back, 2.5), heart, heart])
 				n += 1
 			_step = 0
 			_wait = 2
