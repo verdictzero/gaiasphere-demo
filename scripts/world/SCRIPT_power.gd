@@ -388,6 +388,15 @@ func _ready() -> void:
 	_rubber.roughness = 0.55
 	_rubber.metallic = 0.0
 	add_to_group(&"usable")
+	if not InputMap.has_action(&"wv_delete"):
+		InputMap.add_action(&"wv_delete")
+		for code in [KEY_DELETE, KEY_BACKSPACE]:
+			var key := InputEventKey.new()
+			key.physical_keycode = code
+			InputMap.action_add_event(&"wv_delete", key)
+		var pad := InputEventJoypadButton.new()
+		pad.button_index = JOY_BUTTON_DPAD_DOWN
+		InputMap.action_add_event(&"wv_delete", pad)
 	var layer := CanvasLayer.new()
 	layer.layer = 29
 	add_child(layer)
@@ -475,6 +484,16 @@ func _input(event: InputEvent) -> void:
 			_tick = 0.0
 			get_viewport().set_input_as_handled()
 			return
+	# THE REMOVE BUTTON (Delete, Backspace, d-pad down, DEL on a touch screen) takes
+	# away what is looked at, no tool in hand needed (the user: "a button to
+	# delete a selected object or cable, instead of using a tool"): the line
+	# outlined, else the part, else the piece of building; each goes back in the
+	# bag, in a puff of dust and a scatter of broken fittings.
+	if event.is_action_pressed(&"wv_delete") and not carrying():
+		var eye := get_viewport().get_camera_3d()
+		if eye != null and remove_at(eye.global_position, -eye.global_basis.z):
+			get_viewport().set_input_as_handled()
+		return
 	# THE OTHER BUTTON (right click) on a cable takes the whole cable up, wherever
 	# along it the eye is; so does the turn key.
 	if (event.is_action_pressed(&"wv_charge") or event.is_action_pressed(&"wv_turn")) and not carrying() and holding() == "":
@@ -1255,9 +1274,35 @@ func _destroy(dev: Dev, bang: bool) -> void:
 	remove(dev)
 
 
+## What is looked at, taken away: true if anything was.
+func remove_at(from: Vector3, dir: Vector3) -> bool:
+	var line := cable_at(from, dir)
+	if line != null:
+		var mid := line.pts[line.pts.size() / 2]
+		MechDebris.burst(self, mid + Vector3(0, 0.1, 0), 7, 3.5)
+		Fx.spawn(self, "dust_cloud", mid + Vector3(0, 0.15, 0), 0.9)
+		coil(line)
+		return true
+	if _strike(from, dir, reach):
+		return true
+	var building := get_node_or_null(^"../Building")
+	if building != null and building.has_method(&"strike"):
+		var hit := _ray(from, dir, reach)
+		if building.call(&"strike", from, dir, reach):
+			var at: Vector3 = hit["position"] if not hit.is_empty() else from + dir.normalized() * 2.0
+			MechDebris.burst(self, at, 10, 4.0)
+			Fx.spawn(self, "dust_cloud", at, 1.3)
+			return true
+	return false
+
+
 ## The axe on a part: true if one was hit.
 func strike(from: Vector3, dir: Vector3) -> bool:
-	var hit := _ray(from, dir, 4.5)
+	return _strike(from, dir, 4.5)
+
+
+func _strike(from: Vector3, dir: Vector3, far: float) -> bool:
+	var hit := _ray(from, dir, far)
 	if hit.is_empty():
 		return false
 	var dev := _device_of(hit["collider"])

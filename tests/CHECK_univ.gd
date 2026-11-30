@@ -16,6 +16,7 @@ var _two: Power.Dev
 var _water: Power.Line
 var _step := 0
 var _fails := 0
+var _last: Power.Dev
 
 
 func _check(what: String, ok: bool, detail := "") -> void:
@@ -125,10 +126,29 @@ func _new_parts() -> void:
 	_check("its supply taken off, it feeds the article from what it holds", tank.state == "draining" and last.has.has("u_water"), "(%s)" % tank.note)
 	_run(60.0)
 	_check("until it is empty", tank.fill == 0.0 and not last.has.has("u_water") and tank.state == "empty")
+	_last = last
+
+
+func _removing() -> void:
+	# THE REMOVE BUTTON: looked at from a few metres, a line goes, then a part.
+	var lines := _power.cables.size()
+	var parts := _power.devices.size()
+	var hose: Power.Line = _power.cables[_power.cables.size() - 1]
+	var on_it := hose.pts[1]
+	hose.box = AABB(on_it, Vector3.ZERO).grow(3.0)
+	_check("the remove button on a line takes the line up", _power.remove_at(on_it + Vector3(0, 2, 2), Vector3(0, -2, -2)) and _power.cables.size() == lines - 1)
+	var body := _last.node.global_position + Vector3(0, 0.6, 0)
+	_check("and on a part takes the part", _power.remove_at(body + Vector3(0, 1, 4), Vector3(0, -1, -4)) and _power.devices.size() == parts - 1 and not _power.devices.has(_last))
+	_check("and on nothing does nothing", not _power.remove_at(Vector3(40, 3, 40), Vector3(0, 1, 0)))
 
 
 func _process(_d: float) -> bool:
 	_step += 1
+	# (The remove button's ray wants the parts' bodies in the physics: some frames on.)
+	if _step == 12:
+		_removing()
+		print("univ: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
+		return true
 	if _step != 3:
 		return false
 	_box = _power.set_down("univ_box", Transform3D(Basis(), Vector3.ZERO))
@@ -177,5 +197,4 @@ func _process(_d: float) -> bool:
 			_power.devices.size() == 3 and int(kinds.get("u_water", 0)) == 1 and int(kinds.get("u_steam", 0)) == 1
 			and is_equal_approx((_power.devices[1] as Power.Dev).fill, 0.4), "(%s)" % kinds)
 	_new_parts()
-	print("univ: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
-	return true
+	return false
