@@ -109,5 +109,11 @@ func _process(_delta: float) -> bool:
 		var path2 := _out.path_join("cliffs.png")
 		root.get_texture().get_image().save_png(path2)
 		print("cliffs: ", path2)
+		# Up close, where the flecks show.
+		_cam.look_at_from_position(Vector3(-0.2, 1.6, 2.2), Vector3(0.0, 0.6, 0.0))
+	if _frames == 36:
+		var path3 := _out.path_join("boulder_close.png")
+		root.get_texture().get_image().save_png(path3)
+		print("close: ", path3)
 		return true
 	return false

@@ -26,8 +26,8 @@ uniform float ground_occlusion_height = 0.35;
 uniform float glisten : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 vein_colour : source_color = vec3(0.86, 0.84, 0.78);
 // Flecks to a metre, and the share of them that are bright.
-uniform float fleck_size = 55.0;
-uniform float fleck_share : hint_range(0.0, 0.5) = 0.045;
+uniform float fleck_size = 140.0;
+uniform float fleck_share : hint_range(0.0, 0.5) = 0.08;
 
 vec3 fleck_hash(vec3 p) {
 	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
@@ -84,6 +84,7 @@ void fragment() {
 	float ao = orm.r;
 	float height = dot(albedo, vec3(0.333)) * 1.6;      // pale rock stands proud, dark is crevice
 	float metal = 0.0;
+	float sparkle = 0.0;
 	vec3 bare = albedo;
 	if (glisten > 0.0) {
 		// THE VEINS: thin bands where a slow, warped field crosses its middle.
@@ -93,17 +94,28 @@ void fragment() {
 		float vein = (1.0 - smoothstep(0.03, 0.1, band)) * glisten;
 		albedo = mix(albedo, vein_colour * (0.8 + 0.4 * orm.r), vein * 0.85);
 		roughness = mix(roughness, 0.35, vein * 0.7);
-		// THE FLECKS (near only: past a few tens of metres they are finer than a pixel).
-		float near = 1.0 - smoothstep(18.0, 42.0, length(VERTEX));
+		// THE FLECKS: one small round mirror in some of the cells of a fine
+		// grid, each tilted its own way, edges softened, and faded out once a
+		// cell is smaller than about a pixel (no shimmer far off).
+		float px = length(fwidth(w_pos)) * fleck_size;
+		float near = 1.0 - smoothstep(0.6, 1.6, px);
 		if (near > 0.0) {
-			vec3 cell = floor(w_pos * fleck_size);
+			vec3 grid = w_pos * fleck_size;
+			vec3 cell = floor(grid);
 			vec3 r = fleck_hash(cell);
-			float bright = step(1.0 - fleck_share * (1.0 + 2.0 * vein), r.x) * near * glisten;
-			// (Its own facet: the face's normal swung a good way off.)
-			world_n = normalize(mix(world_n, normalize(world_n + (r - 0.5) * 2.4), bright));
-			roughness = mix(roughness, 0.12, bright);
-			metal = bright * 0.75;
-			albedo = mix(albedo, vec3(0.95, 0.93, 0.88), bright * 0.3);
+			vec3 r2 = fleck_hash(cell + 17.0);
+			float picked = step(1.0 - fleck_share * (1.0 + 2.0 * vein), r.x);
+			float disc = 1.0 - smoothstep(0.12, 0.3, length(fract(grid) - 0.5 - (r2 - 0.5) * 0.3));
+			float bright = picked * disc * near * glisten;
+			// (Its own facet: the face's normal swung a little off.)
+			vec3 facet = normalize(world_n + (r - 0.5) * 1.1);
+			world_n = normalize(mix(world_n, facet, bright));
+			roughness = mix(roughness, 0.04, bright);
+			metal = bright;
+			albedo = mix(albedo, vec3(0.98, 0.96, 0.9), bright * 0.55);
+			// A glint when the facet looks back at the eye: twinkles as you pass.
+			vec3 v_facet = normalize(mat3(VIEW_MATRIX) * facet);
+			sparkle = bright * pow(clamp(dot(v_facet, VIEW), 0.0, 1.0), 24.0) * 1.6;
 		}
 		bare = albedo;
 	}
@@ -111,6 +123,7 @@ void fragment() {
 	// (Nothing glints through moss.)
 	float mossed = max(smoothstep(0.02, 0.12, distance(albedo, bare)), smoothstep(0.3, 0.6, n.y));
 	metal *= 1.0 - mossed;
+	sparkle *= 1.0 - mossed;
 
 	if (ground_occlusion_height > 0.0) {
 		ao *= mix(0.45, 1.0, smoothstep(0.0, ground_occlusion_height, foot));
@@ -118,6 +131,7 @@ void fragment() {
 	ALBEDO = albedo;
 	ROUGHNESS = roughness;
 	METALLIC = metal;
+	EMISSION = vec3(1.0, 0.97, 0.9) * sparkle;
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.5;
 	NORMAL = normalize(mat3(VIEW_MATRIX) * world_n);
