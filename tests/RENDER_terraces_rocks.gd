@@ -70,7 +70,7 @@ func _process(_dt: float) -> bool:
 				river = field.flows_for(isl).rivers[0]
 			var cliffs := _scene.get_node("CliffRocks")
 			var n := 0
-			for part in [0.08, 0.3, 0.55]:
+			for part in ([] if "--terraces" in OS.get_cmdline_user_args() else [0.08, 0.3, 0.55]):
 				var i := int(float(river.points.size()) * part)
 				var on := Vector3(river.points[i].x, river.bed[i], river.points[i].y)
 				var best := -1

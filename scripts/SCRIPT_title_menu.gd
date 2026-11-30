@@ -51,6 +51,8 @@ static var entering := false
 static var pending_load := false
 
 var _front := false               # the title by itself: no island behind it
+var _going_detail := ""
+const SETTING_UP := "Setting up the world"
 var _going := false               # ... and START pressed: the game being read in
 var _auto := false                # in the game, come from the title: opens by itself
 
@@ -156,7 +158,16 @@ func _loaded() -> bool:
 func _process(delta: float) -> void:
 	_note_left = maxf(_note_left - delta, 0.0)
 	if _going:
-		var status := ResourceLoader.load_threaded_get_status(GAME)
+		var read := []
+		var status := ResourceLoader.load_threaded_get_status(GAME, read)
+		if not read.is_empty() and status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			_going_detail = "Reading the game  %d%%" % int(float(read[0]) * 100.0)
+		if status == ResourceLoader.THREAD_LOAD_LOADED and _going_detail != SETTING_UP:
+			# (Said and drawn before the scene goes in: putting it in the tree
+			# holds the screen still while every part of the world sets itself up.)
+			_going_detail = SETTING_UP
+			_view.queue_redraw()
+			return
 		if status == ResourceLoader.THREAD_LOAD_LOADED:
 			set_process(false)
 			get_tree().change_scene_to_packed(ResourceLoader.load_threaded_get(GAME) as PackedScene)
@@ -477,7 +488,7 @@ func _draw_view() -> void:
 	# (the same one the loading cover draws once the game's scene is in:
 	# LoadingCover.draw_screen), and nothing of the title is left on it.
 	if _going:
-		LoadingCover.draw_screen(_view, _font, _logo, "LOADING", true)
+		LoadingCover.draw_screen(_view, _font, _logo, "LOADING", true, _going_detail)
 		return
 	if _auto:
 		return

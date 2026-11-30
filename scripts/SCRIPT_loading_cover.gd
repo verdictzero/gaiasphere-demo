@@ -38,6 +38,8 @@ var _stage: Node3D
 var _warm_frames := 0
 var _quiet := 0
 var _built_was := 0
+var _detail := "Reading the island"
+var _since := 0.0
 
 
 func _ready() -> void:
@@ -61,7 +63,7 @@ func _ready() -> void:
 	_face = Control.new()
 	_face.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_face.draw.connect(func() -> void: draw_screen(_face, _font, _logo, _label.text, false))
+	_face.draw.connect(func() -> void: draw_screen(_face, _font, _logo, _label.text, false, _detail))
 	add_child(_face)
 	_show(0.0)
 	_explorer = get_node_or_null(explorer_path) as Node3D
@@ -79,6 +81,10 @@ func _ready() -> void:
 
 
 func _on_progress(stage: String, done: int, total: int) -> void:
+	if stage == "survey":
+		_detail = "Surveying the island"
+	elif total > 0:
+		_detail = "Building the island  %d / %d" % [done, total]
 	if total > 0:
 		# The terrain is most of the wait: it fills the first 85%.
 		_show(0.85 * float(done) / float(total))
@@ -89,6 +95,7 @@ func _to_scatter() -> void:
 		return
 	_phase = SCATTER
 	_left = scatter_timeout
+	_detail = "Planting the woods"
 	_show(0.85)
 
 
@@ -96,7 +103,9 @@ func _to_scatter() -> void:
 ## while the game is first being read in, so the two are one screen): black if
 ## `black`, THE GAME'S NAME AT THE BOTTOM LEFT, and at the bottom right `text`
 ## (LOADING, and how far) with A SPINNER after it, a broken ring going round.
-static func draw_screen(on: Control, font: Font, logo: Texture2D, text: String, black: bool) -> void:
+## `detail`, if any, is WHAT IS BEING DONE, in a smaller, dimmer line above it
+## (the user: "loading doesnt hang for a long time with no user feedback").
+static func draw_screen(on: Control, font: Font, logo: Texture2D, text: String, black: bool, detail := "") -> void:
 	var size := on.size
 	var k := UiFit.scale(size)
 	if black:
@@ -116,6 +125,11 @@ static func draw_screen(on: Control, font: Font, logo: Texture2D, text: String, 
 		var fs := int(26.0 * k)
 		var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		on.draw_string(font, Vector2(hub.x - radius - 18.0 * k - tw, hub.y + float(fs) * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+		if detail != "":
+			var ds := int(17.0 * k)
+			var dw := font.get_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, -1, ds).x
+			on.draw_string(font, Vector2(size.x - pad - dw, hub.y - radius - 14.0 * k), detail,
+					HORIZONTAL_ALIGNMENT_LEFT, -1, ds, Color(ink.r, ink.g, ink.b, 0.6))
 
 
 func _process(delta: float) -> void:
@@ -134,9 +148,11 @@ func _process(delta: float) -> void:
 				if s.has_method(&"prefill_ratio"):
 					planted = minf(planted, float(s.call(&"prefill_ratio")))
 			_show(0.85 + 0.13 * planted)
+			_detail = "Planting the woods  %d%%" % int(planted * 100.0)
 			if all_done or _left <= 0.0:
 				_phase = GROUND
 				_left = ground_timeout
+				_detail = "Finding the ground"
 		GROUND:
 			_left -= delta
 			if _left <= 0.0 or _ground():
@@ -145,6 +161,7 @@ func _process(delta: float) -> void:
 				_show(1.0)
 				_phase = WARM
 				_left = warm_timeout
+				_detail = "Getting everything ready to draw"
 		WARM:
 			# (The stage goes up a frame after arriving, once the eye is where it will be.)
 			_left -= delta

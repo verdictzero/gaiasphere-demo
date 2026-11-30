@@ -48,7 +48,7 @@ uniform float floor_size = 3.0;
 // (0.875: a slope of 0.55, 29 degrees; 0.845: of 0.63, 32 degrees: a narrow
 // band, so the rock stops at the wall's foot. The hills have
 // little ground steeper: 1200 places in 20 m2 over the whole island at 0.6.)
-uniform vec2 cliff_face = vec2(0.875, 0.845);
+uniform vec2 cliff_face = vec2(0.885, 0.83);
 uniform float scree_size = 2.2;
 uniform float stony_size = 4.0;
 uniform vec3 meadow_tint : source_color = vec3(0.68, 0.95, 0.5);
@@ -252,7 +252,12 @@ void fragment() {
 	// (The LESS steep of the smoothed normal and the triangle's own: at a wall's
 	// foot and brow the smoothed one still leans, and the rock ran out over the
 	// level ground there.)
-	float face = 1.0 - smoothstep(cliff_face.y, cliff_face.x, max(geo_n.y, tri_n.y));
+	// NOT BY THE TRIANGLE'S OWN NORMAL, though (the user's sawtooth: "fix this
+	// terrain splat jaggedness"): that is the same over a whole triangle and
+	// steps at its edges, so the rock's edge ran in zigzags along the mesh. The
+	// smoothed normal is continuous; its edge is broken up with a slow noise, and
+	// the height blend below then gives it the shape of the stones and leaves.
+	float face = 1.0 - smoothstep(cliff_face.y, cliff_face.x, geo_n.y + (macro2 - 0.5) * 0.05);
 	w = mix(w, vec4(0.0, 0.0, 1.0, 0.0), face);
 	float rock_w = max(max(w.b, bank_w), cw_side);
 	if (rock_w > 0.003) {
