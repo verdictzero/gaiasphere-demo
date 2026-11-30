@@ -112,6 +112,19 @@ func _new_parts() -> void:
 	pump.on = true
 	_run(400.0)
 	_check("and the battery unit runs out in the end", batt.fill == 0.0 and pump.state == "no power" and batt.state == "empty", "(%s)" % batt.note)
+	# THE TANK UNIT: filled from the box, then left to feed an article by itself.
+	var tank := _power.set_down("univ_tank", Transform3D(Basis(), Vector3(0, 0, 8)))
+	var last := _power.set_down("univ_tube", Transform3D(Basis(), Vector3(5, 0, 8)))
+	_power.set_process(false)
+	var supply := _line("u_water", box, tank)
+	_line("u_water", tank, last)
+	_run(10.0)
+	_check("a tank unit with water reaching it fills, and passes it on", tank.state == "filling" and tank.fill > 0.25 and last.fill > 0.5, "(%s)" % tank.note)
+	_power.coil(supply)
+	_run(6.0)
+	_check("its supply taken off, it feeds the article from what it holds", tank.state == "draining" and last.has.has("u_water"), "(%s)" % tank.note)
+	_run(60.0)
+	_check("until it is empty", tank.fill == 0.0 and not last.has.has("u_water") and tank.state == "empty")
 
 
 func _process(_d: float) -> bool:

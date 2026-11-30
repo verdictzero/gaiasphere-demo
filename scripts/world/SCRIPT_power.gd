@@ -90,6 +90,10 @@ extends Node3D
 ## in, and gives up a second feeding a line with none.
 @export var unit_charges := 0.02
 @export var unit_spends := 0.008
+## A tank unit: how much of itself it takes on a second with water coming in,
+## and gives up a second feeding a line with none.
+@export var tank_unit_fills := 0.03
+@export var tank_unit_drains := 0.012
 ## How far off a laser CIWS will shoot at the Watcher, metres.
 @export var ciws_range := 130.0
 ## How near a part its meters come up.
@@ -240,6 +244,10 @@ const KINDS := {
 		"plates": [[Vector3(0, 3.006, 1.25), Vector3(0, 0, 1), "in"], [Vector3(1.25, 3.006, 0), Vector3(1, 0, 0), "out"]]},
 	"univ_battery": {"name": "BATTERY UNIT", "stand": 0.0, "box": [Vector3(2.12, 3.51, 2.12), Vector3(0, 1.755, 0)],
 		"plates": [[Vector3(-1, 3.006, 2.25), Vector3(0, 0, 1), "in"], [Vector3(-2.25, 3.006, 1), Vector3(-1, 0, 0), "out"]]},
+	#   THE TANK UNIT     WATER reaching its input fills it, seen in its glass;
+	#                     holding any, it gives WATER from its output.
+	"univ_tank": {"name": "TANK UNIT", "stand": 0.0, "box": [Vector3(1.5, 4.45, 1.5), Vector3(-0.13, 2.225, -0.13)],
+		"plates": [[Vector3(0, 3.006, 1.25), Vector3(0, 0, 1), "in"], [Vector3(1.25, 3.006, 0), Vector3(1, 0, 0), "out"]]},
 	"univ_junction": {"name": "JUNCTION UNIT", "stand": 0.0, "box": [Vector3(1.25, 2.5, 1.25), Vector3(0, 1.25, 0)],
 		"plates": [[Vector3(0, 3.006, 1.25), Vector3(0, 0, 1), "in"], [Vector3(-1.25, 3.006, 0), Vector3(-1, 0, 0), "out"],
 			[Vector3(0, 3.006, -1.25), Vector3(0, 0, -1), "out"], [Vector3(1.25, 3.006, 0), Vector3(1, 0, 0), "out"]]},
@@ -976,6 +984,15 @@ func _univ(dt: float) -> void:
 					dev.fill = maxf(dev.fill - unit_spends * dt, 0.0)
 				dev.state = "off" if not dev.on else ("charging" if dev.fill > was else ("giving" if dev.fill < was else ("full" if dev.fill >= 1.0 else ("empty" if dev.fill <= 0.0 else "holding"))))
 				dev.note = "%d%% charged   ·   %s" % [int(round(dev.fill * 100.0)), dev.state]
+			"univ_tank":
+				var was := dev.fill
+				if dev.has.has("u_water"):
+					dev.fill = minf(dev.fill + tank_unit_fills * dt, 1.0)
+				elif _univ_feeds(dev, "u_water"):
+					dev.fill = maxf(dev.fill - tank_unit_drains * dt, 0.0)
+				dev.pours = (dev.fill - was) / dt
+				dev.state = "filling" if dev.pours > 0.0001 else ("draining" if dev.pours < -0.0001 else ("full" if dev.fill >= 1.0 else ("empty" if dev.fill <= 0.0 else "holding")))
+				dev.note = "%d%% full   ·   %s" % [int(round(dev.fill * 100.0)), dev.state]
 			"univ_junction":
 				dev.state = "on"
 				dev.note = reaching
@@ -996,6 +1013,9 @@ func _univ_makes(dev: Dev, reaching: Dictionary) -> Dictionary:
 			# (Off, it gives nothing of its own: what comes in still passes.)
 			if dev.on and dev.fill > 0.0:
 				return {"u_power": true}
+		"univ_tank":
+			if dev.fill > 0.0:
+				return {"u_water": true}
 	return {}
 
 
@@ -1015,7 +1035,7 @@ func _univ_feeds(dev: Dev, key: String) -> bool:
 ## between the half seconds the flow is worked out in).
 func _univ_show(delta: float) -> void:
 	for dev: Dev in devices:
-		if dev.kind != "univ_tube":
+		if dev.kind != "univ_tube" and dev.kind != "univ_tank":
 			continue
 		var water := dev.node.find_child("Water", true, false) as MeshInstance3D
 		if water == null:
@@ -2873,6 +2893,9 @@ func _draw_meters() -> void:
 		"univ_battery":
 			rows.append(["CHARGE", "%d%%   %s" % [int(round(dev.fill * 100.0)), dev.state.to_upper()], dev.fill, green])
 			rows.append(["POWER IN", "REACHING IT" if dev.has.has("u_power") else "NONE", -1.0, green if dev.has.has("u_power") else Color(1, 1, 1, 0.4)])
+		"univ_tank":
+			rows.append(["WATER", "%d%%   %s" % [int(round(dev.fill * 100.0)), dev.state.to_upper()], dev.fill, blue])
+			rows.append(["WATER IN", "REACHING IT" if dev.has.has("u_water") else "NONE", -1.0, blue if dev.has.has("u_water") else Color(1, 1, 1, 0.4)])
 		"univ_junction":
 			rows.append(["PORTS", "%d of %d in use" % [_in_use(dev), dev.sockets.size()], float(_in_use(dev)) / float(dev.sockets.size()), blue])
 			for key: String in UNIV:

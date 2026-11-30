@@ -2,8 +2,8 @@ extends SceneTree
 
 # THE UNIVERSAL KIT'S NEW EQUIPMENT, LOOKED AT (no island: a floor, daylight):
 # a source box, power to a battery unit, on to a pump unit, its water to a
-# junction unit and from that to two test articles. To renders/univ_units_0.png
-# (all of it), _1 (the battery and the pump), _2 (the junction unit's plates).
+# junction unit and from that to a test article and a tank unit. To renders/univ_units_0.png
+# (all of it), _1 (the battery and the pump), _2 (the junction unit and the tank unit).
 #
 #   godot --path . --resolution 1280x720 --script res://tests/RENDER_univ_units.gd
 
@@ -80,7 +80,8 @@ func _process(_d: float) -> bool:
 		_pump = _power.set_down("univ_pump", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(0.6, 0, 0)))
 		var junc := _power.set_down("univ_junction", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(3.6, 0, 0)))
 		var one := _power.set_down("univ_tube", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(3.6, 0, -3.0)))
-		var two := _power.set_down("univ_tube", Transform3D(Basis(), Vector3(6.6, 0, 0)))
+		var two := _power.set_down("univ_tank", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(6.6, 0, 0)))
+		two.fill = 0.6
 		_line("u_power", box, batt)
 		_line("u_power", batt, _pump)
 		_line("u_water", _pump, junc)
@@ -95,7 +96,7 @@ func _process(_d: float) -> bool:
 	if _n == 430:
 		root.get_texture().get_image().save_png("res://renders/univ_units_1.png")
 		_cam.fov = 40.0
-		_cam.look_at_from_position(Vector3(1.6, 2.2, 3.4), Vector3(3.4, 1.4, 0))
+		_cam.look_at_from_position(Vector3(5.2, 2.6, 5.5), Vector3(5.6, 1.9, 0))
 	if _n == 440:
 		root.get_texture().get_image().save_png("res://renders/univ_units_2.png")
 		return true

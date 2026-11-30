@@ -13,7 +13,8 @@ point at those, so the three models together are a megabyte and the box and
 the article share their plates' pictures.
 
 AND THE NEW EQUIPMENT on the same plates (the pump unit, the battery unit and
-the junction box: univ_pump.glb, univ_battery.glb, univ_junction.glb). These
+the junction box, the water tank: univ_pump.glb, univ_battery.glb,
+univ_junction.glb, univ_tank.glb). These
 keep THE STAND each is modelled on (textured, this time), and are moved so that
 each stands about its own middle (the battery was made at one corner of its
 four stands, the junction box seven metres off). As handed over each was over
@@ -50,9 +51,11 @@ FILES = {
                                            "univ_slab_normal", "univ_slab_basecolor", "univ_slab_orm"] + PLATES + STAND),
     "univ_junction_box": ("univ_junction", ["univ_cube_normal", "univ_cube_basecolor", "univ_cube_orm", "univ_slab_normal",
                                             "univ_slab_basecolor", "univ_slab_orm"] + PLATES + STAND),
+    "univ_water_tank": ("univ_tank", ["univ_cube_normal", "univ_cube_basecolor", "univ_cube_orm"] + PLATES + STAND
+                                      + ["univ_tank_normal", "univ_tank_basecolor", "univ_tank_orm"]),
 }
 # The new equipment: it keeps its stand, and is moved by this much to stand about its own middle.
-MOVED = {"univ_pump": (0.0, 0.0, 0.0), "univ_battery": (-1.0, 0.0, 1.0), "univ_junction": (0.0, 0.0, -7.0)}
+MOVED = {"univ_pump": (0.0, 0.0, 0.0), "univ_tank": (0.0, 0.0, 0.0), "univ_battery": (-1.0, 0.0, 1.0), "univ_junction": (0.0, 0.0, -7.0)}
 QUALITY = 84
 
 
