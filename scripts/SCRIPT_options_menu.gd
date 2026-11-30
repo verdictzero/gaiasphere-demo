@@ -5,6 +5,7 @@ extends CanvasLayer
 # how the game looks on a given machine. F9 or K (the OPT touch button) opens it.
 #
 #   God mode       nothing hurts, building is free (Vitals.debug; F3 too)
+#   Show coordinates   where the player stands, under the compass (MapMenu.show_coords)
 #   Strata ...     the beds drawn on the sides of the cliff's rock: how strong,
 #                  how thick a bed, how far the lines wander, how much they dip
 #   Cliff edge wear / crevice dark   the baked wear and cracks on the cliff block
@@ -17,6 +18,7 @@ extends CanvasLayer
 # key, label, kind ("slide" | "tick"), low, high, step, how it is shown
 const ROWS := [
 	["god", "God mode", "tick"],
+	["coords", "Show coordinates", "tick"],
 	# The cliff's rock (SHADER_cliff_rock.gdshader, and the terrain's own rock for
 	# the strata): each is a shader setting of the same name.
 	["strata_strength", "Strata strength", "slide", 0.0, 1.5, 0.05, "%"],
@@ -83,6 +85,8 @@ func _read(key: String) -> Variant:
 	match key:
 		"god":
 			return Vitals.debug
+		"coords":
+			return MapMenu.show_coords
 	return _rock.get(key, 0.0)
 
 
@@ -90,6 +94,8 @@ func _write(key: String, value: Variant) -> void:
 	match key:
 		"god":
 			Vitals.debug = bool(value)
+		"coords":
+			MapMenu.show_coords = bool(value)
 		_:
 			if _rock.has(key):
 				_rock[key] = float(value)

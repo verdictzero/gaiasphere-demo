@@ -27,6 +27,8 @@ const POINTS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 
 ## True while the map is up: the sword stands down, as for the other panels.
 static var menu_open := false
+## Whether the player's place is written under the compass (the options panel's tick).
+static var show_coords := false
 
 @export var world_path: NodePath = ^"../GaiaSphere"
 @export var explorer_path: NodePath = ^"../Explorer"
@@ -367,8 +369,9 @@ func _draw_compass(k: float, bearing: float) -> void:
 	# AND WHERE THE PLAYER STANDS, in the world's own metres (the user: "we can
 	# get a coordinate system in the debug info and I can tell you where it is"):
 	# east, up, south, as the game's code has them.
+	# (Off to begin with: "Show coordinates" in the options panel.)
 	var explorer := get_node_or_null(explorer_path) as Node3D
-	if explorer != null:
+	if show_coords and explorer != null:
 		var at := explorer.global_position
 		_label(Vector2(mid.x, mid.y + 58.0 * k), "X %d   Y %d   Z %d" % [int(round(at.x)), int(round(at.y)), int(round(at.z))], 14.0,
 				Color(INK.r, INK.g, INK.b, 0.6), 1)
