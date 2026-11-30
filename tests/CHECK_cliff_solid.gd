@@ -36,6 +36,7 @@ func _process(_d: float) -> bool:
 		while k < order.size() and _picks.size() < 20:
 			_picks.append(order[k])
 			k += maxi(order.size() / 12, 1)
+		print("solid: processing %s, explorer %s, body %s, solid_at %s, cells %d, explorer at %s" % [cliffs.is_processing(), cliffs._explorer, cliffs._solid, cliffs._solid_at, cliffs._cells.size(), ex.global_position])
 		print("solid: %d rocks; the nearest is %.0f m from the wreck" % [order.size(), (cliffs._rocks[order[0]][1] as Transform3D).origin.distance_to(wreck)])
 		_step = 0
 		return false
