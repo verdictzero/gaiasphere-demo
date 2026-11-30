@@ -301,14 +301,17 @@ static func shard_mesh(which: int) -> ArrayMesh:
 ## One flat triangle, wound to face `outward` (roughly: away from the shard).
 static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, outward: Vector3) -> void:
 	var n := (b - a).cross(c - a).normalized()
-	# (Wound so the geometric normal points out, as Godot draws a SurfaceTool's
-	# triangles: checked by eye, tests/RENDER_shards.gd.)
 	if n.dot(outward) < 0.0:
 		var t := b
 		b = c
 		c = t
 		n = -n
-	for v: Vector3 in [a, b, c]:
+	# GODOT'S FRONT FACE IS CLOCKWISE: with the normal toward the eye, the corners
+	# go round the other way from the way the cross product above has them. They
+	# were added a, b, c, so every shard was INSIDE OUT: its outer faces culled,
+	# and the far walls' insides drawn through it (the user: "this weird inverted
+	# shard ... several of these in all multi-cliff faces").
+	for v: Vector3 in [a, c, b]:
 		st.set_normal(n)
 		st.add_vertex(v)
 
