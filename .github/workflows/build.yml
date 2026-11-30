@@ -28,7 +28,9 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    # (Baking the island and importing alone run 45 to 75 minutes on a hosted
+    # runner; 75 cut off 2027.53 part way through its bake.)
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 
