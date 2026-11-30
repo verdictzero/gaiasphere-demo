@@ -731,6 +731,8 @@ func _make_solid(here: Vector3) -> void:
 		cs.shape = hull
 		cs.transform = Transform3D(t.basis.orthonormalized(), t.origin)
 		_solid.add_child(cs)
+	if OS.has_environment("CLIFF_SOLID_SAYS"):
+		print("[cliffs] solid round %s: %d rocks in the cells near, %d bodies" % [here.round(), near.size(), _solid.get_child_count()])
 
 
 ## FIRST TIMES (SCRIPT_prewarm.gd): one shard drawn behind the loading screen, so

@@ -52,6 +52,7 @@ func _process(_d: float) -> bool:
 		ex.global_position = from
 		_wait = 30
 	else:
+		print("solid: the explorer is at %s (put at %s), the rocks' solid_at %s" % [ex.global_position.round(), from.round(), (cliffs._solid_at as Vector3).round()])
 		var hit := ex.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, mid))
 		var what := "NOTHING" if hit.is_empty() else String((hit["collider"] as Node).get_path())
 		var ok := what.contains("CliffRocks")
