@@ -581,9 +581,11 @@ func _build() -> void:
 			per[rock[0]] = []
 		per[rock[0]].append([t, rock[2]])
 		var cell := Vector2i(int(floor(t.origin.x / CELL)), int(floor(t.origin.z / CELL)))
-		if not _cells.has(cell):
-			_cells[cell] = PackedInt32Array()
-		(_cells[cell] as PackedInt32Array).append(index)
+		# (Taken out, added to and put back: appending to it through a cast added
+		# to a copy, every cell stayed empty and NO ROCK WAS EVER SOLID.)
+		var held: PackedInt32Array = _cells.get(cell, PackedInt32Array())
+		held.append(index)
+		_cells[cell] = held
 	var half_diag := TILE * 0.71
 	# The far stand-in is the block at its very simplest (a couple of dozen
 	# triangles), put into each rock's own box.
