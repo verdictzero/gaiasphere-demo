@@ -59,19 +59,8 @@ jobs:
           godot --version
 
       - name: Build
+        id: build
         run: tools/build.sh all
-
-      # Only for a build that is not released (the release holds the files),
-      # and for a day: these count against the account's Actions storage.
-      - name: Keep the zips
-        if: ${{ !(github.event_name == 'push' || inputs.release) }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: VES27
-          retention-days: 1
-          path: |
-            build/VES27_*.zip
-            build/VES27_android.apk
 
       - name: Release
         if: github.event_name == 'push' || inputs.release
@@ -92,3 +81,17 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Virtual Emulator Simulator 27 $name" \
             --notes "Windows and Linux: unzip and run. Android: an arm64 APK to sideload; it installs over the last one (same key, a higher version code). The island is baked into the build. Controls are in the README."
+
+      # Only for a build that is not released (the release holds the files), or
+      # whose release failed (2027.53: refused a release, the files were only
+      # here); kept for a week, since they count against the account's
+      # Actions storage.
+      - name: Keep the zips
+        if: ${{ always() && steps.build.outcome == 'success' && (failure() || !(github.event_name == 'push' || inputs.release)) }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: VES27
+          retention-days: 7
+          path: |
+            build/VES27_*.zip
+            build/VES27_android.apk
