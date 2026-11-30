@@ -3,11 +3,9 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://drn3u2we3xb1v"
-path.s3tc="res://.godot/imported/uni_truck_tire_tread_normal.jpg-9c388ffccdbeb74f78e24a89de04845c.s3tc.ctex"
-path.etc2="res://.godot/imported/uni_truck_tire_tread_normal.jpg-9c388ffccdbeb74f78e24a89de04845c.etc2.ctex"
+path="res://.godot/imported/uni_truck_tire_tread_normal.jpg-9c388ffccdbeb74f78e24a89de04845c.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
 "md5": "14b9321927c706d4a82921692bdba0b7"
@@ -16,15 +14,15 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/truck/uni_truck_tire_tread_normal.jpg"
-dest_files=["res://.godot/imported/uni_truck_tire_tread_normal.jpg-9c388ffccdbeb74f78e24a89de04845c.s3tc.ctex", "res://.godot/imported/uni_truck_tire_tread_normal.jpg-9c388ffccdbeb74f78e24a89de04845c.etc2.ctex"]
+dest_files=["res://.godot/imported/uni_truck_tire_tread_normal.jpg-9c388ffccdbeb74f78e24a89de04845c.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=4
 compress/high_quality=false
 compress/lossy_quality=0.7
-compress/uastc_level=0
-compress/rdo_quality_loss=0.0
+compress/uastc_level=1
+compress/rdo_quality_loss=1.0
 compress/hdr_compression=1
 compress/normal_map=1
 compress/channel_pack=0

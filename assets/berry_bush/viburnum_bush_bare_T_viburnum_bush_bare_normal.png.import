@@ -3,11 +3,9 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cahk084fc3ekx"
-path.s3tc="res://.godot/imported/viburnum_bush_bare_T_viburnum_bush_bare_normal.png-e337fe721d2278e7485616fd230de393.s3tc.ctex"
-path.etc2="res://.godot/imported/viburnum_bush_bare_T_viburnum_bush_bare_normal.png-e337fe721d2278e7485616fd230de393.etc2.ctex"
+path="res://.godot/imported/viburnum_bush_bare_T_viburnum_bush_bare_normal.png-e337fe721d2278e7485616fd230de393.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
 "md5": "998eacd5aef5c5d3c9e6c5cb113500e7"
@@ -16,15 +14,15 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/berry_bush/viburnum_bush_bare_T_viburnum_bush_bare_normal.png"
-dest_files=["res://.godot/imported/viburnum_bush_bare_T_viburnum_bush_bare_normal.png-e337fe721d2278e7485616fd230de393.s3tc.ctex", "res://.godot/imported/viburnum_bush_bare_T_viburnum_bush_bare_normal.png-e337fe721d2278e7485616fd230de393.etc2.ctex"]
+dest_files=["res://.godot/imported/viburnum_bush_bare_T_viburnum_bush_bare_normal.png-e337fe721d2278e7485616fd230de393.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=4
 compress/high_quality=false
 compress/lossy_quality=0.7
-compress/uastc_level=0
-compress/rdo_quality_loss=0.0
+compress/uastc_level=1
+compress/rdo_quality_loss=1.0
 compress/hdr_compression=1
 compress/normal_map=1
 compress/channel_pack=0

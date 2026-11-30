@@ -19,7 +19,7 @@ GLOBS = ["textures/polyhaven/*.jpg", "assets/*/textures/*.png", "assets/*/textur
          "assets/chips/*.png", "assets/leaves/*.png", "assets/berry_bush/*.png",
          "assets/build/*/*.png", "assets/build/*/*.jpg", "assets/fx/*.webp",
          "assets/truck/*.jpg", "assets/power/*.jpg", "assets/power/*_impostor.png", "assets/univ/*.jpg", "assets/obelisk/*.jpg",
-         "assets/understory/*.png", "assets/debris/*.png", "assets/crystal/crystal_bits.png"]
+         "assets/understory/*.png", "assets/cow/*.jpg", "assets/debris/*.png", "assets/crystal/crystal_bits.png"]
 changed = 0
 for g in GLOBS:
     for tex in sorted(ROOT.glob(g)):
@@ -43,6 +43,15 @@ for g in GLOBS:
                 "process/fix_alpha_border": "true"}
         if effects:
             want["compress/lossy_quality"] = "0.85"
+        # NORMAL MAPS GO AS BASIS UNIVERSAL (the user: "dont change resolution, do
+        # change compression"): block compression keeps a normal map at a full byte
+        # a texel on disk, once per platform; Basis is one file for all of them, rate-
+        # distortion tuned and squeezed, about half the size, and turned into each
+        # GPU's own format as it loads.
+        if normal:
+            want["compress/mode"] = "4"
+            want["compress/uastc_level"] = "1"
+            want["compress/rdo_quality_loss"] = "1.0"
         for k, v in want.items():
             s, n = re.subn(r"(?m)^%s=.*$" % re.escape(k), "%s=%s" % (k, v), s)
             if not n:

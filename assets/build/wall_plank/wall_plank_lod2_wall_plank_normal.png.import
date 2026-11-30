@@ -3,11 +3,9 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c0ewjt5a1yjrj"
-path.s3tc="res://.godot/imported/wall_plank_lod2_wall_plank_normal.png-d6b914bef73afc68b1145906d0edb0f5.s3tc.ctex"
-path.etc2="res://.godot/imported/wall_plank_lod2_wall_plank_normal.png-d6b914bef73afc68b1145906d0edb0f5.etc2.ctex"
+path="res://.godot/imported/wall_plank_lod2_wall_plank_normal.png-d6b914bef73afc68b1145906d0edb0f5.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
 "md5": "42de2ee9059474bdd6e3ef058dda1768"
@@ -16,15 +14,15 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/build/wall_plank/wall_plank_lod2_wall_plank_normal.png"
-dest_files=["res://.godot/imported/wall_plank_lod2_wall_plank_normal.png-d6b914bef73afc68b1145906d0edb0f5.s3tc.ctex", "res://.godot/imported/wall_plank_lod2_wall_plank_normal.png-d6b914bef73afc68b1145906d0edb0f5.etc2.ctex"]
+dest_files=["res://.godot/imported/wall_plank_lod2_wall_plank_normal.png-d6b914bef73afc68b1145906d0edb0f5.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=4
 compress/high_quality=false
 compress/lossy_quality=0.7
-compress/uastc_level=0
-compress/rdo_quality_loss=0.0
+compress/uastc_level=1
+compress/rdo_quality_loss=1.0
 compress/hdr_compression=1
 compress/normal_map=1
 compress/channel_pack=0

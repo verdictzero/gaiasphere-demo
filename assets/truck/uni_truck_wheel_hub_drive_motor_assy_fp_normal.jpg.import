@@ -3,11 +3,9 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c6iaouqbnofpk"
-path.s3tc="res://.godot/imported/uni_truck_wheel_hub_drive_motor_assy_fp_normal.jpg-fd45840903fcb02fb2d4be2c03aa62d6.s3tc.ctex"
-path.etc2="res://.godot/imported/uni_truck_wheel_hub_drive_motor_assy_fp_normal.jpg-fd45840903fcb02fb2d4be2c03aa62d6.etc2.ctex"
+path="res://.godot/imported/uni_truck_wheel_hub_drive_motor_assy_fp_normal.jpg-fd45840903fcb02fb2d4be2c03aa62d6.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
 "md5": "0d21a6e12a1dad9f07bff27c0f98d99f"
@@ -16,15 +14,15 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/truck/uni_truck_wheel_hub_drive_motor_assy_fp_normal.jpg"
-dest_files=["res://.godot/imported/uni_truck_wheel_hub_drive_motor_assy_fp_normal.jpg-fd45840903fcb02fb2d4be2c03aa62d6.s3tc.ctex", "res://.godot/imported/uni_truck_wheel_hub_drive_motor_assy_fp_normal.jpg-fd45840903fcb02fb2d4be2c03aa62d6.etc2.ctex"]
+dest_files=["res://.godot/imported/uni_truck_wheel_hub_drive_motor_assy_fp_normal.jpg-fd45840903fcb02fb2d4be2c03aa62d6.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=4
 compress/high_quality=false
 compress/lossy_quality=0.7
-compress/uastc_level=0
-compress/rdo_quality_loss=0.0
+compress/uastc_level=1
+compress/rdo_quality_loss=1.0
 compress/hdr_compression=1
 compress/normal_map=1
 compress/channel_pack=0
