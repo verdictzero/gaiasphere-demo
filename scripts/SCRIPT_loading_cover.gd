@@ -184,6 +184,8 @@ func _process(delta: float) -> void:
 			_face.modulate.a = _black.color.a
 			if _left <= 0.0:
 				_phase = DONE
+				# (What the title read ahead has been taken by now by what wanted it.)
+				TitleMenu.held.clear()
 				queue_free()
 
 

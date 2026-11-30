@@ -1244,6 +1244,13 @@ func _process(_dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or _layers.is_empty() or not CliffRocks.laid_out:
 		return
+	# NOT WHILE THE LOADING SCREEN PLANTS EVERYTHING (prefill_step): each tile
+	# drained made every layer look again, and a look while hundreds of tiles
+	# arrive is a fifth of a second a frame (measured, tests/TIME_loading.gd):
+	# the loading screen's spinner stuck for most of a minute. The planting takes
+	# them all in at once when it is done, and the layers look then.
+	if _prefill_group >= 0 and not _prefilled:
+		return
 	_drain(24)
 	var at := cam.global_position
 	for li in _layers.size():

@@ -52,6 +52,11 @@ static var pending_load := false
 
 var _front := false               # the title by itself: no island behind it
 var _going_detail := ""
+const PRELOAD_LIST := "res://data/preload_list.txt"
+var _ahead: PackedStringArray = []
+## What was read ahead, held until the game's own parts have taken it from the
+## cache (a resource nobody holds is let go): emptied by the loading cover.
+static var held: Array[Resource] = []
 const SETTING_UP := "Setting up the world"
 var _going := false               # ... and START pressed: the game being read in
 var _auto := false                # in the game, come from the title: opens by itself
@@ -160,8 +165,20 @@ func _process(delta: float) -> void:
 	if _going:
 		var read := []
 		var status := ResourceLoader.load_threaded_get_status(GAME, read)
-		if not read.is_empty() and status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			_going_detail = "Reading the game  %d%%" % int(float(read[0]) * 100.0)
+		var sum := float(read[0]) if not read.is_empty() else 0.0
+		var waiting := status == ResourceLoader.THREAD_LOAD_IN_PROGRESS
+		for path in _ahead:
+			var got := []
+			var st := ResourceLoader.load_threaded_get_status(path, got)
+			if st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				waiting = true
+				sum += float(got[0]) if not got.is_empty() else 0.0
+			else:
+				sum += 1.0
+		if waiting:
+			_going_detail = "Reading the game  %d%%" % int(100.0 * sum / float(1 + _ahead.size()))
+			if status == ResourceLoader.THREAD_LOAD_LOADED:
+				status = ResourceLoader.THREAD_LOAD_IN_PROGRESS
 		if status == ResourceLoader.THREAD_LOAD_LOADED and _going_detail != SETTING_UP:
 			# (Said and drawn before the scene goes in: putting it in the tree
 			# holds the screen still while every part of the world sets itself up.)
@@ -169,6 +186,13 @@ func _process(delta: float) -> void:
 			_view.queue_redraw()
 			return
 		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			held.clear()
+			for path in _ahead:
+				if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_LOADED:
+					var r := ResourceLoader.load_threaded_get(path)
+					if r != null:
+						held.append(r)
+			_ahead.clear()
 			set_process(false)
 			get_tree().change_scene_to_packed(ResourceLoader.load_threaded_get(GAME) as PackedScene)
 			return
@@ -235,9 +259,19 @@ func _enter(with_save: bool) -> void:
 	if _going:
 		return
 	_leave_options()
-	if ResourceLoader.load_threaded_request(GAME) != OK:
+	if ResourceLoader.load_threaded_request(GAME, "", true) != OK:
 		_say("THE GAME COULD NOT BE READ")
 		return
+	# AND WHAT THE GAME'S PARTS READ AS THEY SET THEMSELVES UP (models, 4K
+	# textures: seconds of it), read now on other threads while the spinner
+	# goes round, so their own load() finds them waiting (tests/LIST_preload.gd).
+	_ahead.clear()
+	var list := FileAccess.get_file_as_string(PRELOAD_LIST)
+	for line in list.split("\n", false):
+		var path := line.strip_edges()
+		if path != "" and ResourceLoader.exists(path) \
+				and ResourceLoader.load_threaded_request(path, "", true) == OK:
+			_ahead.append(path)
 	_going = true
 	entering = true
 	pending_load = with_save
