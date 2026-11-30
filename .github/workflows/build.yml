@@ -61,10 +61,14 @@ jobs:
       - name: Build
         run: tools/build.sh all
 
+      # Only for a build that is not released (the release holds the files),
+      # and for a day: these count against the account's Actions storage.
       - name: Keep the zips
+        if: ${{ !(github.event_name == 'push' || inputs.release) }}
         uses: actions/upload-artifact@v4
         with:
           name: VES27
+          retention-days: 1
           path: |
             build/VES27_*.zip
             build/VES27_android.apk
