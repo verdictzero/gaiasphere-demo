@@ -81,7 +81,7 @@ const KIT := [
 ]
 const TILE := 256.0
 const LOD_BAND := 0.12
-const CACHE_VERSION := 21   # (the layout; how it is drawn is not kept)
+const CACHE_VERSION := 22   # (the layout; how it is drawn is not kept)
 ## Past this every rock in a square is drawn in ONE draw, as the simplest shard
 ## (at this distance one broken column is as good as another): a draw a square,
 ## not one for every kind of rock in it.
@@ -97,7 +97,10 @@ const BLOCK_LOD1 := 700
 ## And in its first: the block as handed over is 6,724.
 const BLOCK_LOD0 := 1000
 ## Of the places on a wall, the share that also get a few shards in front.
-const SHARD_SHARE := 0.25
+## (NONE NOW: the user, "let's remove those shards entirely from the game". The
+## walls are the block and the old kit; the shards' shapes are still made, as
+## the first numbers of the kinds, and none is placed.)
+const SHARD_SHARE := 0.0
 
 var _field: IslandField
 var _meshes: Array = []    # shard -> [lod meshes]
@@ -438,7 +441,7 @@ func _layout(field: IslandField) -> Array:
 					out.append([SHARDS + kit, Transform3D(kb.scaled_local(Vector3(kx, ks, kz)), Vector3(kat.x, ky, kat.y)), turf])
 			# And at some, a cluster of shards in front: the back of it in the wall and
 			# over its top, the front shorter and leaning out, overlapping.
-			if rng.randf() > SHARD_SHARE:
+			if rng.randf() >= SHARD_SHARE:
 				continue
 			for c in rng.randi_range(cluster.x, cluster.y):
 				var row := rng.randf()                  # 0 at the wall, 1 at the front
