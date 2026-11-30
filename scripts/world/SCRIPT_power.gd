@@ -351,6 +351,8 @@ var _dark_lamp := {}              # a lit material -> the same with its glow off
 var _step_left := 0.0
 var _sun_wait := 0.0
 var _plug_ghost: MeshInstance3D
+var _marked: Line                 # the line outlined now (`_mark_line`)
+var _mark_mat: StandardMaterial3D
 var _hose_mat: StandardMaterial3D
 var _univ_mats := {}              # a UNIV key -> its line's material
 static var _univ_glass: ShaderMaterial
@@ -2740,6 +2742,7 @@ func aim(kind: String, from: Vector3, dir: Vector3) -> Dictionary:
 func _say() -> void:
 	var cam := get_viewport().get_camera_3d()
 	var text := ""
+	var picked: Line = null       # the line looked at, that using or a right click would act on
 	if cam != null and not _menus():
 		var from := cam.global_position
 		var dir := -cam.global_basis.z
@@ -2753,6 +2756,7 @@ func _say() -> void:
 				text = "SWITCH THE %s %s" % [String(KINDS[(plan["dev"] as Dev).kind]["name"]), "OFF" if (plan["dev"] as Dev).on else "ON"]
 			"take":
 				text = "TAKE THE PLUG   ·   RIGHT CLICK: TAKE THE %s UP" % name_of(plan["cable"] as Line)
+				picked = plan["cable"] as Line
 			"drop":
 				text = "PUT THE PLUG DOWN   ·   TURN: COIL THE %s UP" % name_of(_carry)
 		# THE GHOST OF THE PLUG, where using would put it: in the socket looked at,
@@ -2768,7 +2772,8 @@ func _say() -> void:
 		# at the sides of the screen are for.)
 	if text == "" and cam != null and not _menus() and not carrying() and holding() == "" \
 			and cable_at(cam.global_position, -cam.global_basis.z) != null:
-		text = "RIGHT CLICK: TAKE THE %s UP" % name_of(cable_at(cam.global_position, -cam.global_basis.z))
+		picked = cable_at(cam.global_position, -cam.global_basis.z)
+		text = "RIGHT CLICK: TAKE THE %s UP" % name_of(picked)
 	# A panel in hand: how much sun there is where it would stand.
 	if text == "" and holding() == "solar_panel" and not _plan.is_empty() and bool(_plan["free"]):
 		_ghost_sun_wait -= get_process_delta_time()
@@ -2782,8 +2787,35 @@ func _say() -> void:
 		text = "PUMP MUST BE SUBMERGED"
 	if cam == null or _menus():
 		_show_ghost_plug(Transform3D.IDENTITY, false)
+	_mark_line(picked)
 	_hint.text = text
 	_hint.visible = text != ""
+
+
+## THE LINE THAT CAN BE TAKEN HOLD OF IS OUTLINED (the user: "an orange
+## hologram outline for hoses you can select / manipulate"): the hose or cable
+## looked at, and its plugs, in a see-through orange shell a little bigger than
+## itself, for as long as it is the one a use or a right click would act on.
+func _mark_line(line: Line) -> void:
+	if line == _marked:
+		return
+	if _mark_mat == null:
+		_mark_mat = Building._ghost_material(Color(1.0, 0.55, 0.08, 0.55))
+		_mark_mat.grow = true
+		_mark_mat.grow_amount = 0.014
+	for pair: Array in [[_marked, null], [line, _mark_mat]]:
+		var of: Line = pair[0]
+		if of == null or not cables.has(of) or not is_instance_valid(of.node):
+			continue
+		of.node.material_overlay = pair[1]
+		for plug: Node in of.plugs:
+			if not is_instance_valid(plug):
+				continue
+			if plug is GeometryInstance3D:
+				(plug as GeometryInstance3D).material_overlay = pair[1]
+			for part: Node in plug.find_children("*", "GeometryInstance3D", true, false):
+				(part as GeometryInstance3D).material_overlay = pair[1]
+	_marked = line
 
 
 func _show_ghost_plug(at: Transform3D, shown := true) -> void:

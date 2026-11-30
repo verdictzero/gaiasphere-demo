@@ -38,7 +38,7 @@ const THUMB := [
 	{"action": &"wv_attack", "at": Vector2(-190, -235), "r": 94.0, "kind": "hold", "label": "USE", "main": true},
 	{"action": &"wv_up", "at": Vector2(-400, -150), "r": 70.0, "kind": "hold", "label": "JUMP"},
 	{"action": &"wv_run", "at": Vector2(-150, -450), "r": 60.0, "kind": "toggle", "label": "RUN"},
-	{"action": &"wv_down", "at": Vector2(-370, -330), "r": 60.0, "kind": "hold", "label": "DOWN", "aloft": true},
+	{"action": &"wv_down", "at": Vector2(-370, -330), "r": 60.0, "kind": "toggle", "label": "DOWN", "aloft": true},
 ]
 # THE MENU BUTTONS, top to bottom down the left edge (see `_row_rect`): action
 # and label. Each is a tap.
@@ -303,6 +303,16 @@ func _process(delta: float) -> void:
 		for touch in _held:
 			Input.action_release(THUMB[_held[touch]]["action"])
 		_held.clear()
+	# DOWN IS A SWITCH (the user: "so the player doesn't have to hold it down to
+	# dive"): touched, it stays on, and the diver goes on down, until it is
+	# touched again, or UP is, or there is no longer anything to go down in.
+	if _on.get(&"wv_down", false):
+		var rising := false
+		for touch in _held:
+			rising = rising or THUMB[_held[touch]]["action"] == &"wv_up"
+		if rising or not _aloft() or _menu_open():
+			_on[&"wv_down"] = false
+			Input.action_release(&"wv_down")
 	for i in _tapped.keys():
 		_tapped[i] = float(_tapped[i]) - delta
 		if float(_tapped[i]) <= 0.0:
