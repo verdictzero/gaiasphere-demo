@@ -168,6 +168,7 @@ class Dev extends RefCounted:
 	var on := true                # its switch (see SWITCHED; the fusion reactor is set down off)
 	var temp := 20.0              # the fusion reactor: its temperature, degrees
 	var steam: Array = []         # ... the jets of steam it lets off, near its limit
+	var hot: Array = []           # ... its meshes, that glow with its heat
 
 
 ## A line: its two ends (each {"dev", "socket"}, or {"hand"}, or {"at"} lying
@@ -213,12 +214,14 @@ static var _univ_glass: ShaderMaterial
 static var _univ_water: ShaderMaterial
 static var _univ_globe: ShaderMaterial
 static var _univ_core: ShaderMaterial
+static var _heat_mat: ShaderMaterial    # the fusion reactor's glow from the foot up (SHADER_reactor_heat)
 static var _univ_meshes := {}     # a UNIV key -> its connector's mesh
 var _switch_pane: Control
 var _tick := 0.0
 var _meters: Control
 var _meter_dev: Dev
 var _flare: LensFlare
+var _white: ColorRect             # the screen gone white in a fusion reactor's blast
 ## How near the eye a magic reactor's core light still throws shadows, metres.
 const SHADOW_NEAR := 30.0
 var _query: PhysicsRayQueryParameters3D
@@ -528,6 +531,14 @@ func set_down(kind: String, at: Transform3D) -> Dev:
 	dev.sockets = _socket_list(kind)
 	if kind == "univ_pump":
 		dev.wet = _half_under(at.origin, kind)
+	if kind == "univ_reactor":
+		# THE GLOW OF ITS HEAT laid over every part of it, from its foot up.
+		if _heat_mat == null:
+			_heat_mat = ShaderMaterial.new()
+			_heat_mat.shader = load("res://shaders/SHADER_reactor_heat.gdshader")
+		for mi: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
+			mi.material_overlay = _heat_mat
+			dev.hot.append(mi)
 	add_child(body)
 	body.global_transform = at
 	body.set_meta(&"power_device", true)
@@ -787,6 +798,15 @@ func _strain(dev: Dev) -> void:
 	var danger := clampf((dev.temp - reactor_melts_at * 0.55) / (reactor_melts_at * 0.45), 0.0, 1.0)
 	var model := dev.node.get_child(0) as Node3D
 	var heat := clampf((dev.temp - 420.0) / (reactor_melts_at - 420.0), 0.0, 1.0)
+	if absf(heat - float(dev.node.get_meta(&"heat", -1.0))) > 0.003:
+		dev.node.set_meta(&"heat", heat)
+		var foot := dev.node.global_position.y
+		var tall := float((KINDS[dev.kind]["box"][0] as Vector3).y)
+		for mi: MeshInstance3D in dev.hot:
+			if is_instance_valid(mi):
+				mi.set_instance_shader_parameter(&"heat", heat)
+				mi.set_instance_shader_parameter(&"foot", foot)
+				mi.set_instance_shader_parameter(&"tall", tall)
 	var lamp := dev.node.get_node_or_null(^"HeatGlow") as OmniLight3D
 	if heat > 0.03 and lamp == null:
 		lamp = OmniLight3D.new()
@@ -815,10 +835,13 @@ func _strain(dev: Dev) -> void:
 	var hard := danger * danger
 	model.position = Vector3(randf_range(-1, 1), randf_range(-0.4, 0.4), randf_range(-1, 1)) * 0.03 * hard
 	model.rotation = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * deg_to_rad(0.6) * hard
-	var wanted := 1 if danger < 0.4 else (2 if danger < 0.7 else 3)
+	# (One jet to begin with, SEVEN by the end: round its top and out of its sides.)
+	var wanted := 1 + mini(int(danger * 7.0), 6)
 	while dev.steam.size() < wanted:
-		var a := TAU * float(dev.steam.size()) / 3.0 + 0.6
-		var jet := Fx.spawn(dev.node, "steam_jet", Vector3(cos(a) * 1.0, 5.0, sin(a) * 1.0), 1.3)
+		var k := dev.steam.size()
+		var a := TAU * float(k) * 0.381966 + 0.6          # (each a golden turn round from the last)
+		var wide := 0.6 + 0.25 * float(k % 3)
+		var jet := Fx.spawn(dev.node, "steam_jet", Vector3(cos(a) * wide, 4.2 + 0.35 * float(k % 3), sin(a) * wide), 1.3)
 		if jet == null:
 			break
 		jet.rotation = Vector3(sin(a) * 0.5, 0, -cos(a) * 0.5)          # (leaning outward)
@@ -841,6 +864,7 @@ func detonate(reactor: Dev) -> void:
 	reactor.node.set_meta(&"gone_up", true)
 	var at := reactor.node.global_position
 	Blast.detonate(self, at)
+	_white_out(at)
 	var doomed := {}
 	for dev: Dev in devices:
 		if dev != reactor and dev.node.global_position.distance_to(at) <= blast_wrecks:
@@ -889,6 +913,51 @@ func detonate(reactor: Dev) -> void:
 			if vitals != null and not Vitals.debug:
 				get_tree().create_timer(2.2).timeout.connect(func() -> void:
 					vitals.call(&"hurt", 170.0 * near, "YOU WERE VAPORIZED"))
+
+
+## The parts joined to `dev` by lines, however far along (itself left out).
+func _network_of(dev: Dev) -> Array:
+	var seen := {dev: true}
+	var edge: Array = [dev]
+	var out: Array = []
+	while not edge.is_empty():
+		var from: Dev = edge.pop_back()
+		for sock: Dictionary in from.sockets:
+			var line: Variant = sock["cable"]
+			if line == null:
+				continue
+			for end: Dictionary in (line as Line).ends:
+				var other: Variant = end.get("dev")
+				if other != null and not seen.has(other):
+					seen[other] = true
+					out.append(other)
+					edge.append(other)
+	return out
+
+
+## THE SCREEN GOES WHITE (the user: "make screen turn bright white during fusion
+## explosion (fast fade to white)"): from wherever it is seen, a quick rise to
+## white, held a moment, then let go slowly. Full white within 150 metres of it,
+## less the further off, none past 600.
+func _white_out(at: Vector3) -> void:
+	var cam := get_viewport().get_camera_3d()
+	var far := cam.global_position.distance_to(at) if cam != null else 0.0
+	var peak := clampf(1.0 - (far - 150.0) / 450.0, 0.0, 1.0)
+	if peak <= 0.0:
+		return
+	if _white == null:
+		var top := CanvasLayer.new()
+		top.layer = 120
+		add_child(top)
+		_white = ColorRect.new()
+		_white.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_white.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_white.color = Color(1, 1, 1, 0)
+		top.add_child(_white)
+	var fade := create_tween()
+	fade.tween_property(_white, ^"color:a", peak, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	fade.tween_interval(0.45)
+	fade.tween_property(_white, ^"color:a", 0.0, 2.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 ## A part blown to bits: its own explosion (if `bang`), its pieces, the lines on
@@ -2070,6 +2139,49 @@ func _draw_meters() -> void:
 			rows.append(["TEMPERATURE", "%d° of %d°" % [int(dev.temp), int(reactor_melts_at)], share,
 					green if dev.temp < reactor_runs_at * 1.3 else (amber if share < 0.6 else red)])
 			rows.append(["STATE", dev.state.to_upper(), -1.0, green if dev.state == "running" else (red if dev.on else Color(1, 1, 1, 0.4))])
+			# ITS POWER NETWORK (the user: "add power network statistics to new
+			# fusion reactor"): everything joined to it by lines, and how it is doing.
+			var net := _network_of(dev)
+			var powered := 0
+			var cells: Array = []
+			var tanks: Array = []
+			var pumps := 0
+			var pumping := 0
+			for part: Dev in net:
+				powered += 1 if part.has.has("u_power") else 0
+				match part.kind:
+					"univ_battery":
+						cells.append(part)
+					"univ_tank":
+						tanks.append(part)
+					"univ_pump":
+						pumps += 1
+						pumping += 1 if part.state == "pumping" else 0
+			var outs := 0
+			var used := 0
+			for sock: Dictionary in dev.sockets:
+				if String(sock["role"]) == "out":
+					outs += 1
+					used += 1 if sock["cable"] != null else 0
+			rows.append(["NETWORK", "%d PARTS   ·   %d LINES OUT OF %d" % [net.size(), used, outs], -1.0, blue])
+			rows.append(["POWERED", "%d OF %d" % [powered, net.size()] if not net.is_empty() else "NOTHING ON IT",
+					float(powered) / float(net.size()) if not net.is_empty() else -1.0, green])
+			if not cells.is_empty():
+				var stored := 0.0
+				var charging := 0
+				for cell: Dev in cells:
+					stored += cell.fill
+					charging += 1 if cell.state == "charging" else 0
+				rows.append(["STORED", "%d%%   ·   %d OF %d CHARGING" % [int(round(stored / float(cells.size()) * 100.0)), charging, cells.size()],
+						stored / float(cells.size()), green])
+			if not tanks.is_empty():
+				var held := 0.0
+				for tank: Dev in tanks:
+					held += tank.fill
+				rows.append(["WATER HELD", "%d%%   ·   %d TANK%s" % [int(round(held / float(tanks.size()) * 100.0)), tanks.size(), "" if tanks.size() == 1 else "S"],
+						held / float(tanks.size()), blue])
+			if pumps > 0:
+				rows.append(["PUMPS", "%d OF %d PUMPING" % [pumping, pumps], float(pumping) / float(pumps), blue])
 			rows.append(["COOLANT", "WATER REACHING IT" if dev.has.has("u_water") else "NONE", -1.0, blue if dev.has.has("u_water") else red])
 			rows.append(["GIVING", ("POWER  STEAM  WASTE" if dev.has.has("u_water") else "POWER") if dev.on else "NOTHING", -1.0, green])
 	var row_h := 40.0 * k
