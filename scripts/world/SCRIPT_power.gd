@@ -82,10 +82,6 @@ extends Node3D
 @export var lamp_draw := 1.0
 ## What a turret draws, armed, day and night.
 @export var ciws_draw := 2.0
-## A test article's glass tube: the share of it that fills in a second with water
-## reaching it, and that drains in a second without.
-@export var tube_fills := 0.11
-@export var tube_drains := 0.07
 ## A battery unit: how much of itself it takes on a second with power coming
 ## in, and gives up a second feeding a line with none.
 @export var unit_charges := 0.02
@@ -142,12 +138,8 @@ const HOSE := "hose"
 #   THE SOURCE BOX   three output plates: a source of all four, without end, to
 #                    whatever is plugged into any of them. (A test piece: it
 #                    stands in for whatever will make these things.)
-#   THE TEST ARTICLE one input plate, one output plate, and a GLASS TUBE on
-#                    top. Whatever reaches its input it passes on from its
-#                    output, all four alike, so articles can be strung in a
-#                    row; and WATER reaching its input FILLS THE TUBE, seen
-#                    rising in the glass, and drains out of it again when the
-#                    water stops (`_univ`, SHADER_tube_water).
+#   (THE TEST ARTICLE, a pass-through with a glass tube, is gone: the user,
+#   "you can also remove the test article". The tank unit has its glass.)
 #
 # The two kits do not join: an old cable does not go in a plate, nor a new
 # connector in an old socket. Everything else about a line (carrying it,
@@ -230,8 +222,6 @@ const KINDS := {
 	"univ_box": {"name": "SOURCE BOX", "stand": 0.5, "box": [Vector3(1.3, 1.0, 1.3), Vector3(0, 0, 0.073)],
 		"plates": [[Vector3(-1.25, 0, 0.146), Vector3(-1, 0, 0), "in"], [Vector3(1.25, 0, 0.146), Vector3(1, 0, 0), "out"],
 			[Vector3(0, 0, -1.104), Vector3(0, 0, -1), "out"], [Vector3(0, 0, 1.396), Vector3(0, 0, 1), "out"]]},
-	"univ_tube": {"name": "TEST ARTICLE", "stand": 0.596, "box": [Vector3(1.3, 4.56, 1.3), Vector3(0, 1.685, 0.03)],
-		"plates": [[Vector3(-1.25, 3.103, 0.099), Vector3(-1, 0, 0), "in"], [Vector3(1.27, 3.103, 0.099), Vector3(1, 0, 0), "out"]]},
 	# THE NEW EQUIPMENT on the same plates, each on the stand it was modelled on
 	# (its foot is the ground: no "stand" to lift it by).
 	#   THE PUMP UNIT     POWER reaching its input, and standing in water ("sunk":
@@ -248,6 +238,15 @@ const KINDS := {
 	#                     holding any, it gives WATER from its output.
 	"univ_tank": {"name": "TANK UNIT", "stand": 0.0, "box": [Vector3(1.5, 4.45, 1.5), Vector3(-0.13, 2.225, -0.13)],
 		"plates": [[Vector3(0, 3.006, 1.25), Vector3(0, 0, 1), "in"], [Vector3(1.25, 3.006, 0), Vector3(1, 0, 0), "out"]]},
+	#   THE FUSION REACTOR  switched on, it gives POWER from all four of its
+	#                     outputs; with WATER reaching it as well (its coolant)
+	#                     it gives STEAM and WASTE too. A plate in and a plate
+	#                     out on each side, a metre either way of the middle.
+	"univ_reactor": {"name": "FUSION REACTOR", "stand": 0.0, "box": [Vector3(3.0, 5.12, 4.78), Vector3(0, 2.56, 0)],
+		"plates": [[Vector3(-3.25, 2.506, 2.0), Vector3(-1, 0, 0), "in"], [Vector3(3.25, 2.506, -2.0), Vector3(1, 0, 0), "in"],
+			[Vector3(2.0, 2.506, 3.25), Vector3(0, 0, 1), "in"], [Vector3(-2.0, 2.506, -3.25), Vector3(0, 0, -1), "in"],
+			[Vector3(-3.25, 2.506, -2.0), Vector3(-1, 0, 0), "out"], [Vector3(3.25, 2.506, 2.0), Vector3(1, 0, 0), "out"],
+			[Vector3(-2.0, 2.506, 3.25), Vector3(0, 0, 1), "out"], [Vector3(2.0, 2.506, -3.25), Vector3(0, 0, -1), "out"]]},
 	"univ_junction": {"name": "JUNCTION UNIT", "stand": 0.0, "box": [Vector3(1.25, 2.5, 1.25), Vector3(0, 1.25, 0)],
 		"plates": [[Vector3(0, 3.006, 1.25), Vector3(0, 0, 1), "in"], [Vector3(-1.25, 3.006, 0), Vector3(-1, 0, 0), "out"],
 			[Vector3(0, 3.006, -1.25), Vector3(0, 0, -1), "out"], [Vector3(1.25, 3.006, 0), Vector3(1, 0, 0), "out"]]},
@@ -258,7 +257,7 @@ const KINDS := {
 ## the screen. All but the reactor are ON when set down. Off: a panel gives
 ## nothing, a battery neither takes nor gives, a light is dark, a turret stands
 ## down, a pump does not pump and a filter does not filter (water still passes).
-const SWITCHED := ["fusion_reactor", "solar_panel", "battery", "light_pole", "laser_ciws", "water_pump", "water_filter", "univ_pump", "univ_battery"]
+const SWITCHED := ["fusion_reactor", "solar_panel", "battery", "light_pole", "laser_ciws", "water_pump", "water_filter", "univ_pump", "univ_battery", "univ_reactor"]
 const PIECE_OF := {"fusion_reactor": "fusion_reactor", "water_pump": "water_pump", "water_filter": "water_filter", "water_junction": "water_junction", "water_tank": "water_tank"}
 ## How far out from a box's middle the floor of a socket is: the face is a metre
 ## out as the kit was made, the socket's well 0.2 deep, and the prongs' own holes
@@ -291,7 +290,7 @@ class Dev extends RefCounted:
 	var tilt: Node3D
 	var shaft: Node3D
 	var turn: Node3D              # the turret's head (its riser stands still)
-	var fill := 0.0               # a test article: how full its glass tube is, 0 to 1
+	var fill := 0.0               # a tank or battery unit: how full it is, 0 to 1
 	var has := {}                 # a universal part: what is reaching it now (the UNIV keys)
 	var sun := 1.0                # how much of the panel the sun reaches, 0..1
 	var flow := 0.0               # what it is giving the circuit now (taking from it, if under 0)
@@ -553,7 +552,7 @@ static func part(piece: String, with_impostor := true) -> Node3D:
 
 
 ## A part of the universal kit as it was modelled (assets/univ, made by
-## tools/build_univ_kit.py): its nodes as they are, and, on the test article, the tube made GLASS with
+## tools/build_univ_kit.py): its nodes as they are, and, on the tank unit, the tube made GLASS with
 ## the WATER in it: the tube's own shape again, a little smaller, cut off at the
 ## water's height (SHADER_tube_water; `_univ` sets the height).
 static func _univ_model(kind: String) -> Node3D:
@@ -749,7 +748,7 @@ func set_down(kind: String, at: Transform3D, charge := 0.0) -> Dev:
 	body.add_child(shape)
 	var dev := Dev.new()
 	dev.kind = kind
-	dev.on = kind != "fusion_reactor"
+	dev.on = kind != "fusion_reactor" and kind != "univ_reactor"
 	dev.node = body
 	dev.sockets = _socket_list(kind)
 	dev.charge = charge
@@ -940,14 +939,13 @@ func _glow(dev: Dev, heat: float) -> void:
 ## a part GIVES, from every OUTPUT plate, whatever reaches its INPUT plate
 ## (everything passes through every part, so they can be strung in a row) and
 ## whatever it makes itself (`_univ_makes`: a source box all four, a pump unit
-## water, a charged battery unit power); a line carries its one thing from the
+## water, a charged battery unit power, a running reactor power, and steam and
+## waste with water reaching it); a line carries its one thing from the
 ## port at one end to the port at the other. Worked outward until nothing more
 ## is reached (a part that comes to have power may then make something, and is
 ## gone over again). A line with a loose end carries nothing on.
 ##
-## AND THE GLASS TUBE: a test article with WATER reaching it fills (`tube_fills`
-## of the tube a second), and one whose water has stopped drains
-## (`tube_drains`), which is seen: `_univ_show`. THE BATTERY UNIT: charges with
+## THE TANK UNIT's glass shows how full it is (`_univ_show`). THE BATTERY UNIT: charges with
 ## power reaching it (`unit_charges`), and with none is run down by whatever
 ## power line is on its output and goes somewhere (`unit_spends`).
 func _univ(dt: float) -> void:
@@ -987,12 +985,9 @@ func _univ(dt: float) -> void:
 				passing.append(String(UNIV[key]["name"]).trim_suffix(" LINE"))
 		var reaching := "nothing reaching it" if passing.is_empty() else "passing " + ", ".join(passing).to_lower()
 		match dev.kind:
-			"univ_tube":
-				var was := dev.fill
-				dev.fill = clampf(dev.fill + (tube_fills if dev.has.has("u_water") else -tube_drains) * dt, 0.0, 1.0)
-				dev.pours = (dev.fill - was) / dt
-				dev.note = reaching
-				dev.state = "filling" if dev.pours > 0.001 else ("draining" if dev.pours < -0.001 else ("full" if dev.fill >= 1.0 else ("empty" if dev.fill <= 0.0 else "holding")))
+			"univ_reactor":
+				dev.state = "off" if not dev.on else ("running" if dev.has.has("u_water") else "running dry")
+				dev.note = {"off": "off", "running": "giving power, steam and waste", "running dry": "giving power   ·   no coolant water: no steam"}[dev.state]
 			"univ_pump":
 				dev.state = "off" if not dev.on else ("dry" if not dev.wet else ("pumping" if dev.has.has("u_power") else "no power"))
 				dev.note = {"off": "off", "dry": "not in the water", "pumping": "pumping water", "no power": "no power reaching it"}[dev.state]
@@ -1027,6 +1022,9 @@ func _univ_makes(dev: Dev, reaching: Dictionary) -> Dictionary:
 	match dev.kind:
 		"univ_box":
 			return {"u_power": true, "u_steam": true, "u_waste": true, "u_water": true}
+		"univ_reactor":
+			if dev.on:
+				return {"u_power": true, "u_steam": true, "u_waste": true} if reaching.has("u_water") else {"u_power": true}
 		"univ_pump":
 			if dev.on and dev.wet and reaching.has("u_power"):
 				return {"u_water": true}
@@ -1056,13 +1054,13 @@ func _univ_feeds(dev: Dev, key: String) -> bool:
 ## between the half seconds the flow is worked out in).
 func _univ_show(delta: float) -> void:
 	for dev: Dev in devices:
-		if dev.kind != "univ_tube" and dev.kind != "univ_tank":
+		if dev.kind != "univ_tank":
 			continue
 		var water := dev.node.find_child("Water", true, false) as MeshInstance3D
 		if water == null:
 			continue
 		var shown := float(water.get_meta(&"shown", dev.fill))
-		shown = move_toward(shown, dev.fill, maxf(tube_fills, tube_drains) * delta * 1.2)
+		shown = move_toward(shown, dev.fill, maxf(tank_unit_fills, tank_unit_drains) * delta * 1.2)
 		water.set_meta(&"shown", shown)
 		water.visible = shown > 0.002
 		# The tube as it stands in the world: from its foot to its top.
@@ -2595,10 +2593,16 @@ func _circuits(dt: float) -> void:
 		for part_w: Dev in plumbing:
 			part_w.lit = share
 			part_w.flow = -(pump_draw if part_w.kind == "water_pump" else filter_draw) * share
+		# A TURRET WIRED TO NOTHING POWERS ITSELF: the cables and the parts that
+		# fed it are no longer made (the user: "we can deprecate the old system
+		# of pumps wires etc now"), and it has no plate for the new kit's lines.
+		# One still wired into an old network draws on it as before.
+		var alone := (nets[key] as Array).size() == 1
 		for turret: Dev in turrets:
-			turret.flow = -ciws_draw * share if turret.on else 0.0
-			turret.lit = share if turret.on else 0.0
-			turret.state = "off" if not turret.on else ("armed" if share > 0.99 else ("short of power" if share > 0.01 else "no power"))
+			var got := 1.0 if alone else share
+			turret.flow = -ciws_draw * got if turret.on else 0.0
+			turret.lit = got if turret.on else 0.0
+			turret.state = "off" if not turret.on else ("armed" if got > 0.99 else ("short of power" if got > 0.01 else "no power"))
 		for lamp: Dev in lamps:
 			lamp.flow = -lamp_draw * share if dark and lamp.on else 0.0
 			lamp["lit"] = share if dark and lamp.on else 0.0
@@ -2978,11 +2982,10 @@ func _draw_meters() -> void:
 			for key: String in UNIV:
 				var name_of_it := String(UNIV[key]["name"]).trim_suffix(" LINE")
 				rows.append([name_of_it, "PASSING" if dev.has.has(key) else "NONE", -1.0, green if dev.has.has(key) else Color(1, 1, 1, 0.4)])
-		"univ_tube":
-			rows.append(["WATER", "%d%%   %s" % [int(round(dev.fill * 100.0)), dev.state.to_upper()], dev.fill, blue])
-			for key: String in UNIV:
-				var name_of_it := String(UNIV[key]["name"]).trim_suffix(" LINE")
-				rows.append([name_of_it, "PASSING" if dev.has.has(key) else "NONE", -1.0, green if dev.has.has(key) else Color(1, 1, 1, 0.4)])
+		"univ_reactor":
+			rows.append(["STATE", dev.state.to_upper(), -1.0, green if dev.state == "running" else (amber if dev.on else Color(1, 1, 1, 0.4))])
+			rows.append(["COOLANT", "WATER REACHING IT" if dev.has.has("u_water") else "NONE", -1.0, blue if dev.has.has("u_water") else red])
+			rows.append(["GIVING", ("POWER  STEAM  WASTE" if dev.has.has("u_water") else "POWER") if dev.on else "NOTHING", -1.0, green])
 	var system: Array = []
 	if not info.is_empty():
 		system.append(["SUPPLY", "%.1f of %.1f kW" % [info["made"], info["made_max"]], float(info["made"]) / maxf(float(info["made_max"]), 0.001) if float(info["made_max"]) > 0.0 else 0.0, green])
@@ -3140,21 +3143,26 @@ func restore(data: Dictionary) -> void:
 	for dev: Dev in devices:
 		(dev["node"] as Node).queue_free()
 	devices.clear()
+	# (A kind no longer made, the test article's, is left out: its lines' ends
+	# are by where it was in the list, so each saved part is kept a place for.)
+	var by_index: Array = []
 	for p: Dictionary in data.get("parts", []):
 		if not KINDS.has(String(p["kind"])):
+			by_index.append(null)
 			continue
 		var put := set_down(String(p["kind"]), p["at"], float(p.get("charge", 0.0)))
 		put.water = float(p.get("water", 0.0))
 		put.clean = float(p.get("clean", 0.0))
-		put.on = bool(p.get("on", String(p["kind"]) != "fusion_reactor"))
+		put.on = bool(p.get("on", String(p["kind"]) != "fusion_reactor" and String(p["kind"]) != "univ_reactor"))
 		put.temp = float(p.get("temp", 20.0))
 		put.fill = float(p.get("fill", 0.0))
+		by_index.append(put)
 	for line: Dictionary in data.get("cables", []):
 		var cable := _new_cable(bool(line.get("water", false)), String(line.get("kind", "")))
 		for e in 2:
 			var end: Dictionary = line["ends"][e]
-			if end.has("dev") and int(end["dev"]) >= 0 and int(end["dev"]) < devices.size():
-				_plug(cable, e, devices[int(end["dev"])], int(end["socket"]))
+			if end.has("dev") and int(end["dev"]) >= 0 and int(end["dev"]) < by_index.size() and by_index[int(end["dev"])] != null:
+				_plug(cable, e, by_index[int(end["dev"])], int(end["socket"]))
 			else:
 				cable["ends"][e] = {"at": end.get("at", Transform3D.IDENTITY)}
 		cable["pts"] = (line["pts"] as PackedVector3Array).duplicate()

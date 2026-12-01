@@ -1,11 +1,11 @@
 extends SceneTree
 
 # THE UNIVERSAL CONNECTOR KIT, by itself (no island: quick). A source box, and
-# two test articles in a row after it. What is checked: each plate's four
-# ports; a connector goes only in its own port (and no first-kit cable in any);
-# water from the box fills the first article's tube and, passed through, the
-# second's; steam passes through too; with the water line taken off the box the
-# tubes drain.
+# two tank units in a row after it. What is checked: each plate's four ports; a
+# connector goes only in its own port (and no first-kit cable in any); water
+# from the box fills the first tank and, passed on, the second; steam passes
+# through too; with the water line taken off the box the first feeds the second.
+# Then the new equipment, the fusion reactor, and the remove button.
 #
 #   godot --headless --path . --script res://tests/CHECK_univ.gd
 
@@ -71,8 +71,8 @@ func _new_parts() -> void:
 	var batt := _power.set_down("univ_battery", Transform3D(Basis(), Vector3(5, 0, 0)))
 	var pump := _power.set_down("univ_pump", Transform3D(Basis(), Vector3(10, 0, 0)))
 	var junc := _power.set_down("univ_junction", Transform3D(Basis(), Vector3(15, 0, 0)))
-	var one := _power.set_down("univ_tube", Transform3D(Basis(), Vector3(20, 0, 0)))
-	var two := _power.set_down("univ_tube", Transform3D(Basis(), Vector3(20, 0, 5)))
+	var one := _power.set_down("univ_tank", Transform3D(Basis(), Vector3(20, 0, 0)))
+	var two := _power.set_down("univ_tank", Transform3D(Basis(), Vector3(20, 0, 5)))
 	_power.set_process(false)
 	var outs := 0
 	for s: Dictionary in junc.sockets:
@@ -96,8 +96,8 @@ func _new_parts() -> void:
 	_check("the pump unit has power (through the battery unit) but stands dry: no water", pump.state == "dry" and not junc.has.has("u_water") and one.fill == 0.0, "(%s)" % pump.state)
 	pump.wet = true
 	_run(4.0)
-	_check("standing in water it pumps: water through the junction unit to both articles", pump.state == "pumping" and junc.has.has("u_water")
-			and one.fill > 0.3 and two.fill > 0.3, "(%.2f and %.2f)" % [one.fill, two.fill])
+	_check("standing in water it pumps: water through the junction unit to both tanks", pump.state == "pumping" and junc.has.has("u_water")
+			and one.fill > 0.08 and two.fill > 0.08, "(%.2f and %.2f)" % [one.fill, two.fill])
 	_check("and the battery unit is charging", batt.state == "charging" and batt.fill > 0.05, "(%s)" % batt.note)
 	var held := batt.fill
 	_power.coil(feed)
@@ -115,18 +115,53 @@ func _new_parts() -> void:
 	_check("and the battery unit runs out in the end", batt.fill == 0.0 and pump.state == "no power" and batt.state == "empty", "(%s)" % batt.note)
 	# THE TANK UNIT: filled from the box, then left to feed an article by itself.
 	var tank := _power.set_down("univ_tank", Transform3D(Basis(), Vector3(0, 0, 8)))
-	var last := _power.set_down("univ_tube", Transform3D(Basis(), Vector3(5, 0, 8)))
+	var last := _power.set_down("univ_tank", Transform3D(Basis(), Vector3(5, 0, 8)))
 	_power.set_process(false)
 	var supply := _line("u_water", box, tank)
 	_line("u_water", tank, last)
 	_run(10.0)
-	_check("a tank unit with water reaching it fills, and passes it on", tank.state == "filling" and tank.fill > 0.25 and last.fill > 0.5, "(%s)" % tank.note)
+	_check("a tank unit with water reaching it fills, and passes it on", tank.state == "filling" and tank.fill > 0.25 and last.fill > 0.25, "(%s)" % tank.note)
 	_power.coil(supply)
 	_run(6.0)
-	_check("its supply taken off, it feeds the article from what it holds", tank.state == "draining" and last.has.has("u_water"), "(%s)" % tank.note)
+	_check("its supply taken off, it feeds the next tank from what it holds", tank.state == "draining" and last.has.has("u_water"), "(%s)" % tank.note)
 	_run(60.0)
 	_check("until it is empty", tank.fill == 0.0 and not last.has.has("u_water") and tank.state == "empty")
 	_last = last
+	_reactor()
+
+
+## THE FUSION REACTOR: a plate in and a plate out on each side; set down off;
+## on, power from its outputs; with water reaching it, steam and waste too.
+func _reactor() -> void:
+	var r := _power.set_down("univ_reactor", Transform3D(Basis(), Vector3(-12, 0, 0)))
+	var cell := _power.set_down("univ_battery", Transform3D(Basis(), Vector3(-12, 0, 8)))
+	var store := _power.set_down("univ_tank", Transform3D(Basis(), Vector3(-12, 0, -8)))
+	var vent := _power.set_down("univ_tank", Transform3D(Basis(), Vector3(-18, 0, 0)))
+	_power.set_process(false)
+	var outs := 0
+	for sock: Dictionary in r.sockets:
+		outs += 1 if String(sock["role"]) == "out" else 0
+	_check("a fusion reactor has eight plates, four of them outputs", r.sockets.size() == 32 and outs == 16, "(%d, %d out)" % [r.sockets.size(), outs])
+	var clear := true
+	for i in r.sockets.size():
+		var at: Transform3D = _power.call(&"_socket_world", r, i)
+		var off := at.origin - r.node.global_position
+		clear = clear and off.y > 1.0 and off.y < 1.5 and Vector2(off.x, off.z).length() > 1.5
+	_check("its ports are on its plates, at its sides, a metre and a quarter up", clear)
+	_line("u_power", r, cell)
+	_line("u_steam", r, vent)
+	_run(2.0)
+	_check("set down off: it gives nothing", r.state == "off" and not cell.has.has("u_power"))
+	r.on = true
+	_run(2.0)
+	_check("switched on, power from it charges a battery unit", r.state == "running dry" and cell.has.has("u_power") and cell.state == "charging", "(%s)" % r.note)
+	_check("with no water reaching it, no steam", not vent.has.has("u_steam"))
+	var box := _power.set_down("univ_box", Transform3D(Basis(), Vector3(-12, 0, -16)))
+	_power.set_process(false)
+	_line("u_water", box, store)
+	_line("u_water", store, r)
+	_run(2.0)
+	_check("with water reaching it (through a tank), steam as well", r.state == "running" and vent.has.has("u_steam"), "(%s)" % r.note)
 
 
 func _removing() -> void:
@@ -152,13 +187,13 @@ func _process(_d: float) -> bool:
 	if _step != 3:
 		return false
 	_box = _power.set_down("univ_box", Transform3D(Basis(), Vector3.ZERO))
-	_one = _power.set_down("univ_tube", Transform3D(Basis(), Vector3(4, 0, 0)))
-	_two = _power.set_down("univ_tube", Transform3D(Basis(), Vector3(8, 0, 0)))
+	_one = _power.set_down("univ_tank", Transform3D(Basis(), Vector3(4, 0, 0)))
+	_two = _power.set_down("univ_tank", Transform3D(Basis(), Vector3(8, 0, 0)))
 	_power.set_process(false)
 	var outs := 0
 	for s: Dictionary in _box.sockets:
 		outs += 1 if String(s["role"]) == "out" else 0
-	_check("the box has four plates of four ports, three of them outputs; an article one in and one out",
+	_check("the box has four plates of four ports, three of them outputs; a tank one in and one out",
 			_box.sockets.size() == 16 and outs == 12 and _one.sockets.size() == 8, "(%d ports, %d out)" % [_box.sockets.size(), outs])
 	# A connector in a port that is not its own, and a first-kit cable in a plate: neither goes.
 	var steam: Power.Line = _power.call(&"_new_cable", false, "u_steam")
@@ -170,22 +205,22 @@ func _process(_d: float) -> bool:
 	_power.coil(steam)
 	_power.coil(old)
 	_run(2.0)
-	_check("nothing plugged in: the tubes are empty, nothing reaches them", _one.fill == 0.0 and _one.has.is_empty(), "(%s)" % _one.note)
+	_check("nothing plugged in: the tanks are empty, nothing reaches them", _one.fill == 0.0 and _one.has.is_empty(), "(%s)" % _one.note)
 	_water = _line("u_water", _box, _one)
 	_line("u_water", _one, _two)
 	_line("u_steam", _box, _one)
 	_run(4.0)
-	_check("water from the box: the first article's tube is filling, and so (passed through) is the second's",
-			_one.fill > 0.3 and _two.fill > 0.3 and _one.state == "filling", "(%.2f and %.2f; %s)" % [_one.fill, _two.fill, _one.note])
+	_check("water from the box: the first tank is filling, and so (passed on) is the second",
+			_one.fill > 0.08 and _two.fill > 0.08 and _one.state == "filling", "(%.2f and %.2f; %s)" % [_one.fill, _two.fill, _one.note])
 	_check("steam reaches the first and is not passed where there is no line for it", _one.has.has("u_steam") and not _two.has.has("u_steam"))
-	_run(10.0)
+	_run(40.0)
 	_check("and they fill to the top and stop", _one.fill == 1.0 and _two.fill == 1.0 and _one.state == "full", "(%s)" % _one.state)
 	_power.coil(_water)
 	_run(4.0)
-	_check("the water line off the box: both tubes are draining", _one.fill < 0.9 and _two.fill < 0.9 and _one.state == "draining" and not _one.has.has("u_water"),
-			"(%.2f and %.2f)" % [_one.fill, _two.fill])
-	_run(20.0)
-	_check("and they empty", _one.fill == 0.0 and _two.fill == 0.0 and _one.state == "empty")
+	_check("the water line off the box: the first tank drains into the second, which holds", _one.fill < 0.99 and _one.state == "draining"
+			and not _one.has.has("u_water") and _two.has.has("u_water") and _two.fill == 1.0, "(%.2f and %.2f)" % [_one.fill, _two.fill])
+	_run(100.0)
+	_check("until the first is empty", _one.fill == 0.0 and _one.state == "empty" and not _two.has.has("u_water"))
 	# Saved and put back: the parts, the lines and what they are.
 	_one.fill = 0.4
 	var kept := _power.saved()
@@ -193,7 +228,7 @@ func _process(_d: float) -> bool:
 	var kinds := {}
 	for line: Power.Line in _power.cables:
 		kinds[line.kind] = int(kinds.get(line.kind, 0)) + 1
-	_check("saved and put back: three parts, a water line and a steam line as they were, the tube as full as it was",
+	_check("saved and put back: three parts, a water line and a steam line as they were, the tank as full as it was",
 			_power.devices.size() == 3 and int(kinds.get("u_water", 0)) == 1 and int(kinds.get("u_steam", 0)) == 1
 			and is_equal_approx((_power.devices[1] as Power.Dev).fill, 0.4), "(%s)" % kinds)
 	_new_parts()

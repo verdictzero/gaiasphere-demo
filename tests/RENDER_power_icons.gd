@@ -8,8 +8,8 @@ extends SceneTree
 
 const ITEMS := ["solar_panel", "battery", "junction", "light_pole", "cable", "laser_ciws",
 	"water_pump", "water_filter", "water_junction", "water_tank", "hose", "fusion_reactor",
-	"univ_box", "univ_tube", "uc_power", "uc_steam", "uc_waste", "uc_water",
-	"univ_pump", "univ_battery", "univ_junction", "univ_tank"]
+	"univ_box", "uc_power", "uc_steam", "uc_waste", "uc_water",
+	"univ_pump", "univ_battery", "univ_junction", "univ_tank", "univ_reactor"]
 
 var _i := 0
 var _port: SubViewport

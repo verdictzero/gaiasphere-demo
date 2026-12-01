@@ -135,7 +135,6 @@ res://assets/ui/item_univ_box.png
 res://assets/ui/item_univ_junction.png
 res://assets/ui/item_univ_pump.png
 res://assets/ui/item_univ_tank.png
-res://assets/ui/item_univ_tube.png
 res://assets/ui/item_wall.png
 res://assets/ui/item_water_filter.png
 res://assets/ui/item_water_junction.png

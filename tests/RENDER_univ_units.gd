@@ -79,7 +79,7 @@ func _process(_d: float) -> bool:
 		var batt := _power.set_down("univ_battery", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-3.2, 0, 0.3)))
 		_pump = _power.set_down("univ_pump", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(0.6, 0, 0)))
 		var junc := _power.set_down("univ_junction", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(3.6, 0, 0)))
-		var one := _power.set_down("univ_tube", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(3.6, 0, -3.0)))
+		var one := _power.set_down("univ_tank", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(3.6, 0, -3.0)))
 		var two := _power.set_down("univ_tank", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(6.6, 0, 0)))
 		two.fill = 0.6
 		_line("u_power", box, batt)
@@ -87,6 +87,14 @@ func _process(_d: float) -> bool:
 		_line("u_water", _pump, junc)
 		_line("u_water", junc, one)
 		_line("u_water", junc, two)
+		# THE FUSION REACTOR, off to one side: its power out to the battery unit,
+		# its coolant in from the junction unit, its steam to a tank.
+		var reactor := _power.set_down("univ_reactor", Transform3D(Basis(), Vector3(-6.0, 0, -8.0)))
+		reactor.on = true
+		var steam := _power.set_down("univ_tank", Transform3D(Basis(), Vector3(-1.5, 0, -9.5)))
+		_line("u_power", reactor, batt)
+		_line("u_water", junc, reactor)
+		_line("u_steam", reactor, steam)
 		_cam.look_at_from_position(Vector3(0.5, 4.2, 11.5), Vector3(0, 1.3, 0))
 	if _n > 3:
 		_pump.wet = true
@@ -99,5 +107,13 @@ func _process(_d: float) -> bool:
 		_cam.look_at_from_position(Vector3(5.2, 2.6, 5.5), Vector3(5.6, 1.9, 0))
 	if _n == 440:
 		root.get_texture().get_image().save_png("res://renders/univ_units_2.png")
+		_cam.fov = 60.0
+		_cam.look_at_from_position(Vector3(-0.5, 5.0, -1.0), Vector3(-6.0, 2.0, -8.0))
+	if _n == 450:
+		root.get_texture().get_image().save_png("res://renders/univ_units_3.png")
+		_cam.fov = 45.0
+		_cam.look_at_from_position(Vector3(-9.5, 2.4, -3.0), Vector3(-7.6, 1.3, -6.8))
+	if _n == 460:
+		root.get_texture().get_image().save_png("res://renders/univ_units_4.png")
 		return true
 	return false

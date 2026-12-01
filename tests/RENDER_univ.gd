@@ -78,8 +78,8 @@ func _process(_d: float) -> bool:
 	_n += 1
 	if _n == 3:
 		_box = _power.set_down("univ_box", Transform3D(Basis(), Vector3(-3.2, 0, 0)))
-		_one = _power.set_down("univ_tube", Transform3D(Basis(), Vector3(0, 0, 0)))
-		_two = _power.set_down("univ_tube", Transform3D(Basis(), Vector3(3.2, 0, 0)))
+		_one = _power.set_down("univ_tank", Transform3D(Basis(), Vector3(0, 0, 0)))
+		_two = _power.set_down("univ_tank", Transform3D(Basis(), Vector3(3.2, 0, 0)))
 		for key: String in Power.UNIV:
 			_line(key, _box, _one)
 			_line(key, _one, _two)

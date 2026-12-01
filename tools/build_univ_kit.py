@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""THE UNIVERSAL CONNECTOR KIT (the four connectors, the test source box and the
-test article with its glass tube), taken out of the three files it was handed
-over in (assets/_inbox/univ_conn_*.glb) into assets/univ:
+"""THE UNIVERSAL CONNECTOR KIT (the four connectors and the test source box; the
+test article is gone, the user: "you can also remove the test article"),
+taken out of the files it was handed over in (assets/_inbox/univ_conn_*.glb) into assets/univ:
 
-    univ_connectors.glb, univ_box.glb, univ_tube.glb    geometry and its nodes, as modelled
+    univ_connectors.glb, univ_box.glb                   geometry and its nodes, as modelled
     univ_*.jpg                                          the textures, once each, at their own size
 
 The files as handed over are mostly their textures (4096 PNGs inside them, the
@@ -14,7 +14,7 @@ the article share their plates' pictures.
 
 AND THE NEW EQUIPMENT on the same plates (the pump unit, the battery unit and
 the junction box, the water tank: univ_pump.glb, univ_battery.glb,
-univ_junction.glb, univ_tank.glb). These
+univ_junction.glb, univ_tank.glb; and the fusion reactor, univ_reactor.glb). These
 keep THE STAND each is modelled on (textured, this time), and are moved so that
 each stands about its own middle (the battery was made at one corner of its
 four stands, the junction box seven metres off). As handed over each was over
@@ -43,8 +43,6 @@ FILES = {
     "univ_conn_connector_set": ("univ_connectors", ["univ_connectors_basecolor", "univ_connectors_orm"]),
     "univ_conn_test_source_box": ("univ_box", ["univ_plate_in_basecolor", "univ_plate_in_orm", "univ_plate_out_basecolor",
                                                "univ_plate_out_orm", "univ_box_basecolor", "univ_box_orm"]),
-    "univ_conn_test_article": ("univ_tube", ["univ_plate_in_basecolor", "univ_plate_in_orm", "univ_plate_out_basecolor",
-                                             "univ_plate_out_orm", "univ_tube_basecolor", "univ_tube_orm"]),
     "univ_pump_unit": ("univ_pump", ["univ_pump_normal", "univ_pump_basecolor", "univ_pump_orm", "univ_cube_normal", "univ_cube_basecolor",
                                      "univ_cube_orm"] + PLATES + STAND),
     "univ_battery_unit": ("univ_battery", ["univ_pod_basecolor", "univ_pod_orm", "univ_cube_normal", "univ_cube_basecolor", "univ_cube_orm",
@@ -53,9 +51,13 @@ FILES = {
                                             "univ_slab_basecolor", "univ_slab_orm"] + PLATES + STAND),
     "univ_water_tank": ("univ_tank", ["univ_cube_normal", "univ_cube_basecolor", "univ_cube_orm"] + PLATES + STAND
                                       + ["univ_tank_normal", "univ_tank_basecolor", "univ_tank_orm"]),
+    "univ_fusion_reactor": ("univ_reactor", ["univ_slab_normal", "univ_slab_basecolor", "univ_slab_orm"] + STAND
+                            + ["univ_reactor_frame_normal", "univ_reactor_frame_basecolor", "univ_reactor_frame_orm"] + PLATES
+                            + ["univ_reactor_core_basecolor", "univ_reactor_core_orm", "univ_reactor_ring_basecolor",
+                               "univ_reactor_ring_orm", "univ_reactor_coil_basecolor", "univ_reactor_coil_orm"]),
 }
 # The new equipment: it keeps its stand, and is moved by this much to stand about its own middle.
-MOVED = {"univ_pump": (0.0, 0.0, 0.0), "univ_tank": (0.0, 0.0, 0.0), "univ_battery": (-1.0, 0.0, 1.0), "univ_junction": (0.0, 0.0, -7.0)}
+MOVED = {"univ_reactor": (0.0, 0.0, 0.0), "univ_pump": (0.0, 0.0, 0.0), "univ_tank": (0.0, 0.0, 0.0), "univ_battery": (-1.0, 0.0, 1.0), "univ_junction": (0.0, 0.0, -7.0)}
 QUALITY = 84
 
 

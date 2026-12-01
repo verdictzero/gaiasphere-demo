@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c6t0oxegaxmpr"
-path.s3tc="res://.godot/imported/univ_tube_basecolor.jpg-8c4f9d70ea4270a4a6e63e9ec7394163.s3tc.ctex"
-path.etc2="res://.godot/imported/univ_tube_basecolor.jpg-8c4f9d70ea4270a4a6e63e9ec7394163.etc2.ctex"
+uid="uid://xvq4hf5f7vqq"
+path.s3tc="res://.godot/imported/univ_reactor_core_orm.jpg-e83c2f98a02e587d302072a2faa5f9e9.s3tc.ctex"
+path.etc2="res://.godot/imported/univ_reactor_core_orm.jpg-e83c2f98a02e587d302072a2faa5f9e9.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/univ/univ_tube_basecolor.jpg"
-dest_files=["res://.godot/imported/univ_tube_basecolor.jpg-8c4f9d70ea4270a4a6e63e9ec7394163.s3tc.ctex", "res://.godot/imported/univ_tube_basecolor.jpg-8c4f9d70ea4270a4a6e63e9ec7394163.etc2.ctex"]
+source_file="res://assets/univ/univ_reactor_core_orm.jpg"
+dest_files=["res://.godot/imported/univ_reactor_core_orm.jpg-e83c2f98a02e587d302072a2faa5f9e9.s3tc.ctex", "res://.godot/imported/univ_reactor_core_orm.jpg-e83c2f98a02e587d302072a2faa5f9e9.etc2.ctex"]
 
 [params]
 

@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dsklxykg5ash7"
-path.s3tc="res://.godot/imported/univ_tube_orm.jpg-ae32bd81d9b0c8d840732fb9101e85c9.s3tc.ctex"
-path.etc2="res://.godot/imported/univ_tube_orm.jpg-ae32bd81d9b0c8d840732fb9101e85c9.etc2.ctex"
+uid="uid://dadbnlkstts1e"
+path.s3tc="res://.godot/imported/univ_reactor_ring_basecolor.jpg-021503b6a70e89acf0ce980335ffe5b4.s3tc.ctex"
+path.etc2="res://.godot/imported/univ_reactor_ring_basecolor.jpg-021503b6a70e89acf0ce980335ffe5b4.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/univ/univ_tube_orm.jpg"
-dest_files=["res://.godot/imported/univ_tube_orm.jpg-ae32bd81d9b0c8d840732fb9101e85c9.s3tc.ctex", "res://.godot/imported/univ_tube_orm.jpg-ae32bd81d9b0c8d840732fb9101e85c9.etc2.ctex"]
+source_file="res://assets/univ/univ_reactor_ring_basecolor.jpg"
+dest_files=["res://.godot/imported/univ_reactor_ring_basecolor.jpg-021503b6a70e89acf0ce980335ffe5b4.s3tc.ctex", "res://.godot/imported/univ_reactor_ring_basecolor.jpg-021503b6a70e89acf0ce980335ffe5b4.etc2.ctex"]
 
 [params]
 

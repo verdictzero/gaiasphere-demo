@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://de6i2agqwxv0a"
-path="res://.godot/imported/univ_tube.glb-f452abb3b7c381218e0b87af288ca2e2.scn"
+uid="uid://xqm346yvh6d5"
+path="res://.godot/imported/univ_reactor.glb-f04d107e5a89d3ba7fddac25f7811ccc.scn"
 
 [deps]
 
-source_file="res://assets/univ/univ_tube.glb"
-dest_files=["res://.godot/imported/univ_tube.glb-f452abb3b7c381218e0b87af288ca2e2.scn"]
+source_file="res://assets/univ/univ_reactor.glb"
+dest_files=["res://.godot/imported/univ_reactor.glb-f04d107e5a89d3ba7fddac25f7811ccc.scn"]
 
 [params]
 
