@@ -123,5 +123,10 @@ func _process(_d: float) -> bool:
 		_cam.look_at_from_position(Vector3(-4.0, 3.5, 7.5), Vector3(-9.5, 3.0, 0))
 	if _n == 478:
 		root.get_texture().get_image().save_png("res://renders/univ_units_6.png")
+		# Its core's flare and light, from a dozen metres off, square to the ring.
+		_cam.fov = 70.0
+		_cam.look_at_from_position(Vector3(-22.0, 2.6, 2.0), Vector3(-9.5, 3.2, 0))
+	if _n == 496:
+		root.get_texture().get_image().save_png("res://renders/univ_units_7.png")
 		return true
 	return false

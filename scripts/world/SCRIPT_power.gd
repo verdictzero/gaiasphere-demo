@@ -203,6 +203,7 @@ var _switch_pane: Control
 var _tick := 0.0
 var _meters: Control
 var _meter_dev: Dev
+var _flare: LensFlare
 var _query: PhysicsRayQueryParameters3D
 var _other := {}                  # the lines that have set, by cell: see `_others`
 var _other_of: Line
@@ -257,6 +258,12 @@ func _ready() -> void:
 	_meters.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_meters.draw.connect(_draw_meters)
 	layer.add_child(_meters)
+	# (Its own layer, over the world and under everything else on the screen.)
+	var flares := CanvasLayer.new()
+	flares.layer = 1
+	add_child(flares)
+	_flare = LensFlare.new()
+	flares.add_child(_flare)
 
 
 func _menus() -> bool:
@@ -377,15 +384,20 @@ static func _univ_model(kind: String, plain := false) -> Node3D:
 				_univ_globe.render_priority = 3
 			mi.material_override = _univ_globe
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			# A BRIGHT LIGHT FROM THE CORE (the user: "the glowing core of the
+			# reactor have a lens flare and a bright omni light"), throwing
+			# shadows, so the housing round the globe holds most of it in and
+			# what gets out lights the ground through its openings.
 			var glow := OmniLight3D.new()
 			glow.name = "GlobeLight"
-			glow.light_color = Color(0.75, 0.4, 1.0)
-			glow.light_energy = 0.5
-			glow.omni_range = 5.0
-			glow.shadow_enabled = false
+			glow.light_color = Color(0.82, 0.55, 1.0)
+			glow.light_energy = 6.0
+			glow.omni_range = 18.0
+			glow.omni_attenuation = 1.4
+			glow.shadow_enabled = true
 			glow.distance_fade_enabled = true
-			glow.distance_fade_begin = 60.0
-			glow.distance_fade_length = 20.0
+			glow.distance_fade_begin = 90.0
+			glow.distance_fade_length = 30.0
 			made.add_child(glow)
 			glow.position = mi.position
 			continue
@@ -665,13 +677,47 @@ func _univ_feeds(dev: Dev, key: String) -> bool:
 
 ## The water in every glass tube, at its height (every frame: it rises smoothly
 ## between the half seconds the flow is worked out in).
+## THE MAGIC REACTOR'S CORE, SEEN, FLARES (LensFlare): when it is on the screen,
+## in front, and not hidden. Hidden by anything solid between (its own body
+## left out: its box holds the core), and by its own housing, which is a ring
+## standing across its X: the core is seen through the ring's opening, square
+## on to it, and less and less as the eye goes round to its side. Fainter far
+## off; eased in and out so it does not blink.
+func _flare_for(dev: Dev, delta: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	var core := dev.node.find_child("lightning_orb_center", true, false) as Node3D
+	if cam == null or core == null or _flare == null:
+		return
+	var at := core.global_position
+	var want := 0.0
+	if not cam.is_position_behind(at) and not _menus():
+		var to := at - cam.global_position
+		var far := to.length()
+		var through := absf(to.normalized().dot(dev.node.global_basis.x.normalized()))
+		want = smoothstep(0.55, 0.9, through) * (1.0 - smoothstep(45.0, 140.0, far))
+		if want > 0.0:
+			var q := PhysicsRayQueryParameters3D.create(cam.global_position, at)
+			var skip: Array[RID] = [dev.node.get_rid()]
+			if _explorer is CollisionObject3D:
+				skip.append((_explorer as CollisionObject3D).get_rid())
+			q.exclude = skip
+			if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+				want = 0.0
+	var shown := move_toward(float(dev.node.get_meta(&"flare", 0.0)), want, delta * 4.0)
+	dev.node.set_meta(&"flare", shown)
+	if shown > 0.0:
+		var flicker := 0.85 + 0.15 * randf()
+		_flare.shine(cam.unproject_position(at), shown * flicker, Color(0.8, 0.5, 1.0))
+
+
 func _univ_show(delta: float) -> void:
 	for dev: Dev in devices:
 		if dev.kind == "univ_magic":
 			# (The globe's light flickers with the lightning in it.)
 			var glow := dev.node.find_child("GlobeLight", true, false) as OmniLight3D
 			if glow != null:
-				glow.light_energy = lerpf(glow.light_energy, randf_range(0.25, 0.75), clampf(delta * 18.0, 0.0, 1.0))
+				glow.light_energy = lerpf(glow.light_energy, randf_range(4.0, 8.0), clampf(delta * 18.0, 0.0, 1.0))
+			_flare_for(dev, delta)
 			continue
 		if dev.kind != "univ_tank":
 			continue
