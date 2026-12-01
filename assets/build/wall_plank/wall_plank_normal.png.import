@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c1axpiicawoiu"
-path="res://.godot/imported/wall_plank_normal.png-6b2efc6d15b0d3a9f1948e4c104c1499.ctex"
+path.s3tc="res://.godot/imported/wall_plank_normal.png-6b2efc6d15b0d3a9f1948e4c104c1499.s3tc.ctex"
+path.etc2="res://.godot/imported/wall_plank_normal.png-6b2efc6d15b0d3a9f1948e4c104c1499.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/build/wall_plank/wall_plank_normal.png"
-dest_files=["res://.godot/imported/wall_plank_normal.png-6b2efc6d15b0d3a9f1948e4c104c1499.ctex"]
+dest_files=["res://.godot/imported/wall_plank_normal.png-6b2efc6d15b0d3a9f1948e4c104c1499.s3tc.ctex", "res://.godot/imported/wall_plank_normal.png-6b2efc6d15b0d3a9f1948e4c104c1499.etc2.ctex"]
 
 [params]
 
-compress/mode=4
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=1

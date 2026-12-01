@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bfql2cyjvh28r"
-path="res://.godot/imported/damp_sand_normal.jpg-39ede9af6d5fac5d339abdb309e2d6cf.ctex"
+path.s3tc="res://.godot/imported/damp_sand_normal.jpg-39ede9af6d5fac5d339abdb309e2d6cf.s3tc.ctex"
+path.etc2="res://.godot/imported/damp_sand_normal.jpg-39ede9af6d5fac5d339abdb309e2d6cf.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://textures/polyhaven/damp_sand_normal.jpg"
-dest_files=["res://.godot/imported/damp_sand_normal.jpg-39ede9af6d5fac5d339abdb309e2d6cf.ctex"]
+dest_files=["res://.godot/imported/damp_sand_normal.jpg-39ede9af6d5fac5d339abdb309e2d6cf.s3tc.ctex", "res://.godot/imported/damp_sand_normal.jpg-39ede9af6d5fac5d339abdb309e2d6cf.etc2.ctex"]
 
 [params]
 
-compress/mode=4
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=1

@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ckrashjh7lxas"
-path="res://.godot/imported/univ_tank_normal.jpg-c2d70fb471b5086a4ad8f973fa2ca0c5.ctex"
+path.s3tc="res://.godot/imported/univ_tank_normal.jpg-c2d70fb471b5086a4ad8f973fa2ca0c5.s3tc.ctex"
+path.etc2="res://.godot/imported/univ_tank_normal.jpg-c2d70fb471b5086a4ad8f973fa2ca0c5.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/univ/univ_tank_normal.jpg"
-dest_files=["res://.godot/imported/univ_tank_normal.jpg-c2d70fb471b5086a4ad8f973fa2ca0c5.ctex"]
+dest_files=["res://.godot/imported/univ_tank_normal.jpg-c2d70fb471b5086a4ad8f973fa2ca0c5.s3tc.ctex", "res://.godot/imported/univ_tank_normal.jpg-c2d70fb471b5086a4ad8f973fa2ca0c5.etc2.ctex"]
 
 [params]
 
-compress/mode=4
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=1

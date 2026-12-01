@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://o27v5dnlw1oe"
-path="res://.godot/imported/uni_truck_super_spindle_fp_normal.jpg-bbce8e2f958d6c9cf1f57240dc111292.ctex"
+path.s3tc="res://.godot/imported/uni_truck_super_spindle_fp_normal.jpg-bbce8e2f958d6c9cf1f57240dc111292.s3tc.ctex"
+path.etc2="res://.godot/imported/uni_truck_super_spindle_fp_normal.jpg-bbce8e2f958d6c9cf1f57240dc111292.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c5823c0b6c4d304057855c870170b5cc"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/truck/uni_truck_super_spindle_fp_normal.jpg"
-dest_files=["res://.godot/imported/uni_truck_super_spindle_fp_normal.jpg-bbce8e2f958d6c9cf1f57240dc111292.ctex"]
+dest_files=["res://.godot/imported/uni_truck_super_spindle_fp_normal.jpg-bbce8e2f958d6c9cf1f57240dc111292.s3tc.ctex", "res://.godot/imported/uni_truck_super_spindle_fp_normal.jpg-bbce8e2f958d6c9cf1f57240dc111292.etc2.ctex"]
 
 [params]
 
-compress/mode=4
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=1

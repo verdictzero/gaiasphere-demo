@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://xihv0tl64d0u"
-path="res://.godot/imported/lichen_rock_normal.jpg-60da8bcff8c12dd3c24128ca26e2c50c.ctex"
+path.s3tc="res://.godot/imported/lichen_rock_normal.jpg-60da8bcff8c12dd3c24128ca26e2c50c.s3tc.ctex"
+path.etc2="res://.godot/imported/lichen_rock_normal.jpg-60da8bcff8c12dd3c24128ca26e2c50c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://textures/polyhaven/lichen_rock_normal.jpg"
-dest_files=["res://.godot/imported/lichen_rock_normal.jpg-60da8bcff8c12dd3c24128ca26e2c50c.ctex"]
+dest_files=["res://.godot/imported/lichen_rock_normal.jpg-60da8bcff8c12dd3c24128ca26e2c50c.s3tc.ctex", "res://.godot/imported/lichen_rock_normal.jpg-60da8bcff8c12dd3c24128ca26e2c50c.etc2.ctex"]
 
 [params]
 
-compress/mode=4
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=1

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dal7uv8rnyl5h"
-path="res://.godot/imported/cow_normal.jpg-5e9ac65cdfb49d0d3a275881fe4c238f.ctex"
+path.s3tc="res://.godot/imported/cow_normal.jpg-5e9ac65cdfb49d0d3a275881fe4c238f.s3tc.ctex"
+path.etc2="res://.godot/imported/cow_normal.jpg-5e9ac65cdfb49d0d3a275881fe4c238f.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "bf4f6587bba2b4d6fcb96a4ecdaed206"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/cow/cow_normal.jpg"
-dest_files=["res://.godot/imported/cow_normal.jpg-5e9ac65cdfb49d0d3a275881fe4c238f.ctex"]
+dest_files=["res://.godot/imported/cow_normal.jpg-5e9ac65cdfb49d0d3a275881fe4c238f.s3tc.ctex", "res://.godot/imported/cow_normal.jpg-5e9ac65cdfb49d0d3a275881fe4c238f.etc2.ctex"]
 
 [params]
 
-compress/mode=4
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=1

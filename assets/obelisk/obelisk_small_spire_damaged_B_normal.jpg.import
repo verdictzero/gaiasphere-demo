@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cvmixn700ixjv"
-path="res://.godot/imported/obelisk_small_spire_damaged_B_normal.jpg-a36838605c61ef2c9547e2edacc7a670.ctex"
+path.s3tc="res://.godot/imported/obelisk_small_spire_damaged_B_normal.jpg-a36838605c61ef2c9547e2edacc7a670.s3tc.ctex"
+path.etc2="res://.godot/imported/obelisk_small_spire_damaged_B_normal.jpg-a36838605c61ef2c9547e2edacc7a670.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/obelisk/obelisk_small_spire_damaged_B_normal.jpg"
-dest_files=["res://.godot/imported/obelisk_small_spire_damaged_B_normal.jpg-a36838605c61ef2c9547e2edacc7a670.ctex"]
+dest_files=["res://.godot/imported/obelisk_small_spire_damaged_B_normal.jpg-a36838605c61ef2c9547e2edacc7a670.s3tc.ctex", "res://.godot/imported/obelisk_small_spire_damaged_B_normal.jpg-a36838605c61ef2c9547e2edacc7a670.etc2.ctex"]
 
 [params]
 
-compress/mode=4
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=1

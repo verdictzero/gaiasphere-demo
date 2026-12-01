@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c8lf21jpd23yc"
-path="res://.godot/imported/obelisk_eye_cube_normal.jpg-8686c213437fad224a5a8e506093dbd1.ctex"
+path.s3tc="res://.godot/imported/obelisk_eye_cube_normal.jpg-8686c213437fad224a5a8e506093dbd1.s3tc.ctex"
+path.etc2="res://.godot/imported/obelisk_eye_cube_normal.jpg-8686c213437fad224a5a8e506093dbd1.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/obelisk/obelisk_eye_cube_normal.jpg"
-dest_files=["res://.godot/imported/obelisk_eye_cube_normal.jpg-8686c213437fad224a5a8e506093dbd1.ctex"]
+dest_files=["res://.godot/imported/obelisk_eye_cube_normal.jpg-8686c213437fad224a5a8e506093dbd1.s3tc.ctex", "res://.godot/imported/obelisk_eye_cube_normal.jpg-8686c213437fad224a5a8e506093dbd1.etc2.ctex"]
 
 [params]
 
-compress/mode=4
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=1

@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b2csb7t3lmc2c"
-path="res://.godot/imported/brown_mud_03_normal.jpg-a1883ef935546129ba4b4a71d3879023.ctex"
+path.s3tc="res://.godot/imported/brown_mud_03_normal.jpg-a1883ef935546129ba4b4a71d3879023.s3tc.ctex"
+path.etc2="res://.godot/imported/brown_mud_03_normal.jpg-a1883ef935546129ba4b4a71d3879023.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://textures/polyhaven/brown_mud_03_normal.jpg"
-dest_files=["res://.godot/imported/brown_mud_03_normal.jpg-a1883ef935546129ba4b4a71d3879023.ctex"]
+dest_files=["res://.godot/imported/brown_mud_03_normal.jpg-a1883ef935546129ba4b4a71d3879023.s3tc.ctex", "res://.godot/imported/brown_mud_03_normal.jpg-a1883ef935546129ba4b4a71d3879023.etc2.ctex"]
 
 [params]
 
-compress/mode=4
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=1

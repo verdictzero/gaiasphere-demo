@@ -43,15 +43,12 @@ for g in GLOBS:
                 "process/fix_alpha_border": "true"}
         if effects:
             want["compress/lossy_quality"] = "0.85"
-        # NORMAL MAPS GO AS BASIS UNIVERSAL (the user: "dont change resolution, do
-        # change compression"): block compression keeps a normal map at a full byte
-        # a texel on disk, once per platform; Basis is one file for all of them, rate-
-        # distortion tuned and squeezed, about half the size, and turned into each
-        # GPU's own format as it loads.
+        # (Normal maps were Basis Universal for a while, half the size on disk,
+        # but turned into each GPU's own format as the game loaded: 2027.53
+        # would not load on a MediaTek phone's Mali GPU. Back to compressed for
+        # each GPU when the game is built, like every other texture.)
         if normal:
-            want["compress/mode"] = "4"
-            want["compress/uastc_level"] = "1"
-            want["compress/rdo_quality_loss"] = "1.0"
+            want["compress/mode"] = "2"
         for k, v in want.items():
             s, n = re.subn(r"(?m)^%s=.*$" % re.escape(k), "%s=%s" % (k, v), s)
             if not n:

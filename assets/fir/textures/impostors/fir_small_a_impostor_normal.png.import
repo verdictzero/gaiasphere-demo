@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d0c1nlvplhlm7"
-path="res://.godot/imported/fir_small_a_impostor_normal.png-873716da8422f9ce1a45412788dc106a.ctex"
+path.s3tc="res://.godot/imported/fir_small_a_impostor_normal.png-873716da8422f9ce1a45412788dc106a.s3tc.ctex"
+path.etc2="res://.godot/imported/fir_small_a_impostor_normal.png-873716da8422f9ce1a45412788dc106a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/fir/textures/impostors/fir_small_a_impostor_normal.png"
-dest_files=["res://.godot/imported/fir_small_a_impostor_normal.png-873716da8422f9ce1a45412788dc106a.ctex"]
+dest_files=["res://.godot/imported/fir_small_a_impostor_normal.png-873716da8422f9ce1a45412788dc106a.s3tc.ctex", "res://.godot/imported/fir_small_a_impostor_normal.png-873716da8422f9ce1a45412788dc106a.etc2.ctex"]
 
 [params]
 
-compress/mode=4
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=1

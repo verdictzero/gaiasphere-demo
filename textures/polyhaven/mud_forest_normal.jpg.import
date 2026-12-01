@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://beifuqoqpougs"
-path="res://.godot/imported/mud_forest_normal.jpg-afc71776e7d1a06d267345ee2fb7134b.ctex"
+path.s3tc="res://.godot/imported/mud_forest_normal.jpg-afc71776e7d1a06d267345ee2fb7134b.s3tc.ctex"
+path.etc2="res://.godot/imported/mud_forest_normal.jpg-afc71776e7d1a06d267345ee2fb7134b.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://textures/polyhaven/mud_forest_normal.jpg"
-dest_files=["res://.godot/imported/mud_forest_normal.jpg-afc71776e7d1a06d267345ee2fb7134b.ctex"]
+dest_files=["res://.godot/imported/mud_forest_normal.jpg-afc71776e7d1a06d267345ee2fb7134b.s3tc.ctex", "res://.godot/imported/mud_forest_normal.jpg-afc71776e7d1a06d267345ee2fb7134b.etc2.ctex"]
 
 [params]
 
-compress/mode=4
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=1
