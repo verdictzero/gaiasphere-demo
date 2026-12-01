@@ -204,6 +204,8 @@ var _tick := 0.0
 var _meters: Control
 var _meter_dev: Dev
 var _flare: LensFlare
+## How near the eye a magic reactor's core light still throws shadows, metres.
+const SHADOW_NEAR := 30.0
 var _query: PhysicsRayQueryParameters3D
 var _other := {}                  # the lines that have set, by cell: see `_others`
 var _other_of: Line
@@ -717,6 +719,10 @@ func _univ_show(delta: float) -> void:
 			var glow := dev.node.find_child("GlobeLight", true, false) as OmniLight3D
 			if glow != null:
 				glow.light_energy = lerpf(glow.light_energy, randf_range(4.0, 8.0), clampf(delta * 18.0, 0.0, 1.0))
+				# (Its shadows only near: past the first stretch of distance, where
+				# the models' own finest levels hand over, it lights without them.)
+				var eye := get_viewport().get_camera_3d()
+				glow.shadow_enabled = eye != null and eye.global_position.distance_to(glow.global_position) < SHADOW_NEAR
 			_flare_for(dev, delta)
 			continue
 		if dev.kind != "univ_tank":
