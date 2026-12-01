@@ -54,6 +54,19 @@ extends Node3D
 @export var tank_unit_drains := 0.012
 ## How near a part its meters come up.
 @export var meter_reach := 5.0
+## THE FUSION REACTOR'S HEAT (the user: "make sure new fusion reactor can
+## overheat and explode without coolant"). Switched on with WATER reaching it
+## it is cooled to `reactor_runs_at`; switched on without, it heats toward
+## more than `reactor_melts_at`, by `reactor_heats` degrees a second, and when
+## it gets there IT EXPLODES. It cools by `reactor_cools` (and slower, off).
+## The blast wrecks every part within `blast_wrecks` metres and every part on
+## its lines, sets the wood alight out to `blast_fire`, and throws whoever is near.
+@export var reactor_runs_at := 320.0
+@export var reactor_melts_at := 2400.0
+@export var reactor_heats := 55.0
+@export var reactor_cools := 90.0
+@export var blast_wrecks := 28.0
+@export var blast_fire := 40.0
 
 # ------------------------------------------------------------------ THE UNIVERSAL CONNECTORS
 # The keys of what a line carries. Each: its item, what it is called, its
@@ -153,6 +166,8 @@ class Dev extends RefCounted:
 	var pours := 0.0              # a tank unit: water it is taking in now, a second (or giving, under 0)
 	var note := ""                # what it is doing, said
 	var on := true                # its switch (see SWITCHED; the fusion reactor is set down off)
+	var temp := 20.0              # the fusion reactor: its temperature, degrees
+	var steam: Array = []         # ... the jets of steam it lets off, near its limit
 
 
 ## A line: its two ends (each {"dev", "socket"}, or {"hand"}, or {"at"} lying
@@ -604,6 +619,7 @@ func _univ(dt: float) -> void:
 				if not (reached[to] as Dictionary).has(key):
 					reached[to][key] = true
 					edge.append(to)
+	var gone_up: Array = []
 	for dev: Dev in reached:
 		dev.has = reached[dev]
 		var passing: Array = []
@@ -613,8 +629,19 @@ func _univ(dt: float) -> void:
 		var reaching := "nothing reaching it" if passing.is_empty() else "passing " + ", ".join(passing).to_lower()
 		match dev.kind:
 			"univ_reactor":
-				dev.state = "off" if not dev.on else ("running" if dev.has.has("u_water") else "running dry")
-				dev.note = {"off": "off", "running": "giving power, steam and waste", "running dry": "giving power   ·   no coolant water: no steam"}[dev.state]
+				var cooled := dev.has.has("u_water")
+				if dev.on:
+					var target := reactor_runs_at if cooled else reactor_melts_at * 1.25
+					dev.temp = move_toward(dev.temp, target, (reactor_heats if target > dev.temp else reactor_cools) * dt)
+				else:
+					dev.temp = move_toward(dev.temp, 20.0, reactor_cools * 0.4 * dt)
+				dev.state = "off" if not dev.on else ("running" if cooled else ("about to go" if dev.temp > reactor_melts_at * 0.75 else "overheating"))
+				dev.note = {"off": "off" if dev.temp < 60.0 else "off   ·   cooling down, %d°" % int(dev.temp),
+					"running": "giving power, steam and waste   ·   %d°" % int(dev.temp),
+					"overheating": "OVERHEATING: %d°, no coolant water" % int(dev.temp),
+					"about to go": "ABOUT TO GO: %d°" % int(dev.temp)}[dev.state]
+				if dev.temp >= reactor_melts_at:
+					gone_up.append(dev)
 			"univ_pump":
 				dev.state = "off" if not dev.on else ("dry" if not dev.wet else ("pumping" if dev.has.has("u_power") else "no power"))
 				dev.note = {"off": "off", "dry": "not in the water", "pumping": "pumping water", "no power": "no power reaching it"}[dev.state]
@@ -642,6 +669,8 @@ func _univ(dt: float) -> void:
 			"univ_magic":
 				dev.note = "a source of power, steam, waste and water"
 				dev.state = "on"
+	for dev: Dev in gone_up:
+		detonate(dev)
 
 
 ## What a universal part makes itself, given what is `reaching` its input.
@@ -714,6 +743,9 @@ func _flare_for(dev: Dev, delta: float) -> void:
 
 func _univ_show(delta: float) -> void:
 	for dev: Dev in devices:
+		if dev.kind == "univ_reactor":
+			_strain(dev)
+			continue
 		if dev.kind == "univ_magic":
 			# (The globe's light flickers with the lightning in it.)
 			var glow := dev.node.find_child("GlobeLight", true, false) as OmniLight3D
@@ -745,6 +777,150 @@ func _wreckage(dev: Dev, pieces := 16, speed := 5.5) -> void:
 	var at := dev.node.global_position + Vector3(0, float((KINDS[dev.kind]["box"][0] as Vector3).y) * 0.5, 0)
 	MechDebris.burst(self, at, pieces, speed)
 	Fx.spawn(self, "dust_cloud", dev.node.global_position + Vector3(0, 0.2, 0), 1.6)
+
+
+## A FUSION REACTOR NEAR ITS LIMIT SHOWS IT. From a little over half way to going
+## up: it SHAKES (a small hard shake, thrown about anew every frame), it LETS
+## OFF STEAM (one jet from its top, three by the end, bigger as it gets worse),
+## and it GLOWS, a light in it dull red to white-hot. All stop as it cools.
+func _strain(dev: Dev) -> void:
+	var danger := clampf((dev.temp - reactor_melts_at * 0.55) / (reactor_melts_at * 0.45), 0.0, 1.0)
+	var model := dev.node.get_child(0) as Node3D
+	var heat := clampf((dev.temp - 420.0) / (reactor_melts_at - 420.0), 0.0, 1.0)
+	var lamp := dev.node.get_node_or_null(^"HeatGlow") as OmniLight3D
+	if heat > 0.03 and lamp == null:
+		lamp = OmniLight3D.new()
+		lamp.name = "HeatGlow"
+		lamp.position = Vector3(0, 2.6, 0)
+		lamp.shadow_enabled = false
+		lamp.omni_attenuation = 1.3
+		dev.node.add_child(lamp)
+	if lamp != null:
+		lamp.visible = heat > 0.03
+		var run := [Color(0.55, 0.05, 0.0), Color(1.0, 0.24, 0.02), Color(1.0, 0.62, 0.12), Color(1.0, 0.92, 0.62), Color(1.0, 1.0, 0.96)]
+		var along := heat * float(run.size() - 1)
+		var i := mini(int(along), run.size() - 2)
+		lamp.light_color = (run[i] as Color).lerp(run[i + 1], along - float(i))
+		lamp.light_energy = lerpf(0.4, 9.0, heat * heat)
+		lamp.omni_range = lerpf(5.0, 26.0, heat)
+	if danger <= 0.0:
+		if model.position != Vector3.ZERO:
+			model.position = Vector3.ZERO
+			model.rotation = Vector3.ZERO
+		for jet: Node3D in dev.steam:
+			if is_instance_valid(jet):
+				Fx.stop(jet)
+		dev.steam.clear()
+		return
+	var hard := danger * danger
+	model.position = Vector3(randf_range(-1, 1), randf_range(-0.4, 0.4), randf_range(-1, 1)) * 0.03 * hard
+	model.rotation = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * deg_to_rad(0.6) * hard
+	var wanted := 1 if danger < 0.4 else (2 if danger < 0.7 else 3)
+	while dev.steam.size() < wanted:
+		var a := TAU * float(dev.steam.size()) / 3.0 + 0.6
+		var jet := Fx.spawn(dev.node, "steam_jet", Vector3(cos(a) * 1.0, 5.0, sin(a) * 1.0), 1.3)
+		if jet == null:
+			break
+		jet.rotation = Vector3(sin(a) * 0.5, 0, -cos(a) * 0.5)          # (leaning outward)
+		dev.steam.append(jet)
+	for jet: Node3D in dev.steam:
+		if is_instance_valid(jet):
+			jet.scale = Vector3.ONE * lerpf(0.8, 1.8, danger)
+
+
+## A FUSION REACTOR GOES UP: the blast and its mushroom cloud (Blast), and IT
+## TAKES THE EQUIPMENT WITH IT: every part within `blast_wrecks` of it, and
+## every part on its lines however far the run (the surge goes down the line),
+## blows up, the nearest first and the rest as the blast reaches them, the lines
+## on them burnt away, nothing given back. Another fusion reactor caught in it
+## goes up in its turn. The wood is set alight out to `blast_fire`, and whoever
+## is near is thrown high, and then hurt by how near: YOU WERE VAPORIZED.
+func detonate(reactor: Dev) -> void:
+	if reactor.node.has_meta(&"gone_up"):
+		return
+	reactor.node.set_meta(&"gone_up", true)
+	var at := reactor.node.global_position
+	Blast.detonate(self, at)
+	var doomed := {}
+	for dev: Dev in devices:
+		if dev != reactor and dev.node.global_position.distance_to(at) <= blast_wrecks:
+			doomed[dev] = true
+	var edge: Array = [reactor]
+	var seen := {reactor: true}
+	while not edge.is_empty():
+		var from: Dev = edge.pop_back()
+		for socket: Dictionary in from.sockets:
+			var line: Variant = socket["cable"]
+			if line == null:
+				continue
+			for end: Dictionary in (line as Line).ends:
+				var other: Variant = end.get("dev")
+				if other != null and not seen.has(other):
+					seen[other] = true
+					doomed[other] = true
+					edge.append(other)
+	_destroy(reactor, false)
+	for dev: Dev in doomed:
+		var wait := minf(dev.node.global_position.distance_to(at) / 45.0, 1.6) + randf() * 0.25
+		get_tree().create_timer(wait).timeout.connect(func() -> void:
+			if not devices.has(dev):
+				return
+			if dev.kind == "univ_reactor":
+				detonate(dev)
+			else:
+				_destroy(dev, true))
+	var fire := get_node_or_null(^"../Wildfire")
+	if fire != null and fire.has_method(&"ignite"):
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		for k in 22:
+			var a := rng.randf() * TAU
+			fire.call(&"ignite", at + Vector3(cos(a), 0, sin(a)) * sqrt(rng.randf()) * blast_fire)
+	if _explorer != null:
+		var d := _explorer.global_position.distance_to(at)
+		var near := 1.0 - d / (blast_fire * 1.4)
+		if near > 0.0:
+			var away := _explorer.global_position - at
+			away.y = 0.0
+			away = away.normalized() if away.length() > 0.05 else Vector3(1, 0, 0)
+			if _explorer.has_method(&"throw"):
+				_explorer.call(&"throw", (away * 42.0 + Vector3.UP * 36.0) * lerpf(0.45, 1.0, near), 2.4)
+			var vitals := get_node_or_null(^"../Vitals")
+			if vitals != null and not Vitals.debug:
+				get_tree().create_timer(2.2).timeout.connect(func() -> void:
+					vitals.call(&"hurt", 170.0 * near, "YOU WERE VAPORIZED"))
+
+
+## A part blown to bits: its own explosion (if `bang`), its pieces, the lines on
+## it burnt away (not coiled back into the bag), and it gone.
+func _destroy(dev: Dev, bang: bool) -> void:
+	if bang:
+		var size := float((KINDS[dev.kind]["box"][0] as Vector3).length())
+		var at := dev.node.global_position
+		Fx.spawn(self, "explosion_fiery" if randf() < 0.5 else "explosion_medium", at + Vector3(0, size * 0.3, 0), clampf(size * 1.1, 1.6, 4.5))
+		Fx.spawn(self, "explosion_sparks", at + Vector3(0, size * 0.3, 0), 2.0)
+		_wreckage(dev, 28, 17.0)
+	for jet: Node3D in dev.steam:
+		if is_instance_valid(jet):
+			Fx.stop(jet)
+	for socket: Dictionary in dev.sockets:
+		var line: Variant = socket["cable"]
+		if line != null and cables.has(line):
+			var c: Line = line
+			if c == _carry:
+				_carry = null
+				_carry_end = -1
+			(c.node as Node).queue_free()
+			for plug: Node in c.plugs:
+				plug.queue_free()
+			for end: Dictionary in c.ends:
+				var other: Variant = end.get("dev")
+				if other != null and other != dev:
+					(other as Dev).sockets[int(end["socket"])]["cable"] = null
+			cables.erase(c)
+			_stamp += 1
+		socket["cable"] = null
+	remove(dev)
 
 
 ## What is looked at, taken away: true if anything was.
@@ -1890,7 +2066,10 @@ func _draw_meters() -> void:
 				var name_of_it := String(UNIV[key]["name"]).trim_suffix(" LINE")
 				rows.append([name_of_it, "PASSING" if dev.has.has(key) else "NONE", -1.0, green if dev.has.has(key) else Color(1, 1, 1, 0.4)])
 		"univ_reactor":
-			rows.append(["STATE", dev.state.to_upper(), -1.0, green if dev.state == "running" else (amber if dev.on else Color(1, 1, 1, 0.4))])
+			var share := clampf(dev.temp / reactor_melts_at, 0.0, 1.0)
+			rows.append(["TEMPERATURE", "%d° of %d°" % [int(dev.temp), int(reactor_melts_at)], share,
+					green if dev.temp < reactor_runs_at * 1.3 else (amber if share < 0.6 else red)])
+			rows.append(["STATE", dev.state.to_upper(), -1.0, green if dev.state == "running" else (red if dev.on else Color(1, 1, 1, 0.4))])
 			rows.append(["COOLANT", "WATER REACHING IT" if dev.has.has("u_water") else "NONE", -1.0, blue if dev.has.has("u_water") else red])
 			rows.append(["GIVING", ("POWER  STEAM  WASTE" if dev.has.has("u_water") else "POWER") if dev.on else "NOTHING", -1.0, green])
 	var row_h := 40.0 * k
@@ -1986,7 +2165,7 @@ func _draw_switch() -> void:
 func saved() -> Dictionary:
 	var parts: Array = []
 	for dev: Dev in devices:
-		parts.append({"kind": dev["kind"], "at": (dev["node"] as Node3D).global_transform, "on": dev.on, "fill": dev.fill})
+		parts.append({"kind": dev["kind"], "at": (dev["node"] as Node3D).global_transform, "on": dev.on, "fill": dev.fill, "temp": dev.temp})
 	var lines: Array = []
 	for cable: Line in cables:
 		var ends: Array = []
@@ -2023,6 +2202,7 @@ func restore(data: Dictionary) -> void:
 		var put := set_down(String(p["kind"]), p["at"])
 		put.on = bool(p.get("on", String(p["kind"]) != "univ_reactor"))
 		put.fill = float(p.get("fill", 0.0))
+		put.temp = float(p.get("temp", 20.0))
 		by_index.append(put)
 	for line: Dictionary in data.get("cables", []):
 		if not UNIV.has(String(line.get("kind", ""))):

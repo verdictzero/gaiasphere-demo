@@ -133,10 +133,11 @@ func _new_parts() -> void:
 ## THE FUSION REACTOR: a plate in and a plate out on each side; set down off;
 ## on, power from its outputs; with water reaching it, steam and waste too.
 func _reactor() -> void:
-	var r := _power.set_down("univ_reactor", Transform3D(Basis(), Vector3(-12, 0, 0)))
-	var cell := _power.set_down("univ_battery", Transform3D(Basis(), Vector3(-12, 0, 8)))
-	var store := _power.set_down("univ_tank", Transform3D(Basis(), Vector3(-12, 0, -8)))
-	var vent := _power.set_down("univ_tank", Transform3D(Basis(), Vector3(-18, 0, 0)))
+	# (Far from the rest: it is made to go up below, and takes what is near with it.)
+	var r := _power.set_down("univ_reactor", Transform3D(Basis(), Vector3(-112, 0, 0)))
+	var cell := _power.set_down("univ_battery", Transform3D(Basis(), Vector3(-112, 0, 8)))
+	var store := _power.set_down("univ_tank", Transform3D(Basis(), Vector3(-112, 0, -8)))
+	var vent := _power.set_down("univ_tank", Transform3D(Basis(), Vector3(-118, 0, 0)))
 	_power.set_process(false)
 	var outs := 0
 	for sock: Dictionary in r.sockets:
@@ -154,14 +155,25 @@ func _reactor() -> void:
 	_check("set down off: it gives nothing", r.state == "off" and not cell.has.has("u_power"))
 	r.on = true
 	_run(2.0)
-	_check("switched on, power from it charges a battery unit", r.state == "running dry" and cell.has.has("u_power") and cell.state == "charging", "(%s)" % r.note)
+	_check("switched on, power from it charges a battery unit", r.state == "overheating" and cell.has.has("u_power") and cell.state == "charging", "(%s)" % r.note)
 	_check("with no water reaching it, no steam", not vent.has.has("u_steam"))
-	var box := _power.set_down("univ_magic", Transform3D(Basis(), Vector3(-12, 0, -16)))
+	var box := _power.set_down("univ_magic", Transform3D(Basis(), Vector3(-112, 0, -16)))
 	_power.set_process(false)
 	_line("u_water", box, store)
 	_line("u_water", store, r)
 	_run(2.0)
 	_check("with water reaching it (through a tank), steam as well", r.state == "running" and vent.has.has("u_steam"), "(%s)" % r.note)
+	# OVERHEATING: with its coolant cut off it heats, and goes up.
+	_run(20.0)
+	_check("cooled, it runs at its working heat", r.state == "running" and is_equal_approx(r.temp, _power.reactor_runs_at), "(%d°)" % int(r.temp))
+	for sock: Dictionary in r.sockets:
+		if sock["cable"] != null and (sock["cable"] as Power.Line).kind == "u_water":
+			_power.coil(sock["cable"])
+			break
+	_run(10.0)
+	_check("its coolant cut off, it overheats", r.state == "overheating" and r.temp > 800.0, "(%s)" % r.note)
+	_run(30.0)
+	_check("and it explodes: gone", not _power.devices.has(r) and r.node.has_meta(&"gone_up"), "(%d°)" % int(r.temp))
 
 
 func _removing() -> void:
