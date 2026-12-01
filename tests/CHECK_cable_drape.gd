@@ -36,7 +36,7 @@ func _initialize() -> void:
 func _process(_d: float) -> bool:
 	_step += 1
 	if _step == 3:
-		_line = _power.call(&"_new_cable")
+		_line = _power.call(&"_new_cable", "u_power")
 		_line.ends[0] = {"at": Transform3D(Basis(), Vector3(-4, 0.1, 0))}
 		_line.ends[1] = {"at": Transform3D(Basis(Vector3.UP, PI), Vector3(4, 0.1, 0))}
 		var p0: Vector3 = _power.call(&"_end_point", _line, 0)
@@ -71,7 +71,7 @@ func _process(_d: float) -> bool:
 		print("drape: %s  %d inside the wall, %d under the floor, %d on the wall's top, set %s (age %.1f)" % [
 				"ok" if inside == 0 and under == 0 and on_top > 0 else "FAIL", inside, under, on_top, not _line.live, _line.age])
 		# A SECOND CABLE let fall across the first where that lies on the floor.
-		_cross = _power.call(&"_new_cable")
+		_cross = _power.call(&"_new_cable", "u_power")
 		_cross.ends[0] = {"at": Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(2.5, 0.1, -3))}
 		_cross.ends[1] = {"at": Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(2.5, 0.1, 3))}
 		var p0: Vector3 = _power.call(&"_end_point", _cross, 0)

@@ -58,7 +58,7 @@ func _port(dev: Power.Dev, key: String, role: String) -> int:
 
 
 func _line(key: String, a: Power.Dev, b: Power.Dev) -> void:
-	var line: Power.Line = _power.call(&"_new_cable", false, key)
+	var line: Power.Line = _power.call(&"_new_cable", key)
 	_power.call(&"_plug", line, 0, a, _port(a, key, "out"))
 	_power.call(&"_plug", line, 1, b, _port(b, key, "in"))
 	var p0: Vector3 = _power.call(&"_end_point", line, 0)
@@ -75,7 +75,7 @@ func _line(key: String, a: Power.Dev, b: Power.Dev) -> void:
 func _process(_d: float) -> bool:
 	_n += 1
 	if _n == 3:
-		var box := _power.set_down("univ_box", Transform3D(Basis(), Vector3(-6.5, 0, 0)))
+		var box := _power.set_down("univ_magic", Transform3D(Basis(), Vector3(-9.5, 0, 0)))
 		var batt := _power.set_down("univ_battery", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-3.2, 0, 0.3)))
 		_pump = _power.set_down("univ_pump", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(0.6, 0, 0)))
 		var junc := _power.set_down("univ_junction", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(3.6, 0, 0)))
@@ -115,5 +115,13 @@ func _process(_d: float) -> bool:
 		_cam.look_at_from_position(Vector3(-9.5, 2.4, -3.0), Vector3(-7.6, 1.3, -6.8))
 	if _n == 460:
 		root.get_texture().get_image().save_png("res://renders/univ_units_4.png")
+		# THE MAGIC REACTOR'S LIGHTNING GLOBE, near, and the whole of it.
+		_cam.fov = 50.0
+		_cam.look_at_from_position(Vector3(-6.6, 4.1, 0.3), Vector3(-9.5, 3.98, 0))
+	if _n == 470:
+		root.get_texture().get_image().save_png("res://renders/univ_units_5.png")
+		_cam.look_at_from_position(Vector3(-4.0, 3.5, 7.5), Vector3(-9.5, 3.0, 0))
+	if _n == 478:
+		root.get_texture().get_image().save_png("res://renders/univ_units_6.png")
 		return true
 	return false

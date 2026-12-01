@@ -1,10 +1,10 @@
 extends SceneTree
 
-# THE UNIVERSAL CONNECTOR KIT, by itself (no island: quick). A source box, and
-# two tank units in a row after it. What is checked: each plate's four ports; a
-# connector goes only in its own port (and no first-kit cable in any); water
-# from the box fills the first tank and, passed on, the second; steam passes
-# through too; with the water line taken off the box the first feeds the second.
+# THE UNIVERSAL CONNECTOR KIT, by itself (no island: quick). A magic reactor
+# (the source of all four), and two tank units in a row after it. What is
+# checked: each plate's four ports; a connector goes only in its own port;
+# water from it fills the first tank and, passed on, the second; steam passes
+# through too; with the water line taken off the first feeds the second.
 # Then the new equipment, the fusion reactor, and the remove button.
 #
 #   godot --headless --path . --script res://tests/CHECK_univ.gd
@@ -48,7 +48,7 @@ func _port(dev: Power.Dev, key: String, role: String) -> int:
 
 
 func _line(key: String, a: Power.Dev, b: Power.Dev) -> Power.Line:
-	var line: Power.Line = _power.call(&"_new_cable", false, key)
+	var line: Power.Line = _power.call(&"_new_cable", key)
 	_power.call(&"_plug", line, 0, a, _port(a, key, "out"))
 	_power.call(&"_plug", line, 1, b, _port(b, key, "in"))
 	var p0: Vector3 = _power.call(&"_end_point", line, 0)
@@ -67,7 +67,7 @@ func _run(seconds: float) -> void:
 ## article off each of two of its outputs.
 func _new_parts() -> void:
 	_power.restore({"devices": [], "cables": []})
-	var box := _power.set_down("univ_box", Transform3D(Basis(), Vector3.ZERO))
+	var box := _power.set_down("univ_magic", Transform3D(Basis(), Vector3.ZERO))
 	var batt := _power.set_down("univ_battery", Transform3D(Basis(), Vector3(5, 0, 0)))
 	var pump := _power.set_down("univ_pump", Transform3D(Basis(), Vector3(10, 0, 0)))
 	var junc := _power.set_down("univ_junction", Transform3D(Basis(), Vector3(15, 0, 0)))
@@ -156,7 +156,7 @@ func _reactor() -> void:
 	_run(2.0)
 	_check("switched on, power from it charges a battery unit", r.state == "running dry" and cell.has.has("u_power") and cell.state == "charging", "(%s)" % r.note)
 	_check("with no water reaching it, no steam", not vent.has.has("u_steam"))
-	var box := _power.set_down("univ_box", Transform3D(Basis(), Vector3(-12, 0, -16)))
+	var box := _power.set_down("univ_magic", Transform3D(Basis(), Vector3(-12, 0, -16)))
 	_power.set_process(false)
 	_line("u_water", box, store)
 	_line("u_water", store, r)
@@ -186,38 +186,35 @@ func _process(_d: float) -> bool:
 		return true
 	if _step != 3:
 		return false
-	_box = _power.set_down("univ_box", Transform3D(Basis(), Vector3.ZERO))
+	_box = _power.set_down("univ_magic", Transform3D(Basis(), Vector3.ZERO))
 	_one = _power.set_down("univ_tank", Transform3D(Basis(), Vector3(4, 0, 0)))
 	_two = _power.set_down("univ_tank", Transform3D(Basis(), Vector3(8, 0, 0)))
 	_power.set_process(false)
 	var outs := 0
 	for s: Dictionary in _box.sockets:
 		outs += 1 if String(s["role"]) == "out" else 0
-	_check("the box has four plates of four ports, three of them outputs; a tank one in and one out",
-			_box.sockets.size() == 16 and outs == 12 and _one.sockets.size() == 8, "(%d ports, %d out)" % [_box.sockets.size(), outs])
-	# A connector in a port that is not its own, and a first-kit cable in a plate: neither goes.
-	var steam: Power.Line = _power.call(&"_new_cable", false, "u_steam")
+	_check("the magic reactor has eight plates of four ports, four of them outputs; a tank one in and one out",
+			_box.sockets.size() == 32 and outs == 16 and _one.sockets.size() == 8, "(%d ports, %d out)" % [_box.sockets.size(), outs])
+	# A connector in a port that is not its own: it does not go.
+	var steam: Power.Line = _power.call(&"_new_cable", "u_steam")
 	_power.call(&"_plug", steam, 0, _box, _port(_box, "u_water", "out"))
-	var old: Power.Line = _power.call(&"_new_cable")
-	_power.call(&"_plug", old, 0, _box, _port(_box, "u_power", "out"))
-	_check("a steam connector does not go in the water port, nor a first-kit cable in the power port",
-			steam.ends[0].get("dev") == null and old.ends[0].get("dev") == null and int(_power.call(&"_in_use", _box)) == 0)
+	_check("a steam connector does not go in the water port",
+			steam.ends[0].get("dev") == null and int(_power.call(&"_in_use", _box)) == 0)
 	_power.coil(steam)
-	_power.coil(old)
 	_run(2.0)
 	_check("nothing plugged in: the tanks are empty, nothing reaches them", _one.fill == 0.0 and _one.has.is_empty(), "(%s)" % _one.note)
 	_water = _line("u_water", _box, _one)
 	_line("u_water", _one, _two)
 	_line("u_steam", _box, _one)
 	_run(4.0)
-	_check("water from the box: the first tank is filling, and so (passed on) is the second",
+	_check("water from the magic reactor: the first tank is filling, and so (passed on) is the second",
 			_one.fill > 0.08 and _two.fill > 0.08 and _one.state == "filling", "(%.2f and %.2f; %s)" % [_one.fill, _two.fill, _one.note])
 	_check("steam reaches the first and is not passed where there is no line for it", _one.has.has("u_steam") and not _two.has.has("u_steam"))
 	_run(40.0)
 	_check("and they fill to the top and stop", _one.fill == 1.0 and _two.fill == 1.0 and _one.state == "full", "(%s)" % _one.state)
 	_power.coil(_water)
 	_run(4.0)
-	_check("the water line off the box: the first tank drains into the second, which holds", _one.fill < 0.99 and _one.state == "draining"
+	_check("the water line off the magic reactor: the first tank drains into the second, which holds", _one.fill < 0.99 and _one.state == "draining"
 			and not _one.has.has("u_water") and _two.has.has("u_water") and _two.fill == 1.0, "(%.2f and %.2f)" % [_one.fill, _two.fill])
 	_run(100.0)
 	_check("until the first is empty", _one.fill == 0.0 and _one.state == "empty" and not _two.has.has("u_water"))

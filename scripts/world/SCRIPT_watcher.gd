@@ -484,9 +484,10 @@ func scare() -> void:
 ## night slept through at `at` is to end in sudden death (Vitals.die with
 ## DeathNote.undefended(): YOU DIED, and under it [ DEFEND YOUR BASE BETTER ])
 ## with these odds: `sleep_odds` with nothing defending the place, and less for
-## every armed turret near it (Power.defences_near), each one cutting what is
-## left by `sleep_guard`, so a well-defended base is all but safe and an open
-## camp is a real gamble. Nought by day (it is not about), and nought while it
+## every armed turret near it, each one cutting what is left by `sleep_guard`,
+## so a well-defended base is all but safe and an open camp is a real gamble.
+## (The laser turret is gone, the user: "delete laser turret": nothing counts
+## as a guard until there is a defence again, `defences_near` on Power.) Nought by day (it is not about), and nought while it
 ## has been driven off.
 func sleeping_odds(at: Vector3) -> float:
 	if not _night() or _away > 0.0:

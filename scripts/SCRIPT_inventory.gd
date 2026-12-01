@@ -12,7 +12,7 @@ extends CanvasLayer
 #
 # CRAFTING IS ITS OWN MENU (B, the CRAFT touch button), not part of the bag: a
 # panel of TABS, one to each kind of thing (TABS: building, camp, power,
-# defence), and under the tab chosen a row for each thing of that kind that can
+# water), and under the tab chosen a row for each thing of that kind that can
 # be made, with what it takes. A row you have the makings of is lit; click it and
 # the makings leave the bag and the thing arrives in it. (1-5, or the wheel, go
 # from tab to tab; B or TAB again, Escape, or a click outside shuts it.)
@@ -41,22 +41,8 @@ const ITEMS := {
 	"campfire": {"name": "Cooking Fire", "icon": "res://assets/ui/item_campfire.png"},
 	"foundation": {"name": "Stone Foundation", "icon": "res://assets/ui/item_foundation.png"},
 	"steps": {"name": "Stone Steps", "icon": "res://assets/ui/item_steps.png"},
-	"solar_panel": {"name": "Solar Panel", "icon": "res://assets/ui/item_solar_panel.png"},
-	"battery": {"name": "Battery", "icon": "res://assets/ui/item_battery.png"},
-	"junction": {"name": "Junction Box", "icon": "res://assets/ui/item_junction.png"},
-	"light_pole": {"name": "Light Pole", "icon": "res://assets/ui/item_light_pole.png"},
-	"cable": {"name": "Cable", "icon": "res://assets/ui/item_cable.png"},
-	"laser_ciws": {"name": "Laser CIWS", "icon": "res://assets/ui/item_laser_ciws.png"},
-	# (The first kit's parts are no longer made, but are still known, for what a
-	# save has in the bag or set down.)
-	"fusion_reactor": {"name": "Old Fusion Reactor", "icon": "res://assets/ui/item_fusion_reactor.png"},
-	"water_pump": {"name": "Water Pump", "icon": "res://assets/ui/item_water_pump.png"},
-	"water_filter": {"name": "Water Filter", "icon": "res://assets/ui/item_water_filter.png"},
-	"water_junction": {"name": "Water Junction", "icon": "res://assets/ui/item_water_junction.png"},
-	"water_tank": {"name": "Water Tank", "icon": "res://assets/ui/item_water_tank.png"},
-	"hose": {"name": "Hose", "icon": "res://assets/ui/item_hose.png"},
-	# The universal connector kit (SCRIPT_power.gd's UNIV), beside the first one.
-	"univ_box": {"name": "Source Box", "icon": "res://assets/ui/item_univ_box.png"},
+	# Power and water: the universal kit (SCRIPT_power.gd).
+	"univ_magic": {"name": "Magic Reactor", "icon": "res://assets/ui/item_univ_magic.png"},
 	"univ_reactor": {"name": "Fusion Reactor", "icon": "res://assets/ui/item_univ_reactor.png"},
 	"univ_pump": {"name": "Pump Unit", "icon": "res://assets/ui/item_univ_pump.png"},
 	"univ_battery": {"name": "Battery Unit", "icon": "res://assets/ui/item_univ_battery.png"},
@@ -71,7 +57,7 @@ const ITEMS := {
 
 ## What can be made, in the order the list shows it, and what each takes.
 ## The crafting menu's tabs, in order; each recipe says which it is under ("tab").
-const TABS := ["BUILDING", "CAMP", "POWER", "WATER", "DEFENCE"]
+const TABS := ["BUILDING", "CAMP", "POWER", "WATER"]
 const RECIPES := [
 	# (Beef is cooked on the fire, not in the bag: SCRIPT_cooking.gd.)
 	{"makes": "campfire", "tab": 1, "needs": {"log": 3, "stone": 6}},
@@ -87,18 +73,17 @@ const RECIPES := [
 	# Power (SCRIPT_power.gd).
 	# POWER and WATER are the universal kit's (the user: "we can deprecate the
 	# old system of pumps wires etc now" and "re-populate the powerwater etc
-	# with the new pieces"): the first kit's parts are no longer made.
+	# with the new pieces"). The first kit and the laser turret are gone.
 	{"makes": "univ_reactor", "tab": 2, "needs": {"log": 10, "stone": 30}},
 	{"makes": "univ_battery", "tab": 2, "needs": {"log": 6, "stone": 16}},
 	{"makes": "univ_junction", "tab": 2, "needs": {"log": 2, "stone": 6}},
 	{"makes": "uc_power", "tab": 2, "needs": {"log": 1, "stone": 1}},
 	{"makes": "uc_steam", "tab": 2, "needs": {"log": 1, "stone": 1}},
 	{"makes": "uc_waste", "tab": 2, "needs": {"log": 1, "stone": 1}},
-	{"makes": "univ_box", "tab": 2, "needs": {"log": 2, "stone": 6}},
+	{"makes": "univ_magic", "tab": 2, "needs": {"log": 12, "stone": 40}},
 	{"makes": "univ_pump", "tab": 3, "needs": {"log": 4, "stone": 10}},
 	{"makes": "univ_tank", "tab": 3, "needs": {"log": 6, "stone": 14}},
 	{"makes": "uc_water", "tab": 3, "needs": {"log": 1, "stone": 1}},
-	{"makes": "laser_ciws", "tab": 4, "needs": {"log": 8, "stone": 20}},
 ]
 
 const PANEL := Color(0.075, 0.085, 0.1, 0.9)

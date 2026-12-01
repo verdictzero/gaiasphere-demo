@@ -1,7 +1,7 @@
 extends SceneTree
 
 # A CABLE AND THE PART IT IS PLUGGED INTO, by themselves (no island: quick): a
-# junction box on a floor, and a cable that comes to it from one side and is
+# junction unit on a floor, and a power line that comes to it from one side and is
 # plugged into the socket on the FAR side, and then into the socket at right
 # angles. Neither at once nor after it has settled may any of it be inside the
 # box, nor any length of it pass through.
@@ -46,14 +46,14 @@ func _through(line: Power.Line) -> Vector2i:
 func _lay(socket: int) -> Power.Line:
 	# From 5 m out on +X along the floor to a hand just short of the box, as it
 	# would be carried up to it.
-	var line: Power.Line = _power.call(&"_new_cable")
+	var line: Power.Line = _power.call(&"_new_cable", "u_power")
 	var pts := PackedVector3Array()
 	var n := int(4.2 / Power.SEG)
 	for i in n:
 		pts.append(Vector3(5.0 - float(i) * Power.SEG, 0.05 + 1.0 * float(i) / float(n), 0.15 * float(socket)))
 	line.pts = pts
 	line.old = pts.duplicate()
-	line.ends[0] = {"at": Transform3D(Basis(Vector3.UP, PI), Vector3(5.2, 0.1, 0.15 * float(socket)))}
+	line.ends[0] = {"at": Transform3D(Basis(Vector3.UP, PI), Vector3(5.2, 0.1, 0.3 if socket == 7 else 0.0))}
 	_power.call(&"_plug", line, 1, _box, socket)
 	return line
 
@@ -61,14 +61,15 @@ func _lay(socket: int) -> Power.Line:
 func _process(_d: float) -> bool:
 	_step += 1
 	if _step == 3:
-		_box = _power.set_down("junction", Transform3D(Basis(), Vector3.ZERO))
-		# Socket 1 faces -X (the far side from where the cable comes); 2 faces +Z.
-		for socket: int in [1, 2]:
+		_box = _power.set_down("univ_junction", Transform3D(Basis(), Vector3.ZERO))
+		# Port 7 is the power port of the plate facing -X (the far side from where
+		# the line comes); port 3 that of the plate facing +Z.
+		for socket: int in [7, 3]:
 			var line := _lay(socket)
 			_lines.append(line)
 			var t := _through(line)
 			print("round: %s  plugged into the socket facing %s: at once, %d points inside the box, %d lengths through it (%d points of cable)" % [
-					"ok" if t == Vector2i.ZERO else "FAIL", "away" if socket == 1 else "sideways", t.x, t.y, line.pts.size()])
+					"ok" if t == Vector2i.ZERO else "FAIL", "away" if socket == 7 else "sideways", t.x, t.y, line.pts.size()])
 			if t != Vector2i.ZERO:
 				_fails += 1
 	if _step == 420:

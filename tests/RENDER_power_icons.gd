@@ -6,10 +6,8 @@ extends SceneTree
 #   godot --path . --script res://tests/RENDER_power_icons.gd
 # Writes assets/ui/item_<part>.png (256 square).
 
-const ITEMS := ["solar_panel", "battery", "junction", "light_pole", "cable", "laser_ciws",
-	"water_pump", "water_filter", "water_junction", "water_tank", "hose", "fusion_reactor",
-	"univ_box", "uc_power", "uc_steam", "uc_waste", "uc_water",
-	"univ_pump", "univ_battery", "univ_junction", "univ_tank", "univ_reactor"]
+const ITEMS := ["uc_power", "uc_steam", "uc_waste", "uc_water",
+	"univ_pump", "univ_battery", "univ_junction", "univ_tank", "univ_reactor", "univ_magic"]
 
 var _i := 0
 var _port: SubViewport
@@ -42,7 +40,7 @@ func _initialize() -> void:
 	_cam = Camera3D.new()
 	_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	_port.add_child(_cam)
-	# (ICONS_FROM=univ_box in the environment: only that one and those after it.)
+	# (ICONS_FROM=univ_tank in the environment: only that one and those after it.)
 	_i = maxi(ITEMS.find(OS.get_environment("ICONS_FROM")), 0)
 	_next()
 
@@ -56,11 +54,6 @@ func _next() -> void:
 		var mi := MeshInstance3D.new()
 		mi.mesh = Power._univ_plug_mesh("u_" + item.trim_prefix("uc_"))
 		_model.add_child(mi)
-	elif item == "cable" or item == "hose":
-		_model = Node3D.new()
-		var mi := MeshInstance3D.new()
-		mi.mesh = PowerKit.lods("plug_end" if item == "cable" else "water_plug")[0]
-		_model.add_child(mi)
 	else:
 		_model = Power.model(item, true)
 	_port.add_child(_model)
@@ -71,8 +64,8 @@ func _next() -> void:
 		box = b if first else box.merge(b)
 		first = false
 	var mid := box.get_center()
-	var away := Vector3(-0.75, 0.5, 1.0).normalized() if item != "cable" else Vector3(-0.8, 0.45, 0.9).normalized()
-	_cam.size = box.size.length() * (0.92 if item != "light_pole" else 1.0)
+	var away := Vector3(-0.75, 0.5, 1.0).normalized()
+	_cam.size = box.size.length() * 0.92
 	_cam.look_at_from_position(mid + away * 60.0, mid)
 	_wait = 4
 

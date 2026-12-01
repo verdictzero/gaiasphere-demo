@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""THE UNIVERSAL CONNECTOR KIT (the four connectors and the test source box; the
-test article is gone, the user: "you can also remove the test article"),
-taken out of the files it was handed over in (assets/_inbox/univ_conn_*.glb) into assets/univ:
+"""THE UNIVERSAL CONNECTOR KIT (the four connectors; the test source box and the
+test article are gone, the user: "delete ... source box, test article, use the
+new magic reactor as the source box"), taken out of the files it was handed over in (assets/_inbox/univ_conn_*.glb) into assets/univ:
 
-    univ_connectors.glb, univ_box.glb                   geometry and its nodes, as modelled
+    univ_connectors.glb                                 geometry and its nodes, as modelled
     univ_*.jpg                                          the textures, once each, at their own size
 
 The files as handed over are mostly their textures (4096 PNGs inside them, the
@@ -14,12 +14,13 @@ the article share their plates' pictures.
 
 AND THE NEW EQUIPMENT on the same plates (the pump unit, the battery unit and
 the junction box, the water tank: univ_pump.glb, univ_battery.glb,
-univ_junction.glb, univ_tank.glb; and the fusion reactor, univ_reactor.glb). These
+univ_junction.glb, univ_tank.glb; the fusion reactor, univ_reactor.glb; and the
+magic reactor with its lightning globe, univ_magic.glb). These
 keep THE STAND each is modelled on (textured, this time), and are moved so that
 each stands about its own middle (the battery was made at one corner of its
 four stands, the junction box seven metres off). As handed over each was over
 100 MB, more than a file here may be: `--stash FILE NAME` puts one in the inbox
-with its plates' pictures left out (they are the test box's, byte for byte in
+with its plates' pictures left out (they are the magic reactor's, byte for byte in
 what they show, and stay in its file), everything else in it untouched.
 
     python3 tools/build_univ_kit.py
@@ -41,8 +42,11 @@ PLATES = ["univ_plate_in_basecolor", "univ_plate_in_orm", "univ_plate_out_baseco
 STAND = ["univ_stand_basecolor", "univ_stand_orm"]
 FILES = {
     "univ_conn_connector_set": ("univ_connectors", ["univ_connectors_basecolor", "univ_connectors_orm"]),
-    "univ_conn_test_source_box": ("univ_box", ["univ_plate_in_basecolor", "univ_plate_in_orm", "univ_plate_out_basecolor",
-                                               "univ_plate_out_orm", "univ_box_basecolor", "univ_box_orm"]),
+    # (First: it carries the plates' pictures, the only one here that still does,
+    # now the test source box is gone.)
+    "univ_magic_reactor": ("univ_magic", ["univ_slab_normal", "univ_slab_basecolor", "univ_slab_orm"] + STAND
+                           + ["univ_reactor_frame_normal", "univ_reactor_frame_basecolor", "univ_reactor_frame_orm",
+                              "univ_magic_housing_normal", "univ_magic_housing_basecolor", "univ_magic_housing_orm"] + PLATES),
     "univ_pump_unit": ("univ_pump", ["univ_pump_normal", "univ_pump_basecolor", "univ_pump_orm", "univ_cube_normal", "univ_cube_basecolor",
                                      "univ_cube_orm"] + PLATES + STAND),
     "univ_battery_unit": ("univ_battery", ["univ_pod_basecolor", "univ_pod_orm", "univ_cube_normal", "univ_cube_basecolor", "univ_cube_orm",
@@ -57,7 +61,7 @@ FILES = {
                                "univ_reactor_ring_orm", "univ_reactor_coil_basecolor", "univ_reactor_coil_orm"]),
 }
 # The new equipment: it keeps its stand, and is moved by this much to stand about its own middle.
-MOVED = {"univ_reactor": (0.0, 0.0, 0.0), "univ_pump": (0.0, 0.0, 0.0), "univ_tank": (0.0, 0.0, 0.0), "univ_battery": (-1.0, 0.0, 1.0), "univ_junction": (0.0, 0.0, -7.0)}
+MOVED = {"univ_magic": (0.0, 0.0, 0.0), "univ_reactor": (0.0, 0.0, 0.0), "univ_pump": (0.0, 0.0, 0.0), "univ_tank": (0.0, 0.0, 0.0), "univ_battery": (-1.0, 0.0, 1.0), "univ_junction": (0.0, 0.0, -7.0)}
 QUALITY = 84
 
 
@@ -72,7 +76,7 @@ def stash(path, name):
         if image.get("name", "").startswith("universal_connector_plate"):
             gone.add(image.pop("bufferView"))
             image.pop("mimeType", None)
-            image["uri"] = "in univ_conn_test_source_box.glb"
+            image["uri"] = "in univ_magic_reactor.glb"
     write(SRC / (name + ".glb"), doc, blob, gone)
     print("%s: %d MB" % (name, (SRC / (name + ".glb")).stat().st_size >> 20))
 

@@ -450,13 +450,9 @@ func _weather(dt: float) -> void:
 	_soak = clampf(_soak + (_rain * 0.09 if _rain > 0.02 else -DRIES) * dt, 0.0, 1.0)
 	for k in NEAR.size():
 		_push[k] = clampf(1.0 + wind_drive * Vector2(NEAR[k]).normalized().dot(_wind), 0.12, 3.5) * (0.7 if k >= 4 else 1.0)
-	# WATER: every jet followed to where it comes down (only while there is a fire,
-	# or ground that has been one, for it to matter to).
-	if not burning.is_empty():
-		var power := get_node_or_null(^"../Power")
-		if power != null:
-			for jet: Array in power.call(&"jets"):
-				douse(_landing(power, jet[0], jet[1], float(Power.JET_SPEED)), 2.6, 0.5 * dt / 0.25)
+	# (The jets of water from the first kit's pumps and hoses put fires out here;
+	# that kit is gone, and nothing throws water now. `douse` is still there for
+	# whatever comes to.)
 	# THE RAIN A BIG FIRE BRINGS: sent for once it has taken enough squares, if it
 	# is still burning and not raining; and the count begun again once it is out.
 	if burning.is_empty():
@@ -516,20 +512,6 @@ func _burn_square(sq: Vector2i, dt: float) -> bool:
 	if could == 0:
 		c.shut = true
 	return true
-
-
-## Where a jet of water comes down: thrown from `from` along `dir`, falling.
-func _landing(power: Node, from: Vector3, dir: Vector3, speed: float) -> Vector3:
-	var p := from
-	var v := dir.normalized() * speed
-	for step in 20:
-		v.y -= 9.8 * 0.1
-		p += v * 0.1
-		# (The heights the cables lie on: kept, not asked of the island each time.)
-		var ground := maxf(float(power.call(&"_ground", p)), -1e8) if _field != null else 0.0
-		if p.y <= ground:
-			return Vector3(p.x, ground, p.z)
-	return p
 
 
 ## WHAT IS SEEN OF IT, from the effects there are (scripts/fx, assets/fx: the

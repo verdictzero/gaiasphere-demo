@@ -60,7 +60,7 @@ func _port(dev: Power.Dev, key: String, role: String) -> int:
 
 
 func _line(key: String, a: Power.Dev, b: Power.Dev) -> void:
-	var line: Power.Line = _power.call(&"_new_cable", false, key)
+	var line: Power.Line = _power.call(&"_new_cable", key)
 	_power.call(&"_plug", line, 0, a, _port(a, key, "out"))
 	_power.call(&"_plug", line, 1, b, _port(b, key, "in"))
 	var p0: Vector3 = _power.call(&"_end_point", line, 0)
@@ -77,7 +77,7 @@ func _line(key: String, a: Power.Dev, b: Power.Dev) -> void:
 func _process(_d: float) -> bool:
 	_n += 1
 	if _n == 3:
-		_box = _power.set_down("univ_box", Transform3D(Basis(), Vector3(-3.2, 0, 0)))
+		_box = _power.set_down("univ_magic", Transform3D(Basis(), Vector3(-3.2, 0, 0)))
 		_one = _power.set_down("univ_tank", Transform3D(Basis(), Vector3(0, 0, 0)))
 		_two = _power.set_down("univ_tank", Transform3D(Basis(), Vector3(3.2, 0, 0)))
 		for key: String in Power.UNIV:
