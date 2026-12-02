@@ -112,10 +112,20 @@ func _process(_d: float) -> bool:
 		(_power.get_node("NetworkMenu") as NetworkMenu).set("_layer", 1)
 	if _n == 20:
 		root.get_texture().get_image().save_png("res://renders/network_power.png")
+		# Zoomed in at the fusion reactor, two and a half times, by the wheel's own
+		# way (about a point), and panned a little.
+		var menu := _power.get_node("NetworkMenu") as NetworkMenu
+		menu.set("_layer", 0)
+		var view := menu.get("_map_view") as Control
+		menu.call(&"_zoom_at", view.size * Vector2(0.62, 0.8), 2.5)
+		menu.set("_pan", menu.get("_pan") + Vector2(-40, 0))
+	if _n == 26:
+		root.get_texture().get_image().save_png("res://renders/network_zoom.png")
+	if _n == 27:
 		(_power.get_node("NetworkMenu") as NetworkMenu).set_open(false)
 		_cam.look_at_from_position(Vector3(1.5, 2.6, 4.8), Vector3(0, 1.2, 0))
 		(_power.get_node("../Explorer") as Node3D).position = Vector3(1.0, 0, 2.0)
-	if _n == 30:
+	if _n == 36:
 		root.get_texture().get_image().save_png("res://renders/network_pump_meters.png")
 		return true
 	return false

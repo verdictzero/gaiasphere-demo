@@ -33,6 +33,19 @@ var _view: Control
 var _font: Font
 var _layer := 0
 var _was_captured := false
+# THE MAP ZOOMS AND PANS (the user: "make map zoomable panable"): the wheel (at
+# the pointer), pinching, + and -; dragging (a mouse or a finger), two-finger
+# scrolling on a trackpad, the arrow keys; 0 puts it back to show everything.
+# It is drawn in a control of its own that clips it to its frame.
+const ZOOM_MOST := 12.0
+var _zoom := 1.0
+var _pan := Vector2.ZERO
+var _map_view: Control
+var _canvas: Control                 # what the drawing helpers draw on now
+var _dragging := false
+var _drag_from := Vector2.ZERO
+var _fingers := {}                   # finger index -> where it is
+var _pinch_was := 0.0
 
 
 func _ready() -> void:
@@ -45,6 +58,12 @@ func _ready() -> void:
 	_view.draw.connect(_draw)
 	_view.gui_input.connect(_on_gui_input)
 	add_child(_view)
+	_map_view = Control.new()
+	_map_view.clip_contents = true
+	_map_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_map_view.draw.connect(_draw_map_view)
+	_view.add_child(_map_view)
+	_canvas = _view
 	if not InputMap.has_action(&"wv_network"):
 		InputMap.add_action(&"wv_network")
 		var key := InputEventKey.new()
@@ -55,6 +74,8 @@ func _ready() -> void:
 func set_open(open: bool) -> void:
 	if open == menu_open:
 		return
+	_dragging = false
+	_fingers.clear()
 	if open:
 		for other_name in ["GraphicsMenu", "EnvironmentMenu", "OptionsMenu", "Inventory", "CrtMenu", "MapMenu"]:
 			var other := get_tree().current_scene.get_node_or_null(other_name) if get_tree().current_scene != null else null
@@ -88,9 +109,85 @@ func _input(event: InputEvent) -> void:
 		if k >= KEY_1 and k < KEY_1 + LAYERS.size():
 			_layer = k - KEY_1
 			get_viewport().set_input_as_handled()
+		elif k == KEY_EQUAL or k == KEY_KP_ADD:
+			_zoom_at(_map_view.size * 0.5, 1.25)
+			get_viewport().set_input_as_handled()
+		elif k == KEY_MINUS or k == KEY_KP_SUBTRACT:
+			_zoom_at(_map_view.size * 0.5, 0.8)
+			get_viewport().set_input_as_handled()
+		elif k == KEY_0 or k == KEY_KP_0:
+			_zoom = 1.0
+			_pan = Vector2.ZERO
+			get_viewport().set_input_as_handled()
+		elif k in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]:
+			var step := 60.0 * _k()
+			_pan += {KEY_LEFT: Vector2(step, 0), KEY_RIGHT: Vector2(-step, 0), KEY_UP: Vector2(0, step), KEY_DOWN: Vector2(0, -step)}[k]
+			get_viewport().set_input_as_handled()
+
+
+## Zoom by `by` about `at` (a place on the map, in the map's own frame): what is
+## under it stays under it.
+func _zoom_at(at: Vector2, by: float) -> void:
+	var was := _zoom
+	_zoom = clampf(_zoom * by, 1.0, ZOOM_MOST)
+	var centre := _map_view.size * 0.5
+	_pan = at - centre - (at - centre - _pan) * (_zoom / was)
+	if is_equal_approx(_zoom, 1.0):
+		_pan = _pan.limit_length(_map_view.size.length() * 0.5)
+
+
+func _in_map(screen: Vector2) -> bool:
+	return Rect2(_map_view.position, _map_view.size).has_point(screen)
 
 
 func _on_gui_input(event: InputEvent) -> void:
+	# ZOOM AND PAN on the map.
+	var mb := event as InputEventMouseButton
+	if mb != null and _in_map(mb.position):
+		if mb.pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+			_zoom_at(mb.position - _map_view.position, 1.15 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.15)
+			return
+		if mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_MIDDLE or mb.button_index == MOUSE_BUTTON_RIGHT:
+			_dragging = mb.pressed
+			_drag_from = mb.position
+			if mb.double_click:
+				_zoom = 1.0
+				_pan = Vector2.ZERO
+			return
+	if mb != null and not mb.pressed:
+		_dragging = false
+	if event is InputEventMouseMotion and _dragging:
+		_pan += (event as InputEventMouseMotion).relative
+		return
+	if event is InputEventMagnifyGesture:
+		var g := event as InputEventMagnifyGesture
+		_zoom_at(g.position - _map_view.position, g.factor)
+		return
+	if event is InputEventPanGesture:
+		_pan -= (event as InputEventPanGesture).delta * 8.0
+		return
+	if event is InputEventScreenTouch:
+		var t := event as InputEventScreenTouch
+		if t.pressed and _in_map(t.position):
+			_fingers[t.index] = t.position
+			_pinch_was = 0.0
+			return
+		_fingers.erase(t.index)
+		_pinch_was = 0.0
+	if event is InputEventScreenDrag and _fingers.has((event as InputEventScreenDrag).index):
+		var d := event as InputEventScreenDrag
+		_fingers[d.index] = d.position
+		if _fingers.size() == 1:
+			_pan += d.relative
+		elif _fingers.size() >= 2:
+			var two: Array = _fingers.values()
+			var apart := (two[0] as Vector2).distance_to(two[1])
+			var mid := ((two[0] as Vector2) + (two[1] as Vector2)) * 0.5 - _map_view.position
+			if _pinch_was > 0.0:
+				_zoom_at(mid, apart / _pinch_was)
+			_pinch_was = apart
+			_pan += d.relative * 0.5
+		return
 	var at := Vector2.INF
 	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 		at = (event as InputEventMouseButton).position
@@ -109,6 +206,15 @@ func _on_gui_input(event: InputEvent) -> void:
 func _process(_dt: float) -> void:
 	if menu_open:
 		_view.queue_redraw()
+		_map_view.queue_redraw()
+
+
+## Where the map is, on the screen.
+func _map_rect() -> Rect2:
+	var k := _k()
+	var p := _panel()
+	var side_w := minf(420.0 * k, p.size.x * 0.36)
+	return Rect2(p.position + Vector2(20.0 * k, 122.0 * k), Vector2(p.size.x - side_w - 50.0 * k, p.size.y - 142.0 * k))
 
 
 # ------------------------------------------------------------------ layout
@@ -222,7 +328,7 @@ func _draw() -> void:
 	back.set_corner_radius_all(int(18.0 * k))
 	back.set_border_width_all(maxi(1, int(1.5 * k)))
 	back.border_color = Color(1, 1, 1, 0.14)
-	_view.draw_style_box(back, p)
+	_canvas.draw_style_box(back, p)
 	_text(p.position + Vector2(20, 40) * k, "SYSTEMS INTERCONNECTIVITY", 26.0, INK)
 	_text(Vector2(p.end.x - 20.0 * k, p.position.y + 40.0 * k), "N or ESC to close   ·   1-5 layers", 16.0, DIM, 2)
 	for i in LAYERS.size():
@@ -234,21 +340,34 @@ func _draw() -> void:
 		tab.set_corner_radius_all(int(10.0 * k))
 		tab.set_border_width_all(maxi(1, int(1.5 * k)))
 		tab.border_color = c
-		_view.draw_style_box(tab, r)
+		_canvas.draw_style_box(tab, r)
 		_text(r.get_center() + Vector2(0, 7.0 * k), "%d  %s" % [i + 1, _name_of(key)], 18.0, Color(0.05, 0.05, 0.06) if i == _layer else INK, 1)
 	var side_w := minf(420.0 * k, p.size.x * 0.36)
-	var map := Rect2(p.position + Vector2(20.0 * k, 122.0 * k), Vector2(p.size.x - side_w - 50.0 * k, p.size.y - 142.0 * k))
+	var map := _map_rect()
 	var side := Rect2(Vector2(map.end.x + 20.0 * k, map.position.y), Vector2(side_w, map.size.y))
 	var frame := StyleBoxFlat.new()
 	frame.bg_color = Color(0, 0, 0, 0.35)
 	frame.set_corner_radius_all(int(12.0 * k))
-	_view.draw_style_box(frame, map)
+	_canvas.draw_style_box(frame, map)
 	if power.devices.is_empty():
 		_text(map.get_center(), "NOTHING SET DOWN YET", 22.0, DIM, 1)
-	else:
-		_draw_map(map.grow(-30.0 * k))
-		_legend(Vector2(map.position.x + 16.0 * k, map.end.y - 16.0 * k))
+	# (The map itself is drawn in its own clipping control over this frame.)
+	_map_view.position = map.position
+	_map_view.size = map.size
+	_map_view.visible = not power.devices.is_empty()
 	_draw_side(side)
+
+
+func _draw_map_view() -> void:
+	if not menu_open or power == null or power.devices.is_empty():
+		return
+	var k := _k()
+	_canvas = _map_view
+	var size := _map_view.size
+	_draw_map(Rect2(Vector2.ZERO, size).grow(-30.0 * k))
+	_legend(Vector2(16.0 * k, size.y - 16.0 * k))
+	_text(Vector2(size.x - 14.0 * k, size.y - 14.0 * k), "x%.1f   ·   WHEEL / PINCH ZOOM   ·   DRAG PAN   ·   0 RESET" % _zoom, 12.0, DIM, 2)
+	_canvas = _view
 
 
 ## Where a point of the world is on the map (seen from above, north up).
@@ -270,8 +389,8 @@ func _fit(map: Rect2) -> Callable:
 		hi = Vector2(maxf(hi.x, q.x), maxf(hi.y, q.z))
 	var span := (hi - lo).max(Vector2(12.0, 12.0))
 	var mid := (lo + hi) * 0.5
-	var scale := minf(map.size.x / span.x, map.size.y / span.y)
-	var centre := map.get_center()
+	var scale := minf(map.size.x / span.x, map.size.y / span.y) * _zoom
+	var centre := map.get_center() + _pan
 	return func(q: Vector3) -> Vector2:
 		return centre + (Vector2(q.x, q.z) - mid) * scale
 
@@ -324,7 +443,7 @@ func _draw_map(map: Rect2) -> void:
 		var side := across * float(lane.get(line, 0.0)) * 6.0 * k
 		var c := _colour(line.kind)
 		var live := _live(line)
-		_view.draw_line(a + side, b + side, Color(c.r, c.g, c.b, 1.0 if live else 0.35), (4.0 if live else 2.5) * k, true)
+		_canvas.draw_line(a + side, b + side, Color(c.r, c.g, c.b, 1.0 if live else 0.35), (4.0 if live else 2.5) * k, true)
 		# INPUT, OUTPUT AND FLOW (the user: "give me input output and flow
 		# markings"): which way the line goes, from the part's output plate to
 		# the other's input; chevrons running along it that way while it carries,
@@ -344,20 +463,20 @@ func _draw_map(map: Rect2) -> void:
 			var way := (other - mine).normalized()
 			var mark := mine + way * 27.0 * k
 			if e == from_e:
-				_view.draw_circle(mark, 5.0 * k, Color(0.02, 0.025, 0.03))
-				_view.draw_circle(mark, 3.6 * k, c)
+				_canvas.draw_circle(mark, 5.0 * k, Color(0.02, 0.025, 0.03))
+				_canvas.draw_circle(mark, 3.6 * k, c)
 			else:
 				var r := 7.5 * k
 				var tip := mine + way * 23.0 * k
 				var pts := PackedVector2Array([tip, tip + way * r * 1.4 + way.orthogonal() * r * 0.8, tip + way * r * 1.4 - way.orthogonal() * r * 0.8])
-				_view.draw_colored_polygon(pts, c)
-				_view.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[0]]), Color(0.02, 0.025, 0.03), 1.2 * k, true)
+				_canvas.draw_colored_polygon(pts, c)
+				_canvas.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[0]]), Color(0.02, 0.025, 0.03), 1.2 * k, true)
 		for e in 2:
 			if line.ends[e].get("dev") == null:
 				var q: Vector2 = ends[e] + side
 				var s := 7.0 * k
-				_view.draw_line(q - Vector2(s, s), q + Vector2(s, s), c, 2.5 * k, true)
-				_view.draw_line(q - Vector2(s, -s), q + Vector2(s, -s), c, 2.5 * k, true)
+				_canvas.draw_line(q - Vector2(s, s), q + Vector2(s, s), c, 2.5 * k, true)
+				_canvas.draw_line(q - Vector2(s, -s), q + Vector2(s, -s), c, 2.5 * k, true)
 	# THE PARTS.
 	for dev: Power.Dev in power.devices:
 		var q: Vector2 = at.call(dev.node.global_position)
@@ -367,9 +486,9 @@ func _draw_map(map: Rect2) -> void:
 			c = Color(c.r, c.g, c.b, 0.25)
 		# The dot in a ring of its own colour, darker, with a dark edge outside it.
 		var ring := c.darkened(0.55)
-		_view.draw_circle(q, 21.0 * k, Color(0.02, 0.025, 0.03, 0.95 * c.a))
-		_view.draw_circle(q, 18.5 * k, Color(ring.r, ring.g, ring.b, c.a))
-		_view.draw_circle(q, 11.0 * k, c)
+		_canvas.draw_circle(q, 21.0 * k, Color(0.02, 0.025, 0.03, 0.95 * c.a))
+		_canvas.draw_circle(q, 18.5 * k, Color(ring.r, ring.g, ring.b, c.a))
+		_canvas.draw_circle(q, 11.0 * k, c)
 		_text(q + Vector2(0, -28.0 * k), String(SHORT.get(dev.kind, dev.kind)), 15.0, INK if on_layer else DIM, 1)
 		_text(q + Vector2(0, 40.0 * k), _figure(dev), 14.0, DIM, 1)
 		var ins := 0
@@ -391,7 +510,7 @@ func _draw_map(map: Rect2) -> void:
 		var f := -me.global_basis.z
 		var dir := Vector2(f.x, f.z).normalized() if Vector2(f.x, f.z).length() > 0.01 else Vector2.UP
 		var r := 11.0 * k
-		_view.draw_colored_polygon(PackedVector2Array([q + dir * r, q + dir.rotated(2.5) * r * 0.8, q + dir.rotated(-2.5) * r * 0.8]), Color.WHITE)
+		_canvas.draw_colored_polygon(PackedVector2Array([q + dir * r, q + dir.rotated(2.5) * r * 0.8, q + dir.rotated(-2.5) * r * 0.8]), Color.WHITE)
 
 
 ## Which two parts (or loose places) a line joins, the same whichever way round.
@@ -433,10 +552,10 @@ func _self_loop(at: Vector2, line: Power.Line, lane: float) -> void:
 	var out := Vector2(cos(turn), sin(turn))
 	var mid := at + out * 30.0 * k
 	var r := 12.0 * k
-	_view.draw_arc(mid, r, 0.0, TAU, 28, Color(c.r, c.g, c.b, 0.55), 2.5 * k, true)
+	_canvas.draw_arc(mid, r, 0.0, TAU, 28, Color(c.r, c.g, c.b, 0.55), 2.5 * k, true)
 	var tip := mid + out.orthogonal() * r
 	var way := out
-	_view.draw_colored_polygon(PackedVector2Array([tip + way * 5.0 * k, tip - way * 4.0 * k + out.orthogonal() * 5.0 * k, tip - way * 4.0 * k - out.orthogonal() * 5.0 * k]), c)
+	_canvas.draw_colored_polygon(PackedVector2Array([tip + way * 5.0 * k, tip - way * 4.0 * k + out.orthogonal() * 5.0 * k, tip - way * 4.0 * k - out.orthogonal() * 5.0 * k]), c)
 	_text(mid + out * (r + 14.0 * k) + Vector2(0, 5.0 * k), "LOOP", 12.0, Color(1.0, 0.72, 0.3), 1)
 
 
@@ -453,7 +572,7 @@ func _flow(src: Vector2, dst: Vector2, c: Color, live: bool) -> void:
 	var r := 5.5 * k
 	var bright := c.lightened(0.45)
 	var chevron := func(at: Vector2, colour: Color) -> void:
-		_view.draw_polyline(PackedVector2Array([at - way * r + across * r, at, at - way * r - across * r]), colour, 2.2 * k, true)
+		_canvas.draw_polyline(PackedVector2Array([at - way * r + across * r, at, at - way * r - across * r]), colour, 2.2 * k, true)
 	if not live:
 		chevron.call(src + run * 0.5, Color(c.r, c.g, c.b, 0.7))
 		return
@@ -471,19 +590,19 @@ func _legend(at: Vector2) -> void:
 	var c := Color(0.75, 0.78, 0.82)
 	var x := at.x
 	var y := at.y - 4.0 * k
-	_view.draw_circle(Vector2(x + 5.0 * k, y), 5.0 * k, Color(0.02, 0.025, 0.03))
-	_view.draw_circle(Vector2(x + 5.0 * k, y), 3.6 * k, c)
+	_canvas.draw_circle(Vector2(x + 5.0 * k, y), 5.0 * k, Color(0.02, 0.025, 0.03))
+	_canvas.draw_circle(Vector2(x + 5.0 * k, y), 3.6 * k, c)
 	_text(Vector2(x + 16.0 * k, y + 5.0 * k), "OUT", 13.0, DIM)
 	x += 64.0 * k
-	_view.draw_colored_polygon(PackedVector2Array([Vector2(x + 10.0 * k, y), Vector2(x, y - 6.0 * k), Vector2(x, y + 6.0 * k)]), c)
+	_canvas.draw_colored_polygon(PackedVector2Array([Vector2(x + 10.0 * k, y), Vector2(x, y - 6.0 * k), Vector2(x, y + 6.0 * k)]), c)
 	_text(Vector2(x + 16.0 * k, y + 5.0 * k), "IN", 13.0, DIM)
 	x += 52.0 * k
 	for i in 3:
 		var p := Vector2(x + float(i) * 10.0 * k + 5.0 * k, y)
-		_view.draw_polyline(PackedVector2Array([p + Vector2(-5, -5) * k, p, p + Vector2(-5, 5) * k]), c, 2.0 * k, true)
+		_canvas.draw_polyline(PackedVector2Array([p + Vector2(-5, -5) * k, p, p + Vector2(-5, 5) * k]), c, 2.0 * k, true)
 	_text(Vector2(x + 36.0 * k, y + 5.0 * k), "FLOWING", 13.0, DIM)
 	x += 110.0 * k
-	_view.draw_line(Vector2(x, y), Vector2(x + 26.0 * k, y), Color(c.r, c.g, c.b, 0.35), 2.5 * k)
+	_canvas.draw_line(Vector2(x, y), Vector2(x + 26.0 * k, y), Color(c.r, c.g, c.b, 0.35), 2.5 * k)
 	_text(Vector2(x + 34.0 * k, y + 5.0 * k), "NOTHING GETTING THROUGH", 13.0, DIM)
 
 
@@ -516,7 +635,7 @@ func _draw_side(side: Rect2) -> void:
 	for key: String in keys:
 		var c := _colour(key)
 		var nets := _networks(key)
-		_view.draw_rect(Rect2(Vector2(side.position.x, y - 15.0 * k), Vector2(6.0 * k, 20.0 * k)), c)
+		_canvas.draw_rect(Rect2(Vector2(side.position.x, y - 15.0 * k), Vector2(6.0 * k, 20.0 * k)), c)
 		_text(Vector2(side.position.x + 14.0 * k, y), "%s   ·   %d NETWORK%s" % [_name_of(key), nets.size(), "" if nets.size() == 1 else "S"], 20.0, INK)
 		y += 28.0 * k
 		if nets.is_empty():
@@ -547,4 +666,4 @@ func _text(at: Vector2, text: String, px: float, colour: Color, align := 0) -> v
 	var fs := int(px * _k())
 	var w := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var x := at.x - (w * 0.5 if align == 1 else (w if align == 2 else 0.0))
-	_view.draw_string(_font, Vector2(x, at.y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, colour)
+	_canvas.draw_string(_font, Vector2(x, at.y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, colour)
