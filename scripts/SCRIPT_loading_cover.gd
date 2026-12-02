@@ -39,7 +39,7 @@ const SAYS := {
 	"planting": "Spawning vegetation [-1-]",
 	"planting_percent": "Spawning vegetation [-2-]  %d%%",
 	"ground": "Reticulating splines",
-	"warming": "Getting everything ready to draw",
+	"warming": "Finalizing ontological state",
 }
 
 var _phase := WORLD
