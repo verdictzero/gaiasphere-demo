@@ -436,6 +436,28 @@ static func _film(x: float) -> float:
 	return lerpf(x, t, 0.55) * 0.97 + 0.012
 
 
+## A LOW LIGHT'S SHADOWS (the user's video, "weird shadow masking issues"): with
+## the sun a few degrees over the horizon its light skims the ground, and every
+## slight slope of the terrain turned away from it took a shadow of its own, its
+## edge the stair of the terrain's triangles, jumping as the shadow map's detail
+## changed with distance: big jagged shadows over open flat sand, falling toward
+## the sun (where nothing stands to cast them). So as the light comes down to
+## the horizon, the ground is let off shadowing itself: the shadow's offset
+## along the surface grows (what is barely turned away is no longer counted in
+## shadow) and the shadows themselves fade somewhat, which is how a low sun
+## through the air looks anyway. High in the sky, nothing changes.
+## (`low_light_fix` off puts it back as it was, for comparing.)
+static var low_light_fix := true
+const LOW_LIGHT := Vector2(0.06, 0.3)        # the light's height (sin of it) where it is all / none
+
+
+func _low_light_shadows(height: float) -> void:
+	var low := 1.0 - smoothstep(LOW_LIGHT.x, LOW_LIGHT.y, height) if low_light_fix else 0.0
+	_light.shadow_normal_bias = lerpf(1.6, 4.5, low)
+	_light.shadow_bias = lerpf(0.06, 0.16, low)
+	_light.shadow_opacity = lerpf(1.0, 0.6, low)
+
+
 func _build_light() -> void:
 	_light = DirectionalLight3D.new()
 	_light.name = "DirectionalLight3D"
@@ -590,6 +612,7 @@ func _apply(dt: float) -> void:
 	if light_dir.y > 0.02:
 		_light.global_basis = Basis.looking_at(-light_dir, Vector3.UP)
 	_light.shadow_enabled = energy > 0.02 and shadows
+	_low_light_shadows(light_dir.y)
 
 	# Sky colours: night, day, and grey as the cloud closes in.
 	var zenith := Color(0.004, 0.007, 0.018).lerp(Color(0.09, 0.24, 0.62), day)

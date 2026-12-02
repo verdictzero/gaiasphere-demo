@@ -35,7 +35,11 @@ func _process(_dt: float) -> bool:
 		if explorer.arrived and not _scene.has_node("LoadingCover"):
 			var enviro := _scene.get_node("Enviro")
 			enviro.advance = false
+			# (--hour=17.6: a sun low in the west, the user's video.)
 			enviro.hour = 11.0
+			for arg in OS.get_cmdline_user_args():
+				if arg.begins_with("--hour="):
+					enviro.hour = float(arg.trim_prefix("--hour="))
 			enviro.set_weather("clear", 0.0)
 			var glade := Flora.glade()
 			var world := _scene.get_node("GaiaSphere")
@@ -89,6 +93,25 @@ func _process(_dt: float) -> bool:
 				for back in [30.0, 14.0, 6.0]:
 					_shots.append(["rock_%d_from_%d_m" % [n, int(back)], eye.call(rock.origin + away * back, 2.5), heart, heart])
 				n += 1
+			# (--only=2,3: those shots alone; --compare: each with the low-light
+			# shadow fix off, then on, Enviro.low_light_fix.)
+			var args := OS.get_cmdline_user_args()
+			for arg in args:
+				if arg.begins_with("--only="):
+					var keep: Array = []
+					for n_s in arg.trim_prefix("--only=").split(","):
+						keep.append(_shots[int(n_s)])
+					_shots = keep
+			if "--compare" in args:
+				var both: Array = []
+				for sh: Array in _shots:
+					var off := sh.duplicate()
+					off[0] = String(sh[0]) + "_before"
+					var on := sh.duplicate()
+					on[0] = String(sh[0]) + "_after"
+					both.append(off)
+					both.append(on)
+				_shots = both
 			_step = 0
 			_wait = 2
 		return false
@@ -98,6 +121,7 @@ func _process(_dt: float) -> bool:
 	var shot: Array = _shots[_step / 2]
 	if _step % 2 == 0:
 		_look(explorer, shot[1], shot[2])
+		Enviro.low_light_fix = not String(shot[0]).ends_with("_before")
 		_wait = 300
 	else:
 		root.get_texture().get_image().save_png(_out.path_join(String(shot[0]) + ".png"))
