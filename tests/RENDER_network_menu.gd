@@ -55,6 +55,8 @@ func _port(dev: Power.Dev, key: String, role: String) -> int:
 
 func _line(key: String, a: Power.Dev, b: Power.Dev) -> Power.Line:
 	var line: Power.Line = _power.call(&"_new_cable", key)
+	if _port(a, key, "out") < 0 or (b != null and _port(b, key, "in") < 0):
+		push_warning("no free %s port for this line" % key)
 	_power.call(&"_plug", line, 0, a, _port(a, key, "out"))
 	if b != null:
 		_power.call(&"_plug", line, 1, b, _port(b, key, "in"))
@@ -90,6 +92,14 @@ func _process(_d: float) -> bool:
 		_line("u_water", junc, fusion)
 		_line("u_steam", fusion, vent)
 		_line("u_waste", fusion, null)
+		# SEVERAL BETWEEN THE SAME TWO: the magic reactor to a junction unit by
+		# all four kinds (a junction unit has one plate in, so one of each); and
+		# to the fusion reactor (four plates in) by two power lines and two water.
+		var hub := _power.set_down("univ_junction", Transform3D(Basis(), Vector3(-14, 0, 14)))
+		for kind: String in ["u_power", "u_water", "u_steam", "u_waste"]:
+			_line(kind, magic, hub)
+		for kind: String in ["u_power", "u_power", "u_water", "u_water"]:
+			_line(kind, magic, fusion)
 		for i in 30:
 			_power.call(&"_univ", 0.5)
 		_power.set_process(true)

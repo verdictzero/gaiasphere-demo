@@ -280,7 +280,24 @@ func _draw_map(map: Rect2) -> void:
 	var at: Callable = _fit(map)
 	var key: String = LAYERS[_layer]
 	# THE LINES: each kind a little to the side of the others between the same two parts.
-	var lane := {"u_power": -1.5, "u_water": -0.5, "u_steam": 0.5, "u_waste": 1.5}
+	# SEVERAL LINES BETWEEN THE SAME TWO PARTS are drawn side by side, each in
+	# its own lane (power, water, steam, waste, and a second of a kind beside
+	# the first), the bundle centred on the straight way between them.
+	var order := ["u_power", "u_water", "u_steam", "u_waste"]
+	var bundles := {}
+	for line: Power.Line in power.cables:
+		if key != "ALL" and line.kind != key:
+			continue
+		var pair := _pair_of(line)
+		if not bundles.has(pair):
+			bundles[pair] = []
+		(bundles[pair] as Array).append(line)
+	var lane := {}
+	for pair: String in bundles:
+		var lines: Array = bundles[pair]
+		lines.sort_custom(func(x: Power.Line, y: Power.Line) -> bool: return order.find(x.kind) < order.find(y.kind))
+		for i in lines.size():
+			lane[lines[i]] = float(i) - float(lines.size() - 1) * 0.5
 	for line: Power.Line in power.cables:
 		if key != "ALL" and line.kind != key:
 			continue
@@ -290,7 +307,12 @@ func _draw_map(map: Rect2) -> void:
 			ends.append(at.call((dev as Power.Dev).node.global_position if dev != null else line.pts[0 if e == 0 else line.pts.size() - 1]))
 		var a: Vector2 = ends[0]
 		var b: Vector2 = ends[1]
-		var side := (b - a).orthogonal().normalized() * float(lane[line.kind]) * 5.0 * k if key == "ALL" else Vector2.ZERO
+		# (Each lane's way across taken from the pair in a fixed order, so the
+		# lines of a bundle keep their places whichever way each was run.)
+		var across := (b - a).orthogonal().normalized()
+		if _pair_flipped(line):
+			across = -across
+		var side := across * float(lane.get(line, 0.0)) * 6.0 * k
 		var c := _colour(line.kind)
 		var live := _live(line)
 		_view.draw_line(a + side, b + side, Color(c.r, c.g, c.b, 1.0 if live else 0.35), (4.0 if live else 2.5) * k, true)
@@ -319,6 +341,24 @@ func _draw_map(map: Rect2) -> void:
 		var dir := Vector2(f.x, f.z).normalized() if Vector2(f.x, f.z).length() > 0.01 else Vector2.UP
 		var r := 11.0 * k
 		_view.draw_colored_polygon(PackedVector2Array([q + dir * r, q + dir.rotated(2.5) * r * 0.8, q + dir.rotated(-2.5) * r * 0.8]), Color.WHITE)
+
+
+## Which two parts (or loose places) a line joins, the same whichever way round.
+func _pair_of(line: Power.Line) -> String:
+	var ids: Array = []
+	for e in 2:
+		var dev: Variant = line.ends[e].get("dev")
+		ids.append(str((dev as Power.Dev).node.get_instance_id()) if dev != null else "loose%d" % line.get_instance_id())
+	ids.sort()
+	return "|".join(ids)
+
+
+func _pair_flipped(line: Power.Line) -> bool:
+	var a: Variant = line.ends[0].get("dev")
+	var b: Variant = line.ends[1].get("dev")
+	var ia := (a as Power.Dev).node.get_instance_id() if a != null else 0
+	var ib := (b as Power.Dev).node.get_instance_id() if b != null else 0
+	return ia > ib
 
 
 func _touches(dev: Power.Dev, key: String) -> bool:
