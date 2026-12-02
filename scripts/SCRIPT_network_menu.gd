@@ -46,6 +46,11 @@ var _dragging := false
 var _drag_from := Vector2.ZERO
 var _fingers := {}                   # finger index -> where it is
 var _pinch_was := 0.0
+# THE SIDE PANEL SCROLLS (the wheel over it, or a finger) when it is longer
+# than the room it has; drawn in its own control, which clips it.
+var _side_view: Control
+var _side_scroll := 0.0
+var _side_tall := 0.0
 
 
 func _ready() -> void:
@@ -63,6 +68,11 @@ func _ready() -> void:
 	_map_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_map_view.draw.connect(_draw_map_view)
 	_view.add_child(_map_view)
+	_side_view = Control.new()
+	_side_view.clip_contents = true
+	_side_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_side_view.draw.connect(_draw_side_view)
+	_view.add_child(_side_view)
 	_canvas = _view
 	if not InputMap.has_action(&"wv_network"):
 		InputMap.add_action(&"wv_network")
@@ -127,6 +137,10 @@ func _input(event: InputEvent) -> void:
 
 ## Zoom by `by` about `at` (a place on the map, in the map's own frame): what is
 ## under it stays under it.
+func _scroll_side(by: float) -> void:
+	_side_scroll = clampf(_side_scroll + by, 0.0, maxf(_side_tall - _side_view.size.y, 0.0))
+
+
 func _zoom_at(at: Vector2, by: float) -> void:
 	var was := _zoom
 	_zoom = clampf(_zoom * by, 1.0, ZOOM_MOST)
@@ -141,6 +155,16 @@ func _in_map(screen: Vector2) -> bool:
 
 
 func _on_gui_input(event: InputEvent) -> void:
+	# THE SIDE PANEL'S SCROLL.
+	var side := Rect2(_side_view.position, _side_view.size)
+	var wheel := event as InputEventMouseButton
+	if wheel != null and wheel.pressed and side.has_point(wheel.position) \
+			and (wheel.button_index == MOUSE_BUTTON_WHEEL_UP or wheel.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+		_scroll_side((-1.0 if wheel.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0) * 60.0 * _k())
+		return
+	if event is InputEventScreenDrag and side.has_point((event as InputEventScreenDrag).position):
+		_scroll_side(-(event as InputEventScreenDrag).relative.y)
+		return
 	# ZOOM AND PAN on the map.
 	var mb := event as InputEventMouseButton
 	if mb != null and _in_map(mb.position):
@@ -207,6 +231,7 @@ func _process(_dt: float) -> void:
 	if menu_open:
 		_view.queue_redraw()
 		_map_view.queue_redraw()
+		_side_view.queue_redraw()
 
 
 ## Where the map is, on the screen.
@@ -280,7 +305,15 @@ func _networks(key: String) -> Array:
 					joined = true
 		if joined:
 			out.append(parts)
+	# (In the order their first part was set down: the letters stay put.)
+	out.sort_custom(func(x: Array, y: Array) -> bool: return power.devices.find(x[0]) < power.devices.find(y[0]))
 	return out
+
+
+## A network's letter: A, B, C ... (AA after Z).
+static func letter(i: int) -> String:
+	var abc := "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	return abc[i % 26] if i < 26 else abc[i / 26 - 1] + abc[i % 26]
 
 
 ## Is what a line carries getting through it? (Its input end has it.)
@@ -355,7 +388,26 @@ func _draw() -> void:
 	_map_view.position = map.position
 	_map_view.size = map.size
 	_map_view.visible = not power.devices.is_empty()
-	_draw_side(side)
+	_side_view.position = side.position
+	_side_view.size = side.size
+	_side_scroll = clampf(_side_scroll, 0.0, maxf(_side_tall - side.size.y, 0.0))
+
+
+func _draw_side_view() -> void:
+	if not menu_open or power == null:
+		return
+	_canvas = _side_view
+	var k := _k()
+	var w := _side_view.size.x - 10.0 * k
+	var bottom := _draw_side(Rect2(Vector2(0, -_side_scroll), Vector2(w, 0)))
+	_side_tall = bottom + _side_scroll + 10.0 * k
+	# A thumb at the edge when there is more than shows.
+	if _side_tall > _side_view.size.y + 1.0:
+		var h := _side_view.size.y
+		var thumb := maxf(h * h / _side_tall, 30.0 * k)
+		var at := (h - thumb) * _side_scroll / maxf(_side_tall - h, 1.0)
+		_canvas.draw_rect(Rect2(Vector2(_side_view.size.x - 4.0 * k, at), Vector2(3.0 * k, thumb)), Color(1, 1, 1, 0.25))
+	_canvas = _view
 
 
 func _draw_map_view() -> void:
@@ -478,6 +530,12 @@ func _draw_map(map: Rect2) -> void:
 				_canvas.draw_line(q - Vector2(s, s), q + Vector2(s, s), c, 2.5 * k, true)
 				_canvas.draw_line(q - Vector2(s, -s), q + Vector2(s, -s), c, 2.5 * k, true)
 	# THE PARTS.
+	var net_of := {}
+	if key != "ALL":
+		var nets := _networks(key)
+		for i in nets.size():
+			for d: Power.Dev in nets[i]:
+				net_of[d] = letter(i)
 	for dev: Power.Dev in power.devices:
 		var q: Vector2 = at.call(dev.node.global_position)
 		var on_layer := key == "ALL" or dev.has.has(key) or _touches(dev, key)
@@ -490,6 +548,12 @@ func _draw_map(map: Rect2) -> void:
 		_canvas.draw_circle(q, 18.5 * k, Color(ring.r, ring.g, ring.b, c.a))
 		_canvas.draw_circle(q, 11.0 * k, c)
 		_text(q + Vector2(0, -28.0 * k), String(SHORT.get(dev.kind, dev.kind)), 15.0, INK if on_layer else DIM, 1)
+		# Its network's letter (one layer chosen): a tag at the ring's corner.
+		if net_of.has(dev):
+			var tag_at := q + Vector2(17.0, -17.0) * k
+			_canvas.draw_circle(tag_at, 9.0 * k, Color(0.02, 0.025, 0.03))
+			_canvas.draw_circle(tag_at, 7.5 * k, _colour(key))
+			_text(tag_at + Vector2(0, 4.5 * k), String(net_of[dev]), 12.0, Color(0.03, 0.03, 0.04), 1)
 		_text(q + Vector2(0, 40.0 * k), _figure(dev), 14.0, DIM, 1)
 		var ins := 0
 		var outs := 0
@@ -613,117 +677,145 @@ func _touches(dev: Power.Dev, key: String) -> bool:
 	return false
 
 
-func _draw_side(side: Rect2) -> void:
+## THE SIDE PANEL, laid out from `side`'s top: the counts; then FOR EACH KIND
+## A BOX of its own: its name and how many separate networks it makes; supply
+## against demand for all of it; and each network as a card with its letter
+## (the same letter is on the map with that layer chosen): its parts, how many
+## it reaches, what feeds it, and (one layer chosen) its own supply against
+## demand and what is on it. Parts on no line of the kind are counted under.
+## Returns where it ended.
+func _draw_side(side: Rect2) -> float:
 	var k := _k()
-	var y := side.position.y + 20.0 * k
+	var x := side.position.x
+	var w := side.size.x
+	var y := side.position.y + 18.0 * k
 	var keys: Array = [LAYERS[_layer]] if _layer > 0 else LAYERS.slice(1)
-	# Totals first.
+	var one := keys.size() == 1
 	var loose := 0
+	var loops := 0
 	for line: Power.Line in power.cables:
 		for e in 2:
 			loose += 1 if line.ends[e].get("dev") == null else 0
-	_text(Vector2(side.position.x, y), "%d PARTS   ·   %d LINES   ·   %d LOOSE END%s" % [power.devices.size(), power.cables.size(), loose, "" if loose == 1 else "S"], 17.0, DIM)
-	y += 26.0 * k
-	var loops := 0
-	for line: Power.Line in power.cables:
 		var d0: Variant = line.ends[0].get("dev")
 		loops += 1 if d0 != null and d0 == line.ends[1].get("dev") else 0
+	_text(Vector2(x, y), "%d PARTS   ·   %d LINES   ·   %d LOOSE END%s" % [power.devices.size(), power.cables.size(), loose, "" if loose == 1 else "S"], 15.0, DIM)
 	if loops > 0:
-		_text(Vector2(side.position.x, y), "%d LOOP BACK" % loops, 15.0, Color(1.0, 0.72, 0.3))
-		y += 24.0 * k
-	y += 10.0 * k
-	y = _draw_budget(side, y, keys)
+		_text(Vector2(x + w, y), "%d LOOP BACK" % loops, 15.0, Color(1.0, 0.72, 0.3), 2)
+	y += 26.0 * k
+	# The key: solid supply, outlined demand.
+	var key_c := Color(0.75, 0.78, 0.82)
+	_canvas.draw_rect(Rect2(Vector2(x, y - 9.0 * k), Vector2(18.0 * k, 8.0 * k)), key_c)
+	_text(Vector2(x + 24.0 * k, y), "SUPPLY", 13.0, DIM)
+	_canvas.draw_rect(Rect2(Vector2(x + 92.0 * k, y - 9.0 * k), Vector2(18.0 * k, 8.0 * k)), key_c, false, 1.5 * k)
+	_text(Vector2(x + 116.0 * k, y), "DEMAND   (A SECOND)", 13.0, DIM)
+	y += 18.0 * k
 	for key: String in keys:
-		var c := _colour(key)
-		var nets := _networks(key)
-		_canvas.draw_rect(Rect2(Vector2(side.position.x, y - 15.0 * k), Vector2(6.0 * k, 20.0 * k)), c)
-		_text(Vector2(side.position.x + 14.0 * k, y), "%s   ·   %d NETWORK%s" % [_name_of(key), nets.size(), "" if nets.size() == 1 else "S"], 20.0, INK)
-		y += 28.0 * k
-		if nets.is_empty():
-			_text(Vector2(side.position.x + 14.0 * k, y), "nothing joined by it", 16.0, DIM)
-			y += 26.0 * k
-		for i in nets.size():
-			if y > side.end.y - 30.0 * k:
-				_text(Vector2(side.position.x + 14.0 * k, y), "...", 16.0, DIM)
-				return
-			var parts: Array = nets[i]
-			var feeds: Array = []
-			var reached := 0
-			for dev: Power.Dev in parts:
-				if bool((power.call(&"_univ_makes", dev, dev.has) as Dictionary).get(key, false)):
-					feeds.append(String(SHORT.get(dev.kind, dev.kind)))
-				reached += 1 if dev.has.has(key) else 0
-			var lit := reached > 0 or not feeds.is_empty()
-			_text(Vector2(side.position.x + 14.0 * k, y), "#%d   %d parts   ·   reaching %d of %d" % [i + 1, parts.size(), reached, parts.size()], 16.0,
-					INK if lit else DIM)
-			y += 22.0 * k
-			_text(Vector2(side.position.x + 34.0 * k, y), "fed by: " + (", ".join(feeds) if not feeds.is_empty() else "NOTHING"), 15.0,
-					c if not feeds.is_empty() else Color(1.0, 0.42, 0.38))
-			y += 28.0 * k
-		y += 10.0 * k
+		y = _kind_box(Rect2(Vector2(x, y), Vector2(w, 0)), key, one) + 12.0 * k
+	return y
 
 
-## SUPPLY AGAINST DEMAND (the user: "steam water power waste flow vs demand
-## competing bar chart(s)"): for each kind shown, two bars on one scale, what is
-## put out (solid, the kind's colour) over what is wanted (hollow, ink), with
-## both figures and the difference, SURPLUS or SHORT. With one layer chosen, a
-## pair for each of its networks under the whole.
-func _draw_budget(side: Rect2, y: float, keys: Array) -> float:
+## One kind's box; returns its bottom.
+func _kind_box(at: Rect2, key: String, one: bool) -> float:
 	var k := _k()
-	_text(Vector2(side.position.x, y), "SUPPLY  vs  DEMAND, A SECOND", 15.0, DIM)
-	# The key: solid is supply, hollow is demand (each in its kind's colour).
-	var kx := side.end.x - 190.0 * k
-	_canvas.draw_rect(Rect2(Vector2(kx, y - 9.0 * k), Vector2(18.0 * k, 8.0 * k)), Color(0.75, 0.78, 0.82))
-	_text(Vector2(kx + 24.0 * k, y), "SUPPLY", 13.0, DIM)
-	_canvas.draw_rect(Rect2(Vector2(kx + 92.0 * k, y - 9.0 * k), Vector2(18.0 * k, 8.0 * k)), Color(0.75, 0.78, 0.82), false, 1.5 * k)
-	_text(Vector2(kx + 116.0 * k, y), "DEMAND", 13.0, DIM)
-	y += 14.0 * k
-	# EACH KIND IN A BOX OF ITS OWN, well padded: the whole, and with one
-	# layer chosen each of its networks under it.
 	var pad := 14.0 * k
-	var row_h := 64.0 * k
-	var row_gap := 10.0 * k
-	for key: String in keys:
-		var rows: Array = [["", power.budget(key)]]
-		if keys.size() == 1:
-			var nets := _networks(key)
-			for i in nets.size():
-				rows.append(["NETWORK #%d" % (i + 1), power.budget(key, nets[i])])
-		var c := _colour(key)
-		var tall := pad * 2.0 + float(rows.size()) * row_h + float(rows.size() - 1) * row_gap
-		var box := StyleBoxFlat.new()
-		box.bg_color = Color(1, 1, 1, 0.035)
-		box.set_corner_radius_all(int(10.0 * k))
-		box.set_border_width_all(maxi(1, int(1.2 * k)))
-		box.border_color = Color(c.r, c.g, c.b, 0.4)
-		_canvas.draw_style_box(box, Rect2(Vector2(side.position.x, y), Vector2(side.size.x, tall)))
-		var inner := Rect2(Vector2(side.position.x + pad, y + pad), Vector2(side.size.x - pad * 2.0, tall - pad * 2.0))
-		var ry := inner.position.y
-		for row: Array in rows:
-			_budget_row(Rect2(Vector2(inner.position.x, ry), Vector2(inner.size.x, row_h)), key, String(row[0]), row[1])
-			ry += row_h + row_gap
-		y += tall + 10.0 * k
-	return y + 18.0 * k
+	var c := _colour(key)
+	var nets := _networks(key)
+	var joined := {}
+	for parts: Array in nets:
+		for d: Power.Dev in parts:
+			joined[d] = true
+	var alone := power.devices.size() - joined.size()
+	# Laid out first, to know how tall the box is.
+	var card_h := 112.0 * k if one else 62.0 * k
+	var inner_h := 30.0 * k + 64.0 * k + float(nets.size()) * (card_h + 8.0 * k) + (24.0 * k if alone > 0 else 0.0)
+	if nets.is_empty():
+		inner_h += 22.0 * k
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(1, 1, 1, 0.035)
+	box.set_corner_radius_all(int(10.0 * k))
+	box.set_border_width_all(maxi(1, int(1.2 * k)))
+	box.border_color = Color(c.r, c.g, c.b, 0.45)
+	_canvas.draw_style_box(box, Rect2(at.position, Vector2(at.size.x, inner_h + pad * 2.0)))
+	var x := at.position.x + pad
+	var w := at.size.x - pad * 2.0
+	var y := at.position.y + pad
+	# Its name, and how many separate networks.
+	_canvas.draw_rect(Rect2(Vector2(x, y + 2.0 * k), Vector2(5.0 * k, 20.0 * k)), c)
+	_text(Vector2(x + 13.0 * k, y + 19.0 * k), _name_of(key), 20.0, INK)
+	var count := "NOT CONNECTED" if nets.is_empty() else ("1 NETWORK" if nets.size() == 1 else "%d SEPARATE NETWORKS" % nets.size())
+	_text(Vector2(x + w, y + 18.0 * k), count, 14.0, INK if not nets.is_empty() else DIM, 2)
+	y += 30.0 * k
+	# All of it: supply against demand.
+	_budget_row(Rect2(Vector2(x, y), Vector2(w, 64.0 * k)), key, "ALL OF IT", power.budget(key))
+	y += 64.0 * k
+	if nets.is_empty():
+		_text(Vector2(x, y + 14.0 * k), "no %s lines joining parts" % _name_of(key).to_lower(), 13.0, DIM)
+		y += 22.0 * k
+	# Each network: a card.
+	for i in nets.size():
+		var parts: Array = nets[i]
+		var feeds: Array = []
+		var reached := 0
+		var names: Array = []
+		for dev: Power.Dev in parts:
+			if bool((power.call(&"_univ_makes", dev, dev.has) as Dictionary).get(key, false)):
+				feeds.append(String(SHORT.get(dev.kind, dev.kind)))
+			reached += 1 if dev.has.has(key) else 0
+			names.append(String(SHORT.get(dev.kind, dev.kind)))
+		var card := StyleBoxFlat.new()
+		card.bg_color = Color(0, 0, 0, 0.28)
+		card.set_corner_radius_all(int(8.0 * k))
+		var r := Rect2(Vector2(x, y), Vector2(w, card_h))
+		_canvas.draw_style_box(card, r)
+		_canvas.draw_rect(Rect2(r.position, Vector2(3.0 * k, card_h)), Color(c.r, c.g, c.b, 0.8))
+		# Its letter, in a tag like the map's.
+		var tag := r.position + Vector2(20.0, 18.0) * k
+		_canvas.draw_circle(tag, 10.0 * k, c)
+		_text(tag + Vector2(0, 5.0 * k), letter(i), 14.0, Color(0.03, 0.03, 0.04), 1)
+		_text(r.position + Vector2(38.0, 23.0) * k, "%d PARTS   ·   REACHES %d" % [parts.size(), reached], 14.0, INK)
+		var b := power.budget(key, parts)
+		var diff := b.x - b.y
+		var verdict := "NO DEMAND" if b.y <= 0.0 else ("+%s" % _num(diff) if diff >= 0.0 else _num(diff))
+		_text(Vector2(r.end.x - 10.0 * k, r.position.y + 23.0 * k), verdict, 13.0,
+				DIM if b.y <= 0.0 else (Color(0.45, 0.85, 0.5) if diff >= 0.0 else Color(1.0, 0.42, 0.38)), 2)
+		_text(r.position + Vector2(38.0, 44.0) * k, "FROM: " + (", ".join(feeds) if not feeds.is_empty() else "NOTHING"), 13.0,
+				INK if not feeds.is_empty() else Color(1.0, 0.42, 0.38))
+		if one:
+			_budget_bars(Rect2(r.position + Vector2(38.0, 56.0) * k, Vector2(w - 50.0 * k, 22.0 * k)), key, b)
+			var listed := ", ".join(names)
+			if listed.length() > 46:
+				listed = listed.substr(0, 44) + "…"
+			_text(r.position + Vector2(38.0, 98.0) * k, "ON IT: " + listed, 12.0, DIM)
+		y += card_h + 8.0 * k
+	if alone > 0:
+		_text(Vector2(x, y + 14.0 * k), "%d part%s on no %s line" % [alone, "" if alone == 1 else "s", _name_of(key).to_lower()], 13.0, DIM)
+	return at.position.y + inner_h + pad * 2.0
 
 
 ## One pair of bars, in `r`: the name and the verdict on top, supply (solid)
 ## over demand (outline), both in the kind's colour on one scale, the figures under.
 func _budget_row(r: Rect2, key: String, tag: String, b: Vector2) -> void:
 	var k := _k()
-	var c := _colour(key)
-	var unit := String(Power.UNITS[key])
-	var top := maxf(maxf(b.x, b.y), 0.001)
-	var h := 9.0 * k
 	var diff := b.x - b.y
 	var verdict := "NO DEMAND" if b.y <= 0.0 else ("SURPLUS +%s" % _num(diff) if diff >= 0.0 else "SHORT %s" % _num(diff))
 	var tone := DIM if b.y <= 0.0 else (Color(0.45, 0.85, 0.5) if diff >= 0.0 else Color(1.0, 0.42, 0.38))
-	_text(Vector2(r.position.x, r.position.y + 13.0 * k), tag if tag != "" else _name_of(key), 15.0 if tag == "" else 13.0, INK)
+	_text(Vector2(r.position.x, r.position.y + 13.0 * k), tag, 13.0, DIM)
 	_text(Vector2(r.end.x, r.position.y + 13.0 * k), ("● " if b.y > 0.0 and diff >= 0.0 else ("▲ " if b.y > 0.0 else "")) + verdict, 13.0, tone, 2)
+	_budget_bars(Rect2(r.position + Vector2(0, 20.0 * k), Vector2(r.size.x, 22.0 * k)), key, b)
+	_text(Vector2(r.position.x, r.position.y + 58.0 * k), "supply %s  ·  demand %s %s" % [_num(b.x), _num(b.y), String(Power.UNITS[key])], 12.0, DIM)
+
+
+## Supply over demand, in `r` (two bars, one scale).
+func _budget_bars(r: Rect2, key: String, b: Vector2) -> void:
+	var k := _k()
+	var c := _colour(key)
+	var top := maxf(maxf(b.x, b.y), 0.001)
+	var h := 8.0 * k
 	var track := StyleBoxFlat.new()
 	track.bg_color = Color(1, 1, 1, 0.06)
 	track.set_corner_radius_all(int(h * 0.5))
-	var supply_at := Rect2(Vector2(r.position.x, r.position.y + 22.0 * k), Vector2(r.size.x, h))
-	var demand_at := Rect2(Vector2(r.position.x, r.position.y + 35.0 * k), Vector2(r.size.x, h))
+	var supply_at := Rect2(r.position, Vector2(r.size.x, h))
+	var demand_at := Rect2(r.position + Vector2(0, h + 4.0 * k), Vector2(r.size.x, h))
 	_canvas.draw_style_box(track, supply_at)
 	_canvas.draw_style_box(track, demand_at)
 	if b.x > 0.0:
@@ -738,7 +830,6 @@ func _budget_row(r: Rect2, key: String, tag: String, b: Vector2) -> void:
 		want.border_color = c
 		want.set_corner_radius_all(int(h * 0.5))
 		_canvas.draw_style_box(want, Rect2(demand_at.position, Vector2(maxf(r.size.x * b.y / top, h), h)))
-	_text(Vector2(r.position.x, r.position.y + 60.0 * k), "supply %s  ·  demand %s %s" % [_num(b.x), _num(b.y), unit], 13.0, DIM)
 
 
 static func _num(v: float) -> String:
