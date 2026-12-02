@@ -36,8 +36,8 @@ const SAYS := {
 	"reading_island": "Reading world data",
 	"surveying": "Building world [-1-]",
 	"building": "Building world [-2]  %d / %d",
-	"planting": "Planting the woods",
-	"planting_percent": "Planting the woods  %d%%",
+	"planting": "Spawning vegetation [-1-]",
+	"planting_percent": "Spawning vegetation [-1-]  %d%%",
 	"ground": "Finding the ground",
 	"warming": "Getting everything ready to draw",
 }
