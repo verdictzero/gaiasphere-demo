@@ -671,61 +671,74 @@ func _draw_side(side: Rect2) -> void:
 func _draw_budget(side: Rect2, y: float, keys: Array) -> float:
 	var k := _k()
 	_text(Vector2(side.position.x, y), "SUPPLY  vs  DEMAND, A SECOND", 15.0, DIM)
-	# The key: solid is supply, hollow is demand.
+	# The key: solid is supply, hollow is demand (each in its kind's colour).
 	var kx := side.end.x - 190.0 * k
 	_canvas.draw_rect(Rect2(Vector2(kx, y - 9.0 * k), Vector2(18.0 * k, 8.0 * k)), Color(0.75, 0.78, 0.82))
 	_text(Vector2(kx + 24.0 * k, y), "SUPPLY", 13.0, DIM)
-	_canvas.draw_rect(Rect2(Vector2(kx + 92.0 * k, y - 9.0 * k), Vector2(18.0 * k, 8.0 * k)), INK, false, 1.5 * k)
+	_canvas.draw_rect(Rect2(Vector2(kx + 92.0 * k, y - 9.0 * k), Vector2(18.0 * k, 8.0 * k)), Color(0.75, 0.78, 0.82), false, 1.5 * k)
 	_text(Vector2(kx + 116.0 * k, y), "DEMAND", 13.0, DIM)
-	y += 10.0 * k
+	y += 14.0 * k
+	# EACH KIND IN A BOX OF ITS OWN, well padded: the whole, and with one
+	# layer chosen each of its networks under it.
+	var pad := 14.0 * k
+	var row_h := 64.0 * k
+	var row_gap := 10.0 * k
 	for key: String in keys:
 		var rows: Array = [["", power.budget(key)]]
 		if keys.size() == 1:
 			var nets := _networks(key)
 			for i in nets.size():
-				rows.append(["#%d" % (i + 1), power.budget(key, nets[i])])
+				rows.append(["NETWORK #%d" % (i + 1), power.budget(key, nets[i])])
+		var c := _colour(key)
+		var tall := pad * 2.0 + float(rows.size()) * row_h + float(rows.size() - 1) * row_gap
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color(1, 1, 1, 0.035)
+		box.set_corner_radius_all(int(10.0 * k))
+		box.set_border_width_all(maxi(1, int(1.2 * k)))
+		box.border_color = Color(c.r, c.g, c.b, 0.4)
+		_canvas.draw_style_box(box, Rect2(Vector2(side.position.x, y), Vector2(side.size.x, tall)))
+		var inner := Rect2(Vector2(side.position.x + pad, y + pad), Vector2(side.size.x - pad * 2.0, tall - pad * 2.0))
+		var ry := inner.position.y
 		for row: Array in rows:
-			y = _budget_row(side, y, key, String(row[0]), row[1])
-	return y + 36.0 * k
+			_budget_row(Rect2(Vector2(inner.position.x, ry), Vector2(inner.size.x, row_h)), key, String(row[0]), row[1])
+			ry += row_h + row_gap
+		y += tall + 10.0 * k
+	return y + 18.0 * k
 
 
-func _budget_row(side: Rect2, y: float, key: String, tag: String, b: Vector2) -> float:
+## One pair of bars, in `r`: the name and the verdict on top, supply (solid)
+## over demand (outline), both in the kind's colour on one scale, the figures under.
+func _budget_row(r: Rect2, key: String, tag: String, b: Vector2) -> void:
 	var k := _k()
 	var c := _colour(key)
 	var unit := String(Power.UNITS[key])
 	var top := maxf(maxf(b.x, b.y), 0.001)
-	var label_w := 92.0 * k
-	var bar_x := side.position.x + label_w
-	var bar_w := side.size.x - label_w - 8.0 * k
 	var h := 9.0 * k
-	y += 20.0 * k
-	_text(Vector2(side.position.x, y + 6.0 * k), ("%s %s" % [_name_of(key), tag]).strip_edges(), 14.0, INK)
-	# The two bars, one scale: supply solid in its colour, demand an outline in ink.
+	var diff := b.x - b.y
+	var verdict := "NO DEMAND" if b.y <= 0.0 else ("SURPLUS +%s" % _num(diff) if diff >= 0.0 else "SHORT %s" % _num(diff))
+	var tone := DIM if b.y <= 0.0 else (Color(0.45, 0.85, 0.5) if diff >= 0.0 else Color(1.0, 0.42, 0.38))
+	_text(Vector2(r.position.x, r.position.y + 13.0 * k), tag if tag != "" else _name_of(key), 15.0 if tag == "" else 13.0, INK)
+	_text(Vector2(r.end.x, r.position.y + 13.0 * k), ("● " if b.y > 0.0 and diff >= 0.0 else ("▲ " if b.y > 0.0 else "")) + verdict, 13.0, tone, 2)
 	var track := StyleBoxFlat.new()
 	track.bg_color = Color(1, 1, 1, 0.06)
 	track.set_corner_radius_all(int(h * 0.5))
-	_canvas.draw_style_box(track, Rect2(Vector2(bar_x, y - h), Vector2(bar_w, h)))
-	_canvas.draw_style_box(track, Rect2(Vector2(bar_x, y + 3.0 * k), Vector2(bar_w, h)))
+	var supply_at := Rect2(Vector2(r.position.x, r.position.y + 22.0 * k), Vector2(r.size.x, h))
+	var demand_at := Rect2(Vector2(r.position.x, r.position.y + 35.0 * k), Vector2(r.size.x, h))
+	_canvas.draw_style_box(track, supply_at)
+	_canvas.draw_style_box(track, demand_at)
 	if b.x > 0.0:
 		var fill := StyleBoxFlat.new()
 		fill.bg_color = c
 		fill.set_corner_radius_all(int(h * 0.5))
-		_canvas.draw_style_box(fill, Rect2(Vector2(bar_x, y - h), Vector2(maxf(bar_w * b.x / top, h), h)))
+		_canvas.draw_style_box(fill, Rect2(supply_at.position, Vector2(maxf(r.size.x * b.x / top, h), h)))
 	if b.y > 0.0:
 		var want := StyleBoxFlat.new()
-		want.bg_color = Color(0, 0, 0, 0)
 		want.draw_center = false
-		want.set_border_width_all(maxi(1, int(1.6 * k)))
-		want.border_color = INK
+		want.set_border_width_all(maxi(1, int(1.8 * k)))
+		want.border_color = c
 		want.set_corner_radius_all(int(h * 0.5))
-		_canvas.draw_style_box(want, Rect2(Vector2(bar_x, y + 3.0 * k), Vector2(maxf(bar_w * b.y / top, h), h)))
-	y += 28.0 * k
-	var diff := b.x - b.y
-	var verdict := "NO DEMAND" if b.y <= 0.0 else ("SURPLUS +%s" % _num(diff) if diff >= 0.0 else "SHORT %s" % _num(diff))
-	var tone := DIM if b.y <= 0.0 else (Color(0.45, 0.85, 0.5) if diff >= 0.0 else Color(1.0, 0.42, 0.38))
-	_text(Vector2(bar_x, y), "supply %s  ·  demand %s %s" % [_num(b.x), _num(b.y), unit], 13.0, DIM)
-	_text(Vector2(side.end.x - 8.0 * k, y), ("● " if b.y > 0.0 and diff >= 0.0 else ("▲ " if b.y > 0.0 else "")) + verdict, 13.0, tone, 2)
-	return y
+		_canvas.draw_style_box(want, Rect2(demand_at.position, Vector2(maxf(r.size.x * b.y / top, h), h)))
+	_text(Vector2(r.position.x, r.position.y + 60.0 * k), "supply %s  ·  demand %s %s" % [_num(b.x), _num(b.y), unit], 13.0, DIM)
 
 
 static func _num(v: float) -> String:
