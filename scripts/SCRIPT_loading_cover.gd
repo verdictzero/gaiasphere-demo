@@ -95,7 +95,50 @@ static func log_line(text: String) -> void:
 		return
 	if started_ms < 0:
 		started_ms = Time.get_ticks_msec()
+	_last_said = text
 	print("[loading +%.1fs] %s" % [float(Time.get_ticks_msec() - started_ms) / 1000.0, text])
+
+
+## THE WATCHDOG: a thread of its own that, every two seconds, looks whether the
+## game's own loop has gone round since (the title and this cover call `alive`
+## every frame). If it has not for five seconds, it says so in the log, with the
+## last thing that was said: so a loading that stops dead (2027.56 on an
+## eight-thread PC) says where, where the heartbeat itself has stopped. It ends
+## when the loading does.
+static var _alive_ms := 0
+static var _last_said := ""
+static var _watch: Thread
+static var _watching := false
+
+
+static func alive() -> void:
+	_alive_ms = Time.get_ticks_msec()
+
+
+static func start_watchdog() -> void:
+	if not VERBOSE or _watching:
+		return
+	_watching = true
+	_alive_ms = Time.get_ticks_msec()
+	_watch = Thread.new()
+	_watch.start(_watchdog)
+
+
+static func stop_watchdog() -> void:
+	_watching = false
+
+
+static func _watchdog() -> void:
+	var warned_at := 0
+	while _watching:
+		OS.delay_msec(2000)
+		var still := Time.get_ticks_msec() - _alive_ms
+		if still > 5000 and still - warned_at > 4000:
+			warned_at = still
+			print("[loading +%.1fs] WATCHDOG: the game has not gone round a frame for %d s. The last thing said: %s" % [
+				float(Time.get_ticks_msec() - started_ms) / 1000.0, still / 1000, _last_said])
+		elif still <= 5000:
+			warned_at = 0
 
 
 func _ready() -> void:
@@ -194,6 +237,7 @@ static func draw_screen(on: Control, font: Font, logo: Texture2D, text: String, 
 
 
 func _process(delta: float) -> void:
+	alive()
 	_face.queue_redraw()
 	if VERBOSE:
 		_log(delta)
@@ -240,6 +284,7 @@ func _process(delta: float) -> void:
 				print("[loading] first times got over in %d frames, %.1f s" % [_warm_frames, warm_timeout - _left])
 				_stage.queue_free()
 				log_line("loaded: the cover fades (first-time draws took %d frames)" % _warm_frames)
+				stop_watchdog()
 				_phase = FADE
 				_left = fade
 		FADE:

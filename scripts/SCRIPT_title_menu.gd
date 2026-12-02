@@ -53,7 +53,16 @@ static var pending_load := false
 var _front := false               # the title by itself: no island behind it
 var _going_detail := ""
 const PRELOAD_LIST := "res://data/preload_list.txt"
-var _ahead: PackedStringArray = []
+var _ahead: PackedStringArray = []      # asked for so far
+var _queue: PackedStringArray = []      # still to be asked for
+## HOW MANY ARE READ AHEAD AT ONCE. All two hundred were asked for together, each
+## free to start threads of its own, and on an eight-thread PC (2027.56) the game
+## stopped dead a second and a half in: they had the threads tied up waiting on
+## one another. Now a few at a time, and none starting threads of its own: two
+## fewer than the threads the pool has, so one is always free for whatever a
+## load is waiting on (and the scene itself is being read on another).
+## (`--no-read-ahead` on the command line reads nothing ahead at all.)
+var AHEAD_AT_ONCE: int = clampi(OS.get_processor_count() - 3, 1, 6)
 var _log_left := 0.0
 var _log_done := {}
 ## What was read ahead, held until the game's own parts have taken it from the
@@ -166,10 +175,21 @@ func _loaded() -> bool:
 func _process(delta: float) -> void:
 	_note_left = maxf(_note_left - delta, 0.0)
 	if _going:
+		LoadingCover.alive()
 		var read := []
 		var status := ResourceLoader.load_threaded_get_status(GAME, read)
 		var sum := float(read[0]) if not read.is_empty() else 0.0
-		var waiting := status == ResourceLoader.THREAD_LOAD_IN_PROGRESS
+		var waiting := status == ResourceLoader.THREAD_LOAD_IN_PROGRESS or not _queue.is_empty()
+		# (The next few asked for, as those before them finish.)
+		var busy := 0
+		for path in _ahead:
+			busy += 1 if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS else 0
+		while busy < AHEAD_AT_ONCE and not _queue.is_empty():
+			var next := _queue[0]
+			_queue.remove_at(0)
+			if ResourceLoader.load_threaded_request(next, "", false) == OK:
+				_ahead.append(next)
+				busy += 1
 		for path in _ahead:
 			var got := []
 			var st := ResourceLoader.load_threaded_get_status(path, got)
@@ -181,7 +201,7 @@ func _process(delta: float) -> void:
 		if LoadingCover.VERBOSE:
 			_log_reading(_d_of_frame(), status, sum)
 		if waiting:
-			_read_whole = int(LoadingCover.PART["read"] * 100.0 * sum / float(1 + _ahead.size()))
+			_read_whole = int(LoadingCover.PART["read"] * 100.0 * sum / float(1 + _ahead.size() + _queue.size()))
 			_going_detail = LoadingCover.with_percent(LoadingCover.SAYS["reading_game"], _read_whole)
 			if status == ResourceLoader.THREAD_LOAD_LOADED:
 				status = ResourceLoader.THREAD_LOAD_IN_PROGRESS
@@ -262,8 +282,10 @@ func _log_reading(delta: float, status: int, sum: float) -> void:
 	for path in _ahead:
 		if not _log_done.has(path):
 			still.append(path.get_file())
+	for path in _queue:
+		still.append(path.get_file())
 	LoadingCover.log_line("%s  ·  the scene %s  ·  %d of %d read ahead still being read%s  ·  frame %.0f ms  ·  memory %.0f MB" % [
-		_going_detail, ["invalid", "being read", "FAILED", "read"][clampi(status, 0, 3)], still.size(), _ahead.size(),
+		_going_detail, ["invalid", "being read", "FAILED", "read"][clampi(status, 0, 3)], still.size(), _ahead.size() + _queue.size(),
 		(": " + ", ".join(still.slice(0, 6)) + ("..." if still.size() > 6 else "")) if not still.is_empty() else "",
 		delta * 1000.0, float(OS.get_static_memory_usage()) / 1048576.0])
 
@@ -297,22 +319,25 @@ func _enter(with_save: bool) -> void:
 	if _going:
 		return
 	_leave_options()
-	if ResourceLoader.load_threaded_request(GAME, "", true) != OK:
+	if ResourceLoader.load_threaded_request(GAME, "", false) != OK:
 		_say("THE GAME COULD NOT BE READ")
 		return
 	# AND WHAT THE GAME'S PARTS READ AS THEY SET THEMSELVES UP (models, 4K
 	# textures: seconds of it), read now on other threads while the spinner
 	# goes round, so their own load() finds them waiting (tests/LIST_preload.gd).
 	LoadingCover.started_ms = Time.get_ticks_msec()
-	LoadingCover.log_line("PLAY: reading the game's scene, %s, on other threads" % GAME)
+	LoadingCover.log_line("PLAY: reading the game's scene, %s, on another thread" % GAME)
+	LoadingCover.start_watchdog()
 	_ahead.clear()
-	var list := FileAccess.get_file_as_string(PRELOAD_LIST)
-	for line in list.split("\n", false):
-		var path := line.strip_edges()
-		if path != "" and ResourceLoader.exists(path) \
-				and ResourceLoader.load_threaded_request(path, "", true) == OK:
-			_ahead.append(path)
-	LoadingCover.log_line("and %d of its models and textures read ahead with it (%s)" % [_ahead.size(), PRELOAD_LIST])
+	_queue.clear()
+	if not "--no-read-ahead" in OS.get_cmdline_user_args() and not "--no-read-ahead" in OS.get_cmdline_args():
+		var list := FileAccess.get_file_as_string(PRELOAD_LIST)
+		for line in list.split("\n", false):
+			var path := line.strip_edges()
+			if path != "" and ResourceLoader.exists(path):
+				_queue.append(path)
+	LoadingCover.log_line("and %d of its models and textures to read ahead, %d at a time (%s)%s" % [_queue.size(), AHEAD_AT_ONCE, PRELOAD_LIST,
+			"" if not _queue.is_empty() else "   (--no-read-ahead: none)"])
 	_log_left = 0.0
 	_read_whole = 0
 	_going = true
