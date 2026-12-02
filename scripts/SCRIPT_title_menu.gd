@@ -54,10 +54,13 @@ var _front := false               # the title by itself: no island behind it
 var _going_detail := ""
 const PRELOAD_LIST := "res://data/preload_list.txt"
 var _ahead: PackedStringArray = []
+var _log_left := 0.0
+var _log_done := {}
 ## What was read ahead, held until the game's own parts have taken it from the
 ## cache (a resource nobody holds is let go): emptied by the loading cover.
 static var held: Array[Resource] = []
-var SETTING_UP: String = LoadingCover.SAYS["setting_up"]
+var SETTING_UP: String = LoadingCover.with_percent(LoadingCover.SAYS["setting_up"], int(round(LoadingCover.PART["read"] * 100.0)))
+var _read_whole := 0
 var _going := false               # ... and START pressed: the game being read in
 var _auto := false                # in the game, come from the title: opens by itself
 
@@ -175,11 +178,15 @@ func _process(delta: float) -> void:
 				sum += float(got[0]) if not got.is_empty() else 0.0
 			else:
 				sum += 1.0
+		if LoadingCover.VERBOSE:
+			_log_reading(_d_of_frame(), status, sum)
 		if waiting:
-			_going_detail = String(LoadingCover.SAYS["reading_game"]) % int(100.0 * sum / float(1 + _ahead.size()))
+			_read_whole = int(LoadingCover.PART["read"] * 100.0 * sum / float(1 + _ahead.size()))
+			_going_detail = LoadingCover.with_percent(LoadingCover.SAYS["reading_game"], _read_whole)
 			if status == ResourceLoader.THREAD_LOAD_LOADED:
 				status = ResourceLoader.THREAD_LOAD_IN_PROGRESS
 		if status == ResourceLoader.THREAD_LOAD_LOADED and _going_detail != SETTING_UP:
+			LoadingCover.log_line("STAGE read in: the scene and everything read ahead; now the scene goes in and its parts set themselves up (the screen stands still for this)")
 			# (Said and drawn before the scene goes in: putting it in the tree
 			# holds the screen still while every part of the world sets itself up.)
 			_going_detail = SETTING_UP
@@ -230,6 +237,37 @@ func _process(delta: float) -> void:
 		_backdrop.queue_redraw()
 
 
+func _d_of_frame() -> float:
+	return get_process_delta_time()
+
+
+## The loading log while the game is read in: each file read ahead as it
+## finishes (or fails), and every second how far along and what is still
+## being read.
+func _log_reading(delta: float, status: int, sum: float) -> void:
+	for path in _ahead:
+		if _log_done.has(path):
+			continue
+		var st := ResourceLoader.load_threaded_get_status(path)
+		if st == ResourceLoader.THREAD_LOAD_LOADED:
+			_log_done[path] = true
+			LoadingCover.log_line("  read %s" % path)
+		elif st == ResourceLoader.THREAD_LOAD_FAILED or st == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			_log_done[path] = true
+			LoadingCover.log_line("  FAILED to read %s (status %d)" % [path, st])
+	if float(Time.get_ticks_msec()) < _log_left:
+		return
+	_log_left = float(Time.get_ticks_msec()) + LoadingCover.LOG_EVERY * 1000.0
+	var still: Array = []
+	for path in _ahead:
+		if not _log_done.has(path):
+			still.append(path.get_file())
+	LoadingCover.log_line("%s  ·  the scene %s  ·  %d of %d read ahead still being read%s  ·  frame %.0f ms  ·  memory %.0f MB" % [
+		_going_detail, ["invalid", "being read", "FAILED", "read"][clampi(status, 0, 3)], still.size(), _ahead.size(),
+		(": " + ", ".join(still.slice(0, 6)) + ("..." if still.size() > 6 else "")) if not still.is_empty() else "",
+		delta * 1000.0, float(OS.get_static_memory_usage()) / 1048576.0])
+
+
 func _pane_open() -> bool:
 	for entry: Array in _panes:
 		if bool((entry[0] as Node).get(&"menu_open")):
@@ -265,6 +303,8 @@ func _enter(with_save: bool) -> void:
 	# AND WHAT THE GAME'S PARTS READ AS THEY SET THEMSELVES UP (models, 4K
 	# textures: seconds of it), read now on other threads while the spinner
 	# goes round, so their own load() finds them waiting (tests/LIST_preload.gd).
+	LoadingCover.started_ms = Time.get_ticks_msec()
+	LoadingCover.log_line("PLAY: reading the game's scene, %s, on other threads" % GAME)
 	_ahead.clear()
 	var list := FileAccess.get_file_as_string(PRELOAD_LIST)
 	for line in list.split("\n", false):
@@ -272,6 +312,9 @@ func _enter(with_save: bool) -> void:
 		if path != "" and ResourceLoader.exists(path) \
 				and ResourceLoader.load_threaded_request(path, "", true) == OK:
 			_ahead.append(path)
+	LoadingCover.log_line("and %d of its models and textures read ahead with it (%s)" % [_ahead.size(), PRELOAD_LIST])
+	_log_left = 0.0
+	_read_whole = 0
 	_going = true
 	entering = true
 	pending_load = with_save
@@ -522,7 +565,10 @@ func _draw_view() -> void:
 	# (the same one the loading cover draws once the game's scene is in:
 	# LoadingCover.draw_screen), and nothing of the title is left on it.
 	if _going:
-		LoadingCover.draw_screen(_view, _font, _logo, LoadingCover.SAYS["loading"], true, _going_detail)
+		var big: String = LoadingCover.SAYS["loading"] if _read_whole <= 0 else String(LoadingCover.SAYS["loading_percent"]) % _read_whole
+		if _going_detail == SETTING_UP:
+			big = String(LoadingCover.SAYS["loading_percent"]) % int(round(LoadingCover.PART["read"] * 100.0))
+		LoadingCover.draw_screen(_view, _font, _logo, big, true, _going_detail)
 		return
 	if _auto:
 		return

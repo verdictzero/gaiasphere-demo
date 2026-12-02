@@ -25,22 +25,51 @@ extends CanvasLayer
 enum { WORLD, SCATTER, GROUND, WARM, FADE, DONE }
 
 ## EVERYTHING THE LOADING SCREENS SAY, in the order it is said: edit the words
-## here. (%d is where a number goes: keep each one, and the %% after one that
-## is a percentage.) The title says the first two, from PLAY until the game is
-## in; this cover the rest. LOADING itself is the big word, with its percentage.
+## here. EVERY LINE ENDS WITH THE PERCENTAGE (the user: "make sure all has
+## percent"): the same as the big LOADING one, all of the loading from PLAY to
+## in the game (`PART`), added after the words. (%d in "building" is where its
+## two counts go: keep both.) The title says the first two; this cover the rest.
 const SAYS := {
 	"loading": "LOADING",
 	"loading_percent": "LOADING %d%%",
-	"reading_game": "Reading game data  %d%%",
+	"reading_game": "Reading game data",
 	"setting_up": "Building ontological framework",
 	"reading_island": "Reading world data",
 	"surveying": "Building world [-1-]",
-	"building": "Building world [-2]  %d / %d",
+	"building": "Building world [-2-]  %d / %d",
 	"planting": "Spawning vegetation [-1-]",
-	"planting_percent": "Spawning vegetation [-2-]  %d%%",
+	"planting_more": "Spawning vegetation [-2-]",
 	"ground": "Reticulating splines",
 	"warming": "Finalizing ontological state",
 }
+
+## VERBOSE LOADING IN THE TERMINAL (the user: "give me extra verbose loading
+## info in the command line"): a line, timed from PLAY, at every change of what
+## the screen says; a line every `LOG_EVERY` seconds with how far along, the
+## frame time, memory, and what is being waited on; and a warning, with what
+## the world is doing inside, when nothing has moved for `STUCK_AFTER` seconds.
+## (It goes to standard output: the terminal on a PC, `adb logcat` on Android.)
+const VERBOSE := true
+## WHERE EACH STEP TAKES THE PERCENTAGE TO (one count for all of the loading):
+## reading the game to 10, the island's survey to 12, building it to 85,
+## planting to 98, the ground to 100.
+const PART := {"read": 0.10, "survey": 0.12, "build": 0.85, "plant": 0.98}
+
+
+## A loading line: the words, then the percentage.
+static func with_percent(words: String, whole: int) -> String:
+	return "%s  %d%%" % [words, whole]
+const LOG_EVERY := 1.0
+const STUCK_AFTER := 10.0
+const PHASE_NAMES := ["WORLD", "SCATTER", "GROUND", "WARM", "FADE", "DONE"]
+## When PLAY was pressed (the title sets it), for the times in the log.
+static var started_ms := -1
+
+var _log_left := 0.0
+var _log_said := ""
+var _log_moved_ms := 0
+var _log_last_key := ""
+var _world_node: Node
 
 var _phase := WORLD
 var _left := 0.0
@@ -60,8 +89,19 @@ var _detail: String = SAYS["reading_island"]
 var _since := 0.0
 
 
+## One line of the loading log: "[loading +12.3s] ...".
+static func log_line(text: String) -> void:
+	if not VERBOSE:
+		return
+	if started_ms < 0:
+		started_ms = Time.get_ticks_msec()
+	print("[loading +%.1fs] %s" % [float(Time.get_ticks_msec() - started_ms) / 1000.0, text])
+
+
 func _ready() -> void:
 	layer = 200
+	log_line("the game's scene is in; the loading cover is up (the world's parts have set themselves up)")
+	_log_moved_ms = Time.get_ticks_msec()
 	_black = ColorRect.new()
 	_black.color = Color.BLACK
 	_black.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -81,15 +121,18 @@ func _ready() -> void:
 	_face = Control.new()
 	_face.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_face.draw.connect(func() -> void: draw_screen(_face, _font, _logo, _label.text, false, _detail))
+	_face.draw.connect(func() -> void: draw_screen(_face, _font, _logo, _label.text, false, with_percent(_detail, int(round(_shown * 100.0)))))
 	add_child(_face)
-	_show(0.0)
+	# (The title has read the game in by now: its share is done.)
+	_show(PART["read"])
 	_explorer = get_node_or_null(explorer_path) as Node3D
 	for p in scatter_paths:
 		var n := get_node_or_null(p)
 		if n != null and n.has_method(&"prefill_step"):
 			_scatters.append(n)
 	var world := get_node_or_null(world_path)
+	_world_node = world
+	log_line("scatters to plant: %s" % ", ".join(_scatters.map(func(n: Node) -> String: return String(n.name))))
 	if world == null or not world.has_signal(&"pregen_finished") \
 			or not (world.get(&"prewarm") == true or world.get(&"pregenerate") == true):
 		_to_scatter()
@@ -101,11 +144,11 @@ func _ready() -> void:
 func _on_progress(stage: String, done: int, total: int) -> void:
 	if stage == "survey":
 		_detail = SAYS["surveying"]
+		_show(PART["survey"])
 	elif total > 0:
 		_detail = String(SAYS["building"]) % [done, total]
-	if total > 0:
-		# The terrain is most of the wait: it fills the first 85%.
-		_show(0.85 * float(done) / float(total))
+		# The terrain is most of the wait.
+		_show(lerpf(PART["survey"], PART["build"], float(done) / float(total)))
 
 
 func _to_scatter() -> void:
@@ -114,7 +157,7 @@ func _to_scatter() -> void:
 	_phase = SCATTER
 	_left = scatter_timeout
 	_detail = SAYS["planting"]
-	_show(0.85)
+	_show(PART["build"])
 
 
 ## THE LOADING SCREEN, drawn on `on` (this cover's own face, and the title's
@@ -152,6 +195,8 @@ static func draw_screen(on: Control, font: Font, logo: Texture2D, text: String, 
 
 func _process(delta: float) -> void:
 	_face.queue_redraw()
+	if VERBOSE:
+		_log(delta)
 	match _phase:
 		SCATTER:
 			_left -= delta
@@ -165,8 +210,8 @@ func _process(delta: float) -> void:
 			for s in _scatters:
 				if s.has_method(&"prefill_ratio"):
 					planted = minf(planted, float(s.call(&"prefill_ratio")))
-			_show(0.85 + 0.13 * planted)
-			_detail = String(SAYS["planting_percent"]) % int(planted * 100.0)
+			_show(lerpf(PART["build"], PART["plant"], planted))
+			_detail = SAYS["planting_more"]
 			if all_done or _left <= 0.0:
 				_phase = GROUND
 				_left = ground_timeout
@@ -194,6 +239,7 @@ func _process(delta: float) -> void:
 			if (_warm_frames >= 12 and _quiet >= 10) or _left <= 0.0:
 				print("[loading] first times got over in %d frames, %.1f s" % [_warm_frames, warm_timeout - _left])
 				_stage.queue_free()
+				log_line("loaded: the cover fades (first-time draws took %d frames)" % _warm_frames)
 				_phase = FADE
 				_left = fade
 		FADE:
@@ -220,6 +266,54 @@ func _set_stage() -> void:
 	_built_was = Prewarm.built()
 	for n in get_tree().get_nodes_in_group(Prewarm.GROUP):
 		n.call(&"warm", _stage)
+
+
+func _log(delta: float) -> void:
+	var now := Time.get_ticks_msec()
+	var said := "%s  ·  %s" % [_label.text, with_percent(_detail, int(round(_shown * 100.0)))]
+	if said != _log_said:
+		# (Every change of the line on the screen; the counters too.)
+		var key := "%s|%s" % [PHASE_NAMES[_phase], _detail.get_slice("  ", 0)]
+		if key != _log_last_key:
+			log_line("STAGE %s: %s" % [PHASE_NAMES[_phase], said])
+			_log_last_key = key
+		_log_said = said
+		_log_moved_ms = now
+	# (By the clock: a frame's delta is held short when frames are long.)
+	if float(now) < _log_left:
+		return
+	_log_left = float(now) + LOG_EVERY * 1000.0
+	var mem := float(OS.get_static_memory_usage()) / 1048576.0
+	var vram := float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)) / 1048576.0
+	var line := "%s  ·  phase %s  ·  frame %.0f ms  ·  memory %.0f MB, video %.0f MB" % [said, PHASE_NAMES[_phase], delta * 1000.0, mem, vram]
+	match _phase:
+		WORLD:
+			line += "  ·  " + _world_state()
+		SCATTER:
+			var parts: Array = []
+			for sc in _scatters:
+				parts.append("%s %d%%" % [sc.name, int(float(sc.call(&"prefill_ratio")) * 100.0) if sc.has_method(&"prefill_ratio") else -1])
+			line += "  ·  planting: " + ", ".join(parts) + "  ·  %.0f s before it lifts anyway" % _left
+		GROUND:
+			line += "  ·  waiting for collision under the explorer at %s, %.1f s more" % [str(_explorer.global_position) if _explorer != null else "?", _left]
+		WARM:
+			line += "  ·  first-time draws built: %d, %d quiet frames, %d frames" % [Prewarm.built(), _quiet, _warm_frames]
+	log_line(line)
+	var still := float(now - _log_moved_ms) / 1000.0
+	if still >= STUCK_AFTER and int(still) % int(STUCK_AFTER) == 0:
+		log_line("WARNING: nothing on the loading screen has changed for %d s (phase %s). World: %s" % [int(still), PHASE_NAMES[_phase], _world_state()])
+
+
+## What the island's builder is doing, for the log.
+func _world_state() -> String:
+	var w := _world_node
+	if w == null:
+		return "no world"
+	var pg: Variant = w.get(&"_pg")
+	var pending: Variant = w.get(&"_pending")
+	return "world builder step %s (0 off, 1 start, 2 survey, 3 build, 4 done), %s chunks installed, %s building now, bake still reading from disk: %s, worker threads %d" % [
+		str(pg), str(w.get(&"_pg_installed")), str((pending as Dictionary).size()) if pending is Dictionary else "?",
+		str(w.get(&"_bake_loading")), OS.get_processor_count()]
 
 
 ## LOADING and a whole percentage that never goes backwards.
