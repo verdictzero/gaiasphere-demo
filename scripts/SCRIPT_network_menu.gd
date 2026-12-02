@@ -247,6 +247,7 @@ func _draw() -> void:
 		_text(map.get_center(), "NOTHING SET DOWN YET", 22.0, DIM, 1)
 	else:
 		_draw_map(map.grow(-30.0 * k))
+		_legend(Vector2(map.position.x + 16.0 * k, map.end.y - 16.0 * k))
 	_draw_side(side)
 
 
@@ -316,6 +317,33 @@ func _draw_map(map: Rect2) -> void:
 		var c := _colour(line.kind)
 		var live := _live(line)
 		_view.draw_line(a + side, b + side, Color(c.r, c.g, c.b, 1.0 if live else 0.35), (4.0 if live else 2.5) * k, true)
+		# INPUT, OUTPUT AND FLOW (the user: "give me input output and flow
+		# markings"): which way the line goes, from the part's output plate to
+		# the other's input; chevrons running along it that way while it carries,
+		# one still arrow mid-way while it does not; and at its ends, out of the
+		# part a dot, into the part an arrowhead.
+		var from_e := _out_end(line)
+		var src: Vector2 = (a if from_e == 0 else b) + side
+		var dst: Vector2 = (b if from_e == 0 else a) + side
+		_flow(src, dst, c, live)
+		for e in 2:
+			if line.ends[e].get("dev") == null:
+				continue
+			var mine: Vector2 = (a if e == 0 else b) + side
+			var other: Vector2 = (b if e == 0 else a) + side
+			if (mine - other).length() < 50.0 * k:
+				continue
+			var way := (other - mine).normalized()
+			var mark := mine + way * 27.0 * k
+			if e == from_e:
+				_view.draw_circle(mark, 5.0 * k, Color(0.02, 0.025, 0.03))
+				_view.draw_circle(mark, 3.6 * k, c)
+			else:
+				var r := 7.5 * k
+				var tip := mine + way * 23.0 * k
+				var pts := PackedVector2Array([tip, tip + way * r * 1.4 + way.orthogonal() * r * 0.8, tip + way * r * 1.4 - way.orthogonal() * r * 0.8])
+				_view.draw_colored_polygon(pts, c)
+				_view.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[0]]), Color(0.02, 0.025, 0.03), 1.2 * k, true)
 		for e in 2:
 			if line.ends[e].get("dev") == null:
 				var q: Vector2 = ends[e] + side
@@ -336,6 +364,18 @@ func _draw_map(map: Rect2) -> void:
 		_view.draw_circle(q, 11.0 * k, c)
 		_text(q + Vector2(0, -28.0 * k), String(SHORT.get(dev.kind, dev.kind)), 15.0, INK if on_layer else DIM, 1)
 		_text(q + Vector2(0, 40.0 * k), _figure(dev), 14.0, DIM, 1)
+		var ins := 0
+		var outs := 0
+		for sock: Dictionary in dev.sockets:
+			var used: Variant = sock["cable"]
+			if used == null or (key != "ALL" and (used as Power.Line).kind != key):
+				continue
+			if String(sock["role"]) == "in":
+				ins += 1
+			else:
+				outs += 1
+		if ins + outs > 0:
+			_text(q + Vector2(0, 56.0 * k), "%d IN  ·  %d OUT" % [ins, outs], 12.0, Color(INK.r, INK.g, INK.b, 0.6), 1)
 	# YOU.
 	var me := power.get_node_or_null(power.explorer_path) as Node3D
 	if me != null:
@@ -362,6 +402,64 @@ func _pair_flipped(line: Power.Line) -> bool:
 	var ia := (a as Power.Dev).node.get_instance_id() if a != null else 0
 	var ib := (b as Power.Dev).node.get_instance_id() if b != null else 0
 	return ia > ib
+
+
+## Which end of a line is at a part's OUTPUT (0 or 1); a line with one end
+## loose goes from the end that is in a part if that is an output, else to it.
+func _out_end(line: Power.Line) -> int:
+	for e in 2:
+		var dev: Variant = line.ends[e].get("dev")
+		if dev != null:
+			var role := String((dev as Power.Dev).sockets[int(line.ends[e]["socket"])].get("role", ""))
+			return e if role == "out" else 1 - e
+	return 0
+
+
+## The flow along a line from `src` to `dst`: chevrons running that way while
+## it carries; one still arrow half way along while it does not.
+func _flow(src: Vector2, dst: Vector2, c: Color, live: bool) -> void:
+	var k := _k()
+	var run := dst - src
+	var far := run.length()
+	if far < 60.0 * k:
+		return
+	var way := run / far
+	var across := way.orthogonal()
+	var r := 5.5 * k
+	var bright := c.lightened(0.45)
+	var chevron := func(at: Vector2, colour: Color) -> void:
+		_view.draw_polyline(PackedVector2Array([at - way * r + across * r, at, at - way * r - across * r]), colour, 2.2 * k, true)
+	if not live:
+		chevron.call(src + run * 0.5, Color(c.r, c.g, c.b, 0.7))
+		return
+	var gap := 30.0 * k
+	var shift := fmod(float(Time.get_ticks_msec()) * 0.001 * 55.0 * k, gap)
+	var d := 34.0 * k + shift
+	while d < far - 34.0 * k:
+		chevron.call(src + way * d, bright)
+		d += gap
+
+
+## The key, at the map's foot: what the marks mean.
+func _legend(at: Vector2) -> void:
+	var k := _k()
+	var c := Color(0.75, 0.78, 0.82)
+	var x := at.x
+	var y := at.y - 4.0 * k
+	_view.draw_circle(Vector2(x + 5.0 * k, y), 5.0 * k, Color(0.02, 0.025, 0.03))
+	_view.draw_circle(Vector2(x + 5.0 * k, y), 3.6 * k, c)
+	_text(Vector2(x + 16.0 * k, y + 5.0 * k), "OUT", 13.0, DIM)
+	x += 64.0 * k
+	_view.draw_colored_polygon(PackedVector2Array([Vector2(x + 10.0 * k, y), Vector2(x, y - 6.0 * k), Vector2(x, y + 6.0 * k)]), c)
+	_text(Vector2(x + 16.0 * k, y + 5.0 * k), "IN", 13.0, DIM)
+	x += 52.0 * k
+	for i in 3:
+		var p := Vector2(x + float(i) * 10.0 * k + 5.0 * k, y)
+		_view.draw_polyline(PackedVector2Array([p + Vector2(-5, -5) * k, p, p + Vector2(-5, 5) * k]), c, 2.0 * k, true)
+	_text(Vector2(x + 36.0 * k, y + 5.0 * k), "FLOWING", 13.0, DIM)
+	x += 110.0 * k
+	_view.draw_line(Vector2(x, y), Vector2(x + 26.0 * k, y), Color(c.r, c.g, c.b, 0.35), 2.5 * k)
+	_text(Vector2(x + 34.0 * k, y + 5.0 * k), "NOTHING GETTING THROUGH", 13.0, DIM)
 
 
 func _touches(dev: Power.Dev, key: String) -> bool:
