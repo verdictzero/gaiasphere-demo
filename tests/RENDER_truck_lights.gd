@@ -58,5 +58,16 @@ func _process(_d: float) -> bool:
 		_truck.call(&"_show_lights", false)
 	if _n == 40:
 		root.get_texture().get_image().save_png("res://renders/truck_lights_off.png")
+		# The lenses up close, by day, and lit.
+		var sun := DirectionalLight3D.new()
+		sun.rotation_degrees = Vector3(-40, 150, 0)
+		root.get_child(0).add_child(sun)
+		_cam.fov = 35.0
+		_cam.look_at_from_position(Vector3(-1.6, 1.6, -6.5), Vector3(-0.5, 0.9, -3.4))
+	if _n == 50:
+		root.get_texture().get_image().save_png("res://renders/truck_lens_day.png")
+		_truck.call(&"_show_lights", true)
+	if _n == 60:
+		root.get_texture().get_image().save_png("res://renders/truck_lens_lit.png")
 		return true
 	return false

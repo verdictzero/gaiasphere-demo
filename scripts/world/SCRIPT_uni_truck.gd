@@ -134,6 +134,7 @@ var _hint: Label
 var _hint_left := 0.0
 var _lights: Array[SpotLight3D] = []
 var _glows: Array[OmniLight3D] = []
+var _lenses: Array[MeshInstance3D] = []
 var _leds: Array = []              # [the mesh, its surface, lit material, dark material]
 var _sphere := SphereShape3D.new()
 var _cast := PhysicsShapeQueryParameters3D.new()
@@ -300,6 +301,15 @@ func _headlights(s: float) -> void:
 		glow.visible = false
 		body.add_child(glow)
 		_glows.append(glow)
+	# THE LENSES ARE GLASS that bends what is behind it (SHADER_lens_glass),
+	# with the lamp's light in it while it is on.
+	var glass := ShaderMaterial.new()
+	glass.shader = load("res://shaders/SHADER_lens_glass.gdshader")
+	glass.render_priority = 2
+	for mi: MeshInstance3D in _model.find_children("lightLens*", "MeshInstance3D", true, false):
+		mi.material_override = glass
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_lenses.append(mi)
 	# The LEDs' own glow, put out while the lights are off.
 	for mi: MeshInstance3D in _model.find_children("lghtLED*", "MeshInstance3D", true, false):
 		for surf in mi.mesh.get_surface_count():
@@ -327,6 +337,8 @@ func _show_lights(on: bool) -> void:
 		lamp.visible = on
 	for glow in _glows:
 		glow.visible = on
+	for lens in _lenses:
+		lens.set_instance_shader_parameter(&"lit", 1.0 if on else 0.0)
 	for led: Array in _leds:
 		(led[0] as MeshInstance3D).set_surface_override_material(int(led[1]), led[2] if on else led[3])
 
