@@ -632,6 +632,7 @@ func _draw_side(side: Rect2) -> void:
 		_text(Vector2(side.position.x, y), ("1 LINE LOOPS BACK INTO ITS OWN PART: IT CARRIES NOTHING" if loops == 1 else "%d LINES LOOP BACK INTO THEIR OWN PARTS: THEY CARRY NOTHING" % loops), 15.0, Color(1.0, 0.72, 0.3))
 		y += 24.0 * k
 	y += 10.0 * k
+	y = _draw_budget(side, y, keys)
 	for key: String in keys:
 		var c := _colour(key)
 		var nets := _networks(key)
@@ -660,6 +661,75 @@ func _draw_side(side: Rect2) -> void:
 					c if not feeds.is_empty() else Color(1.0, 0.42, 0.38))
 			y += 28.0 * k
 		y += 10.0 * k
+
+
+## SUPPLY AGAINST DEMAND (the user: "steam water power waste flow vs demand
+## competing bar chart(s)"): for each kind shown, two bars on one scale, what is
+## put out (solid, the kind's colour) over what is wanted (hollow, ink), with
+## both figures and the difference, SURPLUS or SHORT. With one layer chosen, a
+## pair for each of its networks under the whole.
+func _draw_budget(side: Rect2, y: float, keys: Array) -> float:
+	var k := _k()
+	_text(Vector2(side.position.x, y), "SUPPLY  vs  DEMAND, A SECOND", 15.0, DIM)
+	# The key: solid is supply, hollow is demand.
+	var kx := side.end.x - 190.0 * k
+	_canvas.draw_rect(Rect2(Vector2(kx, y - 9.0 * k), Vector2(18.0 * k, 8.0 * k)), Color(0.75, 0.78, 0.82))
+	_text(Vector2(kx + 24.0 * k, y), "SUPPLY", 13.0, DIM)
+	_canvas.draw_rect(Rect2(Vector2(kx + 92.0 * k, y - 9.0 * k), Vector2(18.0 * k, 8.0 * k)), INK, false, 1.5 * k)
+	_text(Vector2(kx + 116.0 * k, y), "DEMAND", 13.0, DIM)
+	y += 10.0 * k
+	for key: String in keys:
+		var rows: Array = [["", power.budget(key)]]
+		if keys.size() == 1:
+			var nets := _networks(key)
+			for i in nets.size():
+				rows.append(["#%d" % (i + 1), power.budget(key, nets[i])])
+		for row: Array in rows:
+			y = _budget_row(side, y, key, String(row[0]), row[1])
+	return y + 36.0 * k
+
+
+func _budget_row(side: Rect2, y: float, key: String, tag: String, b: Vector2) -> float:
+	var k := _k()
+	var c := _colour(key)
+	var unit := String(Power.UNITS[key])
+	var top := maxf(maxf(b.x, b.y), 0.001)
+	var label_w := 92.0 * k
+	var bar_x := side.position.x + label_w
+	var bar_w := side.size.x - label_w - 8.0 * k
+	var h := 9.0 * k
+	y += 20.0 * k
+	_text(Vector2(side.position.x, y + 6.0 * k), ("%s %s" % [_name_of(key), tag]).strip_edges(), 14.0, INK)
+	# The two bars, one scale: supply solid in its colour, demand an outline in ink.
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(1, 1, 1, 0.06)
+	track.set_corner_radius_all(int(h * 0.5))
+	_canvas.draw_style_box(track, Rect2(Vector2(bar_x, y - h), Vector2(bar_w, h)))
+	_canvas.draw_style_box(track, Rect2(Vector2(bar_x, y + 3.0 * k), Vector2(bar_w, h)))
+	if b.x > 0.0:
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = c
+		fill.set_corner_radius_all(int(h * 0.5))
+		_canvas.draw_style_box(fill, Rect2(Vector2(bar_x, y - h), Vector2(maxf(bar_w * b.x / top, h), h)))
+	if b.y > 0.0:
+		var want := StyleBoxFlat.new()
+		want.bg_color = Color(0, 0, 0, 0)
+		want.draw_center = false
+		want.set_border_width_all(maxi(1, int(1.6 * k)))
+		want.border_color = INK
+		want.set_corner_radius_all(int(h * 0.5))
+		_canvas.draw_style_box(want, Rect2(Vector2(bar_x, y + 3.0 * k), Vector2(maxf(bar_w * b.y / top, h), h)))
+	y += 28.0 * k
+	var diff := b.x - b.y
+	var verdict := "NO DEMAND" if b.y <= 0.0 else ("SURPLUS +%s" % _num(diff) if diff >= 0.0 else "SHORT %s" % _num(diff))
+	var tone := DIM if b.y <= 0.0 else (Color(0.45, 0.85, 0.5) if diff >= 0.0 else Color(1.0, 0.42, 0.38))
+	_text(Vector2(bar_x, y), "supply %s  ·  demand %s %s" % [_num(b.x), _num(b.y), unit], 13.0, DIM)
+	_text(Vector2(side.end.x - 8.0 * k, y), ("● " if b.y > 0.0 and diff >= 0.0 else ("▲ " if b.y > 0.0 else "")) + verdict, 13.0, tone, 2)
+	return y
+
+
+static func _num(v: float) -> String:
+	return ("%.1f" % v) if absf(v) < 100.0 else ("%d" % int(round(v)))
 
 
 func _text(at: Vector2, text: String, px: float, colour: Color, align := 0) -> void:

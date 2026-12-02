@@ -59,6 +59,53 @@ extends Node3D
 @export var pump_litres := 15.0
 @export var pump_kw := 1.5
 @export var tank_litres := 500.0
+## SUPPLY AND DEMAND, a second, by kind (the systems screen's chart): what each
+## part puts out while it is doing so, and what each wants while it wants it.
+## The flow itself is only whether a thing reaches a part; these are the rates
+## the parts are rated at, so a network can be seen to be short or over.
+@export var magic_gives := {"u_power": 100.0, "u_water": 25.0, "u_steam": 10.0, "u_waste": 1.0}
+@export var fusion_gives := {"u_power": 40.0, "u_steam": 12.0, "u_waste": 0.5}
+@export var fusion_coolant := 4.0       # litres a second a running fusion reactor wants
+@export var battery_kw := 5.0           # what a battery unit gives, and takes charging
+@export var tank_gives := 6.0           # litres a second a tank unit gives, emptying
+const UNITS := {"u_power": "kW", "u_water": "L/s", "u_steam": "kg/s", "u_waste": "kg/s"}
+
+
+## What `parts` (all of them, if empty) supply and demand of `key`, a second:
+## Vector2(supply, demand).
+func budget(key: String, parts: Array = []) -> Vector2:
+	var supply := 0.0
+	var demand := 0.0
+	for dev: Dev in (parts if not parts.is_empty() else devices):
+		match dev.kind:
+			"univ_magic":
+				supply += float(magic_gives.get(key, 0.0))
+			"univ_reactor":
+				if dev.on:
+					if key == "u_power":
+						supply += float(fusion_gives["u_power"])
+					elif dev.has.has("u_water"):
+						supply += float(fusion_gives.get(key, 0.0))
+					if key == "u_water":
+						demand += fusion_coolant
+			"univ_pump":
+				if key == "u_water" and dev.state == "pumping":
+					supply += pump_litres
+				if key == "u_power" and dev.on and dev.wet:
+					demand += pump_kw
+			"univ_battery":
+				if key == "u_power" and dev.on:
+					if dev.state == "giving":
+						supply += battery_kw
+					if dev.fill < 1.0:
+						demand += battery_kw
+			"univ_tank":
+				if key == "u_water":
+					if dev.state == "draining":
+						supply += tank_gives
+					if dev.fill < 1.0:
+						demand += tank_litres * tank_unit_fills
+	return Vector2(supply, demand)
 ## How near a part its meters come up.
 @export var meter_reach := 5.0
 ## THE FUSION REACTOR'S HEAT (the user: "make sure new fusion reactor can
