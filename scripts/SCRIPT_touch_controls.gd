@@ -46,6 +46,7 @@ const ROW := [
 	[&"wv_menu", "MENU"],
 	[&"wv_options", "OPT"],
 	[&"wv_map", "MAP"],
+	[&"wv_network", "NET"],
 	[&"wv_environment", "ENV"],
 	[&"wv_graphics", "GFX"],
 	[&"wv_crt", "CRT"],
@@ -131,7 +132,7 @@ func _k() -> float:
 
 
 func _menu_open() -> bool:
-	return Inventory.menu_open or GraphicsMenu.menu_open or EnvironmentMenu.menu_open or CrtMenu.menu_open or OptionsMenu.menu_open or MapMenu.menu_open or TitleMenu.menu_open
+	return Inventory.menu_open or GraphicsMenu.menu_open or EnvironmentMenu.menu_open or CrtMenu.menu_open or OptionsMenu.menu_open or MapMenu.menu_open or NetworkMenu.menu_open or TitleMenu.menu_open
 
 
 ## Flying or swimming: when there is an up and a down.
@@ -355,6 +356,8 @@ func _draw() -> void:
 			on = on or OptionsMenu.menu_open
 		elif action == &"wv_map":
 			on = on or MapMenu.menu_open
+		elif action == &"wv_network":
+			on = on or NetworkMenu.menu_open
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = lit_fill if on else fill
 		sb.set_corner_radius_all(int(r.size.y * 0.5))

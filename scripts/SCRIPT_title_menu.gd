@@ -403,7 +403,7 @@ func _input(event: InputEvent) -> void:
 		return
 	# In the game: Escape shuts whatever panel is up first (theirs to do), and
 	# brings this up only when none is.
-	if Inventory.menu_open or GraphicsMenu.menu_open or EnvironmentMenu.menu_open or CrtMenu.menu_open or OptionsMenu.menu_open or MapMenu.menu_open:
+	if Inventory.menu_open or GraphicsMenu.menu_open or EnvironmentMenu.menu_open or CrtMenu.menu_open or OptionsMenu.menu_open or MapMenu.menu_open or NetworkMenu.menu_open:
 		return
 	if _ready_to_play:
 		show_menu()

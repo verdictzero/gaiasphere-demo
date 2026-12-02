@@ -1,0 +1,376 @@
+class_name NetworkMenu
+extends CanvasLayer
+
+# THE SYSTEMS INTERCONNECTIVITY SCREEN (the user: "make me a systems
+# interconnectivity status screen for everything hooked up to everything with
+# layers per network type (water power steam waste)"). N (or NET on a touch
+# screen) opens and shuts it.
+#
+# A MAP of every part of the universal kit (SCRIPT_power.gd) where it stands,
+# seen from above, and every line between them in the colour of what it
+# carries, each kind a little to the side of the others where several run
+# between the same two parts: bright where what it carries is getting through,
+# dim where it is not, and a cross at a loose end. Each part is a disc in the
+# colour of how it is doing, with its name and its figure (charge, fill, heat).
+# You are the white arrow.
+#
+# LAYERS, along the top: ALL, or one of POWER, WATER, STEAM, WASTE (click, or
+# 1 to 5): only that kind's lines are drawn, and the list at the side is of
+# that kind's NETWORKS (the parts joined by that kind of line): how many parts,
+# what feeds it, how many of them it reaches. With ALL, every kind's.
+
+static var menu_open := false
+
+const LAYERS := ["ALL", "u_power", "u_water", "u_steam", "u_waste"]
+const PANEL := Color(0.06, 0.07, 0.085, 0.94)
+const INK := Color(0.93, 0.95, 0.97)
+const DIM := Color(0.93, 0.95, 0.97, 0.45)
+const SHORT := {"univ_reactor": "FUSION", "univ_magic": "MAGIC", "univ_pump": "PUMP", "univ_battery": "BATTERY",
+	"univ_tank": "TANK", "univ_junction": "JUNCTION"}
+
+var power: Power
+var _view: Control
+var _font: Font
+var _layer := 0
+var _was_captured := false
+
+
+func _ready() -> void:
+	layer = 31
+	_font = load("res://branding/fonts/RobotoCondensed-Regular.ttf")
+	_view = Control.new()
+	_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_view.visible = false
+	_view.draw.connect(_draw)
+	_view.gui_input.connect(_on_gui_input)
+	add_child(_view)
+	if not InputMap.has_action(&"wv_network"):
+		InputMap.add_action(&"wv_network")
+		var key := InputEventKey.new()
+		key.physical_keycode = KEY_N
+		InputMap.action_add_event(&"wv_network", key)
+
+
+func set_open(open: bool) -> void:
+	if open == menu_open:
+		return
+	if open:
+		for other_name in ["GraphicsMenu", "EnvironmentMenu", "OptionsMenu", "Inventory", "CrtMenu", "MapMenu"]:
+			var other := get_tree().current_scene.get_node_or_null(other_name) if get_tree().current_scene != null else null
+			if other != null and other.has_method(&"set_open"):
+				other.call(&"set_open", false)
+	menu_open = open
+	_view.visible = open
+	_view.mouse_filter = Control.MOUSE_FILTER_STOP if open else Control.MOUSE_FILTER_IGNORE
+	if open:
+		_was_captured = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif _was_captured and not DisplayServer.is_touchscreen_available():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _exit_tree() -> void:
+	menu_open = false
+
+
+func _input(event: InputEvent) -> void:
+	if TitleMenu.menu_open:
+		return
+	if event.is_action_pressed(&"wv_network"):
+		set_open(not menu_open)
+		get_viewport().set_input_as_handled()
+	elif menu_open and event.is_action_pressed(&"ui_cancel"):
+		set_open(false)
+		get_viewport().set_input_as_handled()
+	elif menu_open and event is InputEventKey and (event as InputEventKey).pressed:
+		var k := (event as InputEventKey).physical_keycode
+		if k >= KEY_1 and k < KEY_1 + LAYERS.size():
+			_layer = k - KEY_1
+			get_viewport().set_input_as_handled()
+
+
+func _on_gui_input(event: InputEvent) -> void:
+	var at := Vector2.INF
+	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		at = (event as InputEventMouseButton).position
+	elif event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
+		at = (event as InputEventScreenTouch).position
+	if at == Vector2.INF:
+		return
+	for i in LAYERS.size():
+		if _tab_rect(i).has_point(at):
+			_layer = i
+			return
+	if not _panel().has_point(at):
+		set_open(false)
+
+
+func _process(_dt: float) -> void:
+	if menu_open:
+		_view.queue_redraw()
+
+
+# ------------------------------------------------------------------ layout
+
+func _k() -> float:
+	return UiFit.scale(_view.size)
+
+
+func _panel() -> Rect2:
+	var edge := UiFit.insets(_view.size)
+	var k := _k()
+	var column := 136.0 * k if DisplayServer.is_touchscreen_available() else 0.0
+	var at := Vector2(edge.x + 24.0 * k + column, edge.y + 24.0 * k)
+	return Rect2(at, Vector2(_view.size.x - edge.z - 24.0 * k, _view.size.y - edge.w - 24.0 * k) - at)
+
+
+func _tab_rect(i: int) -> Rect2:
+	var p := _panel()
+	var k := _k()
+	var w := 128.0 * k
+	return Rect2(p.position + Vector2(20.0 * k + float(i) * (w + 10.0 * k), 62.0 * k), Vector2(w, 42.0 * k))
+
+
+func _colour(key: String) -> Color:
+	return Power.UNIV[key]["color"] if Power.UNIV.has(key) else INK
+
+
+static func _name_of(key: String) -> String:
+	return "ALL" if key == "ALL" else String(Power.UNIV[key]["name"]).trim_suffix(" LINE")
+
+
+# ------------------------------------------------------------------ what is joined to what
+
+## The networks of `key`: each an array of the parts joined by lines of that kind.
+func _networks(key: String) -> Array:
+	var group := {}
+	for dev: Power.Dev in power.devices:
+		group[dev] = dev
+	var find := func(d: Power.Dev) -> Power.Dev:
+		while group[d] != d:
+			d = group[d]
+		return d
+	for line: Power.Line in power.cables:
+		if line.kind != key:
+			continue
+		var a: Variant = line.ends[0].get("dev")
+		var b: Variant = line.ends[1].get("dev")
+		if a != null and b != null and group.has(a) and group.has(b):
+			group[find.call(a)] = find.call(b)
+	var by := {}
+	for dev: Power.Dev in power.devices:
+		var top: Power.Dev = find.call(dev)
+		if not by.has(top):
+			by[top] = []
+		(by[top] as Array).append(dev)
+	var out: Array = []
+	for parts: Array in by.values():
+		# (A part on no line of this kind is no network of it.)
+		var joined := parts.size() > 1
+		if not joined:
+			for sock: Dictionary in (parts[0] as Power.Dev).sockets:
+				if sock["cable"] != null and (sock["cable"] as Power.Line).kind == key:
+					joined = true
+		if joined:
+			out.append(parts)
+	return out
+
+
+## Is what a line carries getting through it? (Its input end has it.)
+func _live(line: Power.Line) -> bool:
+	for end: Dictionary in line.ends:
+		var dev: Variant = end.get("dev")
+		if dev != null and String((dev as Power.Dev).sockets[int(end["socket"])].get("role", "")) == "in":
+			return (dev as Power.Dev).has.has(line.kind)
+	return false
+
+
+func _state_colour(dev: Power.Dev) -> Color:
+	match dev.state:
+		"running", "pumping", "charging", "filling", "full", "on", "giving":
+			return Color(0.45, 0.85, 0.5)
+		"off", "empty":
+			return Color(0.6, 0.62, 0.66)
+		"overheating", "about to go", "dry", "no power":
+			return Color(1.0, 0.42, 0.38)
+	return Color(1.0, 0.72, 0.3)
+
+
+func _figure(dev: Power.Dev) -> String:
+	match dev.kind:
+		"univ_battery":
+			return "%d%%" % int(round(dev.fill * 100.0))
+		"univ_tank":
+			return "%d%%" % int(round(dev.fill * 100.0))
+		"univ_reactor":
+			return "%d°" % int(dev.temp)
+		"univ_pump":
+			return "%.0f L/s" % (power.pump_litres * dev.pours)
+	return dev.state
+
+
+# ------------------------------------------------------------------ drawing
+
+func _draw() -> void:
+	if not menu_open or power == null:
+		return
+	var k := _k()
+	var p := _panel()
+	var back := StyleBoxFlat.new()
+	back.bg_color = PANEL
+	back.set_corner_radius_all(int(18.0 * k))
+	back.set_border_width_all(maxi(1, int(1.5 * k)))
+	back.border_color = Color(1, 1, 1, 0.14)
+	_view.draw_style_box(back, p)
+	_text(p.position + Vector2(20, 40) * k, "SYSTEMS INTERCONNECTIVITY", 26.0, INK)
+	_text(Vector2(p.end.x - 20.0 * k, p.position.y + 40.0 * k), "N or ESC to close   ·   1-5 layers", 16.0, DIM, 2)
+	for i in LAYERS.size():
+		var r := _tab_rect(i)
+		var key: String = LAYERS[i]
+		var tab := StyleBoxFlat.new()
+		var c := _colour(key)
+		tab.bg_color = Color(c.r, c.g, c.b, 0.85) if i == _layer else Color(1, 1, 1, 0.06)
+		tab.set_corner_radius_all(int(10.0 * k))
+		tab.set_border_width_all(maxi(1, int(1.5 * k)))
+		tab.border_color = c
+		_view.draw_style_box(tab, r)
+		_text(r.get_center() + Vector2(0, 7.0 * k), "%d  %s" % [i + 1, _name_of(key)], 18.0, Color(0.05, 0.05, 0.06) if i == _layer else INK, 1)
+	var side_w := minf(420.0 * k, p.size.x * 0.36)
+	var map := Rect2(p.position + Vector2(20.0 * k, 122.0 * k), Vector2(p.size.x - side_w - 50.0 * k, p.size.y - 142.0 * k))
+	var side := Rect2(Vector2(map.end.x + 20.0 * k, map.position.y), Vector2(side_w, map.size.y))
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = Color(0, 0, 0, 0.35)
+	frame.set_corner_radius_all(int(12.0 * k))
+	_view.draw_style_box(frame, map)
+	if power.devices.is_empty():
+		_text(map.get_center(), "NOTHING SET DOWN YET", 22.0, DIM, 1)
+	else:
+		_draw_map(map.grow(-30.0 * k))
+	_draw_side(side)
+
+
+## Where a point of the world is on the map (seen from above, north up).
+func _fit(map: Rect2) -> Callable:
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	var pts: Array = []
+	for dev: Power.Dev in power.devices:
+		pts.append(dev.node.global_position)
+	for line: Power.Line in power.cables:
+		for e in 2:
+			if line.ends[e].get("dev") == null and line.pts.size() > 0:
+				pts.append(line.pts[0 if e == 0 else line.pts.size() - 1])
+	var me := power.get_node_or_null(power.explorer_path) as Node3D
+	if me != null:
+		pts.append(me.global_position)
+	for q: Vector3 in pts:
+		lo = Vector2(minf(lo.x, q.x), minf(lo.y, q.z))
+		hi = Vector2(maxf(hi.x, q.x), maxf(hi.y, q.z))
+	var span := (hi - lo).max(Vector2(12.0, 12.0))
+	var mid := (lo + hi) * 0.5
+	var scale := minf(map.size.x / span.x, map.size.y / span.y)
+	var centre := map.get_center()
+	return func(q: Vector3) -> Vector2:
+		return centre + (Vector2(q.x, q.z) - mid) * scale
+
+
+func _draw_map(map: Rect2) -> void:
+	var k := _k()
+	var at: Callable = _fit(map)
+	var key: String = LAYERS[_layer]
+	# THE LINES: each kind a little to the side of the others between the same two parts.
+	var lane := {"u_power": -1.5, "u_water": -0.5, "u_steam": 0.5, "u_waste": 1.5}
+	for line: Power.Line in power.cables:
+		if key != "ALL" and line.kind != key:
+			continue
+		var ends: Array = []
+		for e in 2:
+			var dev: Variant = line.ends[e].get("dev")
+			ends.append(at.call((dev as Power.Dev).node.global_position if dev != null else line.pts[0 if e == 0 else line.pts.size() - 1]))
+		var a: Vector2 = ends[0]
+		var b: Vector2 = ends[1]
+		var side := (b - a).orthogonal().normalized() * float(lane[line.kind]) * 5.0 * k if key == "ALL" else Vector2.ZERO
+		var c := _colour(line.kind)
+		var live := _live(line)
+		_view.draw_line(a + side, b + side, Color(c.r, c.g, c.b, 1.0 if live else 0.35), (4.0 if live else 2.5) * k, true)
+		for e in 2:
+			if line.ends[e].get("dev") == null:
+				var q: Vector2 = ends[e] + side
+				var s := 7.0 * k
+				_view.draw_line(q - Vector2(s, s), q + Vector2(s, s), c, 2.5 * k, true)
+				_view.draw_line(q - Vector2(s, -s), q + Vector2(s, -s), c, 2.5 * k, true)
+	# THE PARTS.
+	for dev: Power.Dev in power.devices:
+		var q: Vector2 = at.call(dev.node.global_position)
+		var on_layer := key == "ALL" or dev.has.has(key) or _touches(dev, key)
+		var c := _state_colour(dev)
+		if not on_layer:
+			c = Color(c.r, c.g, c.b, 0.25)
+		_view.draw_circle(q, 15.0 * k, Color(0.05, 0.06, 0.07, 0.95))
+		_view.draw_circle(q, 12.0 * k, c)
+		_text(q + Vector2(0, -22.0 * k), String(SHORT.get(dev.kind, dev.kind)), 15.0, INK if on_layer else DIM, 1)
+		_text(q + Vector2(0, 34.0 * k), _figure(dev), 14.0, DIM, 1)
+	# YOU.
+	var me := power.get_node_or_null(power.explorer_path) as Node3D
+	if me != null:
+		var q: Vector2 = at.call(me.global_position)
+		var f := -me.global_basis.z
+		var dir := Vector2(f.x, f.z).normalized() if Vector2(f.x, f.z).length() > 0.01 else Vector2.UP
+		var r := 11.0 * k
+		_view.draw_colored_polygon(PackedVector2Array([q + dir * r, q + dir.rotated(2.5) * r * 0.8, q + dir.rotated(-2.5) * r * 0.8]), Color.WHITE)
+
+
+func _touches(dev: Power.Dev, key: String) -> bool:
+	for sock: Dictionary in dev.sockets:
+		if sock["cable"] != null and (sock["cable"] as Power.Line).kind == key:
+			return true
+	return false
+
+
+func _draw_side(side: Rect2) -> void:
+	var k := _k()
+	var y := side.position.y + 20.0 * k
+	var keys: Array = [LAYERS[_layer]] if _layer > 0 else LAYERS.slice(1)
+	# Totals first.
+	var loose := 0
+	for line: Power.Line in power.cables:
+		for e in 2:
+			loose += 1 if line.ends[e].get("dev") == null else 0
+	_text(Vector2(side.position.x, y), "%d PARTS   ·   %d LINES   ·   %d LOOSE END%s" % [power.devices.size(), power.cables.size(), loose, "" if loose == 1 else "S"], 17.0, DIM)
+	y += 36.0 * k
+	for key: String in keys:
+		var c := _colour(key)
+		var nets := _networks(key)
+		_view.draw_rect(Rect2(Vector2(side.position.x, y - 15.0 * k), Vector2(6.0 * k, 20.0 * k)), c)
+		_text(Vector2(side.position.x + 14.0 * k, y), "%s   ·   %d NETWORK%s" % [_name_of(key), nets.size(), "" if nets.size() == 1 else "S"], 20.0, INK)
+		y += 28.0 * k
+		if nets.is_empty():
+			_text(Vector2(side.position.x + 14.0 * k, y), "nothing joined by it", 16.0, DIM)
+			y += 26.0 * k
+		for i in nets.size():
+			if y > side.end.y - 30.0 * k:
+				_text(Vector2(side.position.x + 14.0 * k, y), "...", 16.0, DIM)
+				return
+			var parts: Array = nets[i]
+			var feeds: Array = []
+			var reached := 0
+			for dev: Power.Dev in parts:
+				if bool((power.call(&"_univ_makes", dev, dev.has) as Dictionary).get(key, false)):
+					feeds.append(String(SHORT.get(dev.kind, dev.kind)))
+				reached += 1 if dev.has.has(key) else 0
+			var lit := reached > 0 or not feeds.is_empty()
+			_text(Vector2(side.position.x + 14.0 * k, y), "#%d   %d parts   ·   reaching %d of %d" % [i + 1, parts.size(), reached, parts.size()], 16.0,
+					INK if lit else DIM)
+			y += 22.0 * k
+			_text(Vector2(side.position.x + 34.0 * k, y), "fed by: " + (", ".join(feeds) if not feeds.is_empty() else "NOTHING"), 15.0,
+					c if not feeds.is_empty() else Color(1.0, 0.42, 0.38))
+			y += 28.0 * k
+		y += 10.0 * k
+
+
+func _text(at: Vector2, text: String, px: float, colour: Color, align := 0) -> void:
+	var fs := int(px * _k())
+	var w := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var x := at.x - (w * 0.5 if align == 1 else (w if align == 2 else 0.0))
+	_view.draw_string(_font, Vector2(x, at.y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, colour)

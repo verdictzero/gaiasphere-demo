@@ -52,6 +52,13 @@ extends Node3D
 ## and gives up a second feeding a line with none.
 @export var tank_unit_fills := 0.03
 @export var tank_unit_drains := 0.012
+## THE FIGURES (what the meters show; the flow itself is worked out by what
+## reaches what): a pump unit moves `pump_litres` a second while it pumps and
+## draws `pump_kw` doing it; a tank unit holds `tank_litres` (so its fill rate
+## above is a pump's worth).
+@export var pump_litres := 15.0
+@export var pump_kw := 1.5
+@export var tank_litres := 500.0
 ## How near a part its meters come up.
 @export var meter_reach := 5.0
 ## THE FUSION REACTOR'S HEAT (the user: "make sure new fusion reactor can
@@ -163,6 +170,8 @@ class Dev extends RefCounted:
 	var fill := 0.0               # a tank or battery unit: how full it is, 0 to 1
 	var has := {}                 # what is reaching it now (the UNIV keys)
 	var wet := false              # a pump unit: it stands in the water
+	var depth := NAN              # ... how deep the water is at it, metres (NAN: none there)
+	var pumped := 0.0             # ... litres it has moved since it was set down
 	var pours := 0.0              # a tank unit: water it is taking in now, a second (or giving, under 0)
 	var note := ""                # what it is doing, said
 	var on := true                # its switch (see SWITCHED; the fusion reactor is set down off)
@@ -278,6 +287,11 @@ func _ready() -> void:
 	_meters.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_meters.draw.connect(_draw_meters)
 	layer.add_child(_meters)
+	# THE SYSTEMS INTERCONNECTIVITY SCREEN (N): SCRIPT_network_menu.gd.
+	var net := NetworkMenu.new()
+	net.name = "NetworkMenu"
+	net.power = self
+	add_child(net)
 	# (Its own layer, over the world and under everything else on the screen.)
 	var flares := CanvasLayer.new()
 	flares.layer = 1
@@ -287,7 +301,7 @@ func _ready() -> void:
 
 
 func _menus() -> bool:
-	return Inventory.menu_open or GraphicsMenu.menu_open or EnvironmentMenu.menu_open or CrtMenu.menu_open or OptionsMenu.menu_open or MapMenu.menu_open or TitleMenu.menu_open or UniTruck.driving
+	return Inventory.menu_open or GraphicsMenu.menu_open or EnvironmentMenu.menu_open or CrtMenu.menu_open or OptionsMenu.menu_open or MapMenu.menu_open or NetworkMenu.menu_open or TitleMenu.menu_open or UniTruck.driving
 
 
 ## The part in hand to be set down, or "".
@@ -531,6 +545,7 @@ func set_down(kind: String, at: Transform3D) -> Dev:
 	dev.sockets = _socket_list(kind)
 	if kind == "univ_pump":
 		dev.wet = _half_under(at.origin, kind)
+		dev.depth = _water_depth(at.origin)
 	if kind == "univ_reactor":
 		# THE GLOW OF ITS HEAT laid over every part of it, from its foot up.
 		if _heat_mat == null:
@@ -657,6 +672,7 @@ func _univ(dt: float) -> void:
 				dev.state = "off" if not dev.on else ("dry" if not dev.wet else ("pumping" if dev.has.has("u_power") else "no power"))
 				dev.note = {"off": "off", "dry": "not in the water", "pumping": "pumping water", "no power": "no power reaching it"}[dev.state]
 				dev.pours = 1.0 if dev.state == "pumping" else 0.0
+				dev.pumped += pump_litres * dt * dev.pours
 			"univ_battery":
 				var was := dev.fill
 				if dev.on and dev.has.has("u_power"):
@@ -913,6 +929,16 @@ func detonate(reactor: Dev) -> void:
 			if vitals != null and not Vitals.debug:
 				get_tree().create_timer(2.2).timeout.connect(func() -> void:
 					vitals.call(&"hurt", 170.0 * near, "YOU WERE VAPORIZED"))
+
+
+static func _thousands(litres: float) -> String:
+	var whole := str(int(litres))
+	var out := ""
+	for i in whole.length():
+		if i > 0 and (whole.length() - i) % 3 == 0:
+			out += ","
+		out += whole[i]
+	return out
 
 
 ## The parts joined to `dev` by lines, however far along (itself left out).
@@ -1798,6 +1824,15 @@ func _run_cables(delta: float) -> void:
 # ------------------------------------------------------------------ the water
 
 ## Does a pump standing at `foot` have the water at least half way up it?
+## How deep the water is over `foot`, metres; NAN where there is none.
+func _water_depth(foot: Vector3) -> float:
+	var water := get_node_or_null(^"../RiverWater")
+	if water == null or not water.has_method(&"world_level_at"):
+		return NAN
+	var level := float(water.call(&"world_level_at", foot))
+	return NAN if is_nan(level) else level - foot.y
+
+
 func _half_under(foot: Vector3, kind := "univ_pump") -> bool:
 	var water := get_node_or_null(^"../RiverWater")
 	if water == null or not water.has_method(&"world_level_at"):
@@ -2120,14 +2155,30 @@ func _draw_meters() -> void:
 			rows.append(["GIVING", "POWER  STEAM  WASTE  WATER", -1.0, green])
 			rows.append(["PORTS", "%d of %d in use" % [_in_use(dev), dev.sockets.size()], float(_in_use(dev)) / float(dev.sockets.size()), blue])
 		"univ_pump":
-			rows.append(["POWER", "REACHING IT" if dev.has.has("u_power") else "NONE", -1.0, green if dev.has.has("u_power") else red])
-			rows.append(["WATER", "STANDING IN IT" if dev.wet else "NOT IN THE WATER", -1.0, blue if dev.wet else red])
-			rows.append(["STATE", dev.state.to_upper(), -1.0, green if dev.state == "pumping" else amber])
+			# THE PUMP'S FIGURES (the user: "for pump water statistics, give me
+			# flow rate, load, etc").
+			var pumping := dev.state == "pumping"
+			rows.append(["STATE", dev.state.to_upper(), -1.0, green if pumping else amber])
+			rows.append(["FLOW", "%.1f of %.1f L/s" % [pump_litres * dev.pours, pump_litres], dev.pours, blue])
+			rows.append(["LOAD", "%.1f of %.1f kW" % [pump_kw if pumping else 0.0, pump_kw], 1.0 if pumping else 0.0, amber])
+			rows.append(["POWER IN", "REACHING IT" if dev.has.has("u_power") else "NONE", -1.0, green if dev.has.has("u_power") else red])
+			var need := float(KINDS["univ_pump"]["sunk"])
+			rows.append(["WATER DEPTH", ("NONE HERE" if is_nan(dev.depth) else "%.2f m   (needs %.2f)" % [maxf(dev.depth, 0.0), need]),
+					clampf(dev.depth / (need * 2.0), 0.0, 1.0) if not is_nan(dev.depth) else -1.0, blue if dev.wet else red])
+			var fed := _network_of(dev)
+			var tanks := 0
+			var filling := 0
+			for part: Dev in fed:
+				if part.kind == "univ_tank":
+					tanks += 1
+					filling += 1 if part.state == "filling" else 0
+			rows.append(["FEEDING", "%d PARTS · %d/%d TANKS FILLING" % [fed.size(), filling, tanks], -1.0, blue])
+			rows.append(["PUMPED", "%s L in all" % _thousands(dev.pumped), -1.0, blue])
 		"univ_battery":
 			rows.append(["CHARGE", "%d%%   %s" % [int(round(dev.fill * 100.0)), dev.state.to_upper()], dev.fill, green])
 			rows.append(["POWER IN", "REACHING IT" if dev.has.has("u_power") else "NONE", -1.0, green if dev.has.has("u_power") else Color(1, 1, 1, 0.4)])
 		"univ_tank":
-			rows.append(["WATER", "%d%%   %s" % [int(round(dev.fill * 100.0)), dev.state.to_upper()], dev.fill, blue])
+			rows.append(["WATER", "%d%%   ·   %d of %d L   %s" % [int(round(dev.fill * 100.0)), int(dev.fill * tank_litres), int(tank_litres), dev.state.to_upper()], dev.fill, blue])
 			rows.append(["WATER IN", "REACHING IT" if dev.has.has("u_water") else "NONE", -1.0, blue if dev.has.has("u_water") else Color(1, 1, 1, 0.4)])
 		"univ_junction":
 			rows.append(["PORTS", "%d of %d in use" % [_in_use(dev), dev.sockets.size()], float(_in_use(dev)) / float(dev.sockets.size()), blue])
@@ -2277,7 +2328,7 @@ func _draw_switch() -> void:
 func saved() -> Dictionary:
 	var parts: Array = []
 	for dev: Dev in devices:
-		parts.append({"kind": dev["kind"], "at": (dev["node"] as Node3D).global_transform, "on": dev.on, "fill": dev.fill, "temp": dev.temp})
+		parts.append({"kind": dev["kind"], "at": (dev["node"] as Node3D).global_transform, "on": dev.on, "fill": dev.fill, "temp": dev.temp, "pumped": dev.pumped})
 	var lines: Array = []
 	for cable: Line in cables:
 		var ends: Array = []
@@ -2315,6 +2366,7 @@ func restore(data: Dictionary) -> void:
 		put.on = bool(p.get("on", String(p["kind"]) != "univ_reactor"))
 		put.fill = float(p.get("fill", 0.0))
 		put.temp = float(p.get("temp", 20.0))
+		put.pumped = float(p.get("pumped", 0.0))
 		by_index.append(put)
 	for line: Dictionary in data.get("cables", []):
 		if not UNIV.has(String(line.get("kind", ""))):
