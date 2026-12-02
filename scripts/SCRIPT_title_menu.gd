@@ -57,7 +57,7 @@ var _ahead: PackedStringArray = []
 ## What was read ahead, held until the game's own parts have taken it from the
 ## cache (a resource nobody holds is let go): emptied by the loading cover.
 static var held: Array[Resource] = []
-const SETTING_UP := "Setting up the world"
+var SETTING_UP: String = LoadingCover.SAYS["setting_up"]
 var _going := false               # ... and START pressed: the game being read in
 var _auto := false                # in the game, come from the title: opens by itself
 
@@ -176,7 +176,7 @@ func _process(delta: float) -> void:
 			else:
 				sum += 1.0
 		if waiting:
-			_going_detail = "Reading the game  %d%%" % int(100.0 * sum / float(1 + _ahead.size()))
+			_going_detail = String(LoadingCover.SAYS["reading_game"]) % int(100.0 * sum / float(1 + _ahead.size()))
 			if status == ResourceLoader.THREAD_LOAD_LOADED:
 				status = ResourceLoader.THREAD_LOAD_IN_PROGRESS
 		if status == ResourceLoader.THREAD_LOAD_LOADED and _going_detail != SETTING_UP:
@@ -522,7 +522,7 @@ func _draw_view() -> void:
 	# (the same one the loading cover draws once the game's scene is in:
 	# LoadingCover.draw_screen), and nothing of the title is left on it.
 	if _going:
-		LoadingCover.draw_screen(_view, _font, _logo, "LOADING", true, _going_detail)
+		LoadingCover.draw_screen(_view, _font, _logo, LoadingCover.SAYS["loading"], true, _going_detail)
 		return
 	if _auto:
 		return

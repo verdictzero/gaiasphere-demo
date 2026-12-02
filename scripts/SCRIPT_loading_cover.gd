@@ -24,6 +24,24 @@ extends CanvasLayer
 
 enum { WORLD, SCATTER, GROUND, WARM, FADE, DONE }
 
+## EVERYTHING THE LOADING SCREENS SAY, in the order it is said: edit the words
+## here. (%d is where a number goes: keep each one, and the %% after one that
+## is a percentage.) The title says the first two, from PLAY until the game is
+## in; this cover the rest. LOADING itself is the big word, with its percentage.
+const SAYS := {
+	"loading": "LOADING",
+	"loading_percent": "LOADING %d%%",
+	"reading_game": "Reading the game  %d%%",
+	"setting_up": "Setting up the world",
+	"reading_island": "Reading the island",
+	"surveying": "Surveying the island",
+	"building": "Building the island  %d / %d",
+	"planting": "Planting the woods",
+	"planting_percent": "Planting the woods  %d%%",
+	"ground": "Finding the ground",
+	"warming": "Getting everything ready to draw",
+}
+
 var _phase := WORLD
 var _left := 0.0
 var _black: ColorRect
@@ -38,7 +56,7 @@ var _stage: Node3D
 var _warm_frames := 0
 var _quiet := 0
 var _built_was := 0
-var _detail := "Reading the island"
+var _detail: String = SAYS["reading_island"]
 var _since := 0.0
 
 
@@ -82,9 +100,9 @@ func _ready() -> void:
 
 func _on_progress(stage: String, done: int, total: int) -> void:
 	if stage == "survey":
-		_detail = "Surveying the island"
+		_detail = SAYS["surveying"]
 	elif total > 0:
-		_detail = "Building the island  %d / %d" % [done, total]
+		_detail = String(SAYS["building"]) % [done, total]
 	if total > 0:
 		# The terrain is most of the wait: it fills the first 85%.
 		_show(0.85 * float(done) / float(total))
@@ -95,7 +113,7 @@ func _to_scatter() -> void:
 		return
 	_phase = SCATTER
 	_left = scatter_timeout
-	_detail = "Planting the woods"
+	_detail = SAYS["planting"]
 	_show(0.85)
 
 
@@ -148,11 +166,11 @@ func _process(delta: float) -> void:
 				if s.has_method(&"prefill_ratio"):
 					planted = minf(planted, float(s.call(&"prefill_ratio")))
 			_show(0.85 + 0.13 * planted)
-			_detail = "Planting the woods  %d%%" % int(planted * 100.0)
+			_detail = String(SAYS["planting_percent"]) % int(planted * 100.0)
 			if all_done or _left <= 0.0:
 				_phase = GROUND
 				_left = ground_timeout
-				_detail = "Finding the ground"
+				_detail = SAYS["ground"]
 		GROUND:
 			_left -= delta
 			if _left <= 0.0 or _ground():
@@ -161,7 +179,7 @@ func _process(delta: float) -> void:
 				_show(1.0)
 				_phase = WARM
 				_left = warm_timeout
-				_detail = "Getting everything ready to draw"
+				_detail = SAYS["warming"]
 		WARM:
 			# (The stage goes up a frame after arriving, once the eye is where it will be.)
 			_left -= delta
@@ -209,7 +227,7 @@ func _show(ratio: float) -> void:
 	_shown = maxf(_shown, clampf(ratio, 0.0, 1.0))
 	# (Until anything has been counted it is getting ready to, and says so.)
 	var whole := int(round(_shown * 100.0))
-	_label.text = "LOADING %d%%" % whole if whole > 0 else "LOADING"
+	_label.text = String(SAYS["loading_percent"]) % whole if whole > 0 else String(SAYS["loading"])
 
 
 # Is the terrain's collision in under the explorer yet? One ray down.
