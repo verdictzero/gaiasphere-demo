@@ -100,6 +100,8 @@ func _process(_d: float) -> bool:
 			_line(kind, magic, hub)
 		for kind: String in ["u_power", "u_power", "u_water", "u_water"]:
 			_line(kind, magic, fusion)
+		# A part plugged into itself: the steam tank's water out to its own water in.
+		_line("u_water", vent, vent)
 		for i in 30:
 			_power.call(&"_univ", 0.5)
 		_power.set_process(true)

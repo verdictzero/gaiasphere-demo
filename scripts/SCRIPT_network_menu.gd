@@ -308,6 +308,14 @@ func _draw_map(map: Rect2) -> void:
 			ends.append(at.call((dev as Power.Dev).node.global_position if dev != null else line.pts[0 if e == 0 else line.pts.size() - 1]))
 		var a: Vector2 = ends[0]
 		var b: Vector2 = ends[1]
+		# A LINE FROM A PART BACK INTO ITSELF (its output to its own input):
+		# it carries nothing (Power._univ does not send a part what it gives
+		# to itself), and drawn as a line it would be a point under the dot, so
+		# it is drawn as a small loop off the part, dim, marked LOOP.
+		var a_dev: Variant = line.ends[0].get("dev")
+		if a_dev != null and a_dev == line.ends[1].get("dev"):
+			_self_loop(a, line, float(lane.get(line, 0.0)))
+			continue
 		# (Each lane's way across taken from the pair in a fixed order, so the
 		# lines of a bundle keep their places whichever way each was run.)
 		var across := (b - a).orthogonal().normalized()
@@ -415,6 +423,23 @@ func _out_end(line: Power.Line) -> int:
 	return 0
 
 
+## A line from a part into itself: a ring off the part (up and to the side,
+## each such line of that part a little further round), dim, with an
+## arrowhead and LOOP by it.
+func _self_loop(at: Vector2, line: Power.Line, lane: float) -> void:
+	var k := _k()
+	var c := _colour(line.kind)
+	var turn := -PI * 0.25 + lane * 0.6
+	var out := Vector2(cos(turn), sin(turn))
+	var mid := at + out * 30.0 * k
+	var r := 12.0 * k
+	_view.draw_arc(mid, r, 0.0, TAU, 28, Color(c.r, c.g, c.b, 0.55), 2.5 * k, true)
+	var tip := mid + out.orthogonal() * r
+	var way := out
+	_view.draw_colored_polygon(PackedVector2Array([tip + way * 5.0 * k, tip - way * 4.0 * k + out.orthogonal() * 5.0 * k, tip - way * 4.0 * k - out.orthogonal() * 5.0 * k]), c)
+	_text(mid + out * (r + 14.0 * k) + Vector2(0, 5.0 * k), "LOOP", 12.0, Color(1.0, 0.72, 0.3), 1)
+
+
 ## The flow along a line from `src` to `dst`: chevrons running that way while
 ## it carries; one still arrow half way along while it does not.
 func _flow(src: Vector2, dst: Vector2, c: Color, live: bool) -> void:
@@ -479,7 +504,15 @@ func _draw_side(side: Rect2) -> void:
 		for e in 2:
 			loose += 1 if line.ends[e].get("dev") == null else 0
 	_text(Vector2(side.position.x, y), "%d PARTS   ·   %d LINES   ·   %d LOOSE END%s" % [power.devices.size(), power.cables.size(), loose, "" if loose == 1 else "S"], 17.0, DIM)
-	y += 36.0 * k
+	y += 26.0 * k
+	var loops := 0
+	for line: Power.Line in power.cables:
+		var d0: Variant = line.ends[0].get("dev")
+		loops += 1 if d0 != null and d0 == line.ends[1].get("dev") else 0
+	if loops > 0:
+		_text(Vector2(side.position.x, y), ("1 LINE LOOPS BACK INTO ITS OWN PART: IT CARRIES NOTHING" if loops == 1 else "%d LINES LOOP BACK INTO THEIR OWN PARTS: THEY CARRY NOTHING" % loops), 15.0, Color(1.0, 0.72, 0.3))
+		y += 24.0 * k
+	y += 10.0 * k
 	for key: String in keys:
 		var c := _colour(key)
 		var nets := _networks(key)
