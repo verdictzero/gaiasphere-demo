@@ -133,6 +133,8 @@ var _prompt: Label
 var _hint: Label
 var _hint_left := 0.0
 var _lights: Array[SpotLight3D] = []
+var _glows: Array[OmniLight3D] = []
+var _leds: Array = []              # [the mesh, its surface, lit material, dark material]
 var _sphere := SphereShape3D.new()
 var _cast := PhysicsShapeQueryParameters3D.new()
 
@@ -237,19 +239,7 @@ func _build(at: Transform3D) -> void:
 	body.add_child(stop)
 	_strut()
 	_split_gyros()
-	for side in [-1.0, 1.0]:
-		var lamp := SpotLight3D.new()
-		lamp.light_color = Color(1.0, 0.95, 0.85)
-		lamp.light_energy = 6.0
-		lamp.spot_range = 55.0
-		lamp.spot_angle = 28.0
-		lamp.spot_attenuation = 0.8
-		lamp.shadow_enabled = false
-		lamp.position = Vector3(2.9 * side, 1.7, -7.9) * s
-		lamp.rotation_degrees = Vector3(-6.0, 0.0, 0.0)
-		lamp.visible = false
-		body.add_child(lamp)
-		_lights.append(lamp)
+	_headlights(s)
 	_make_jets(body, s)
 	_burn = burn_time
 	_cast.shape = _sphere
@@ -263,6 +253,82 @@ func _build(at: Transform3D) -> void:
 	_cam.cull_mask = 0xFFFFF & ~(1 << (WorldReflection.MIRROR_LAYER - 1))
 	add_child(_cam)
 	body.freeze = true
+
+
+## THE HEADLIGHTS (the user: "make headlights functional at night, toggleable
+## with flashlight switch"): where the model has them, `lightSpotSource` and
+## `lightSpotSource.001`, a beam each, straight ahead and a little down, that
+## throws shadows; at `lightOmniNoShadow` and `.001` a soft glow round each lamp;
+## and the lamps' LEDs (`lghtLED`) lit only while they are on. The light key
+## (the flashlight's: L, V, the d-pad's up, LIGHT on a touch screen) switches
+## them while driving; they stay as they were left when you get out.
+func _headlights(s: float) -> void:
+	var beams: Array[Node3D] = []
+	var glows: Array[Node3D] = []
+	for n in _model.find_children("light*", "Node3D", true, false):
+		if String(n.name).begins_with("lightSpotSource"):
+			beams.append(n)
+		elif String(n.name).begins_with("lightOmniNoShadow"):
+			glows.append(n)
+	for at: Node3D in beams:
+		var lamp := SpotLight3D.new()
+		lamp.light_color = Color(1.0, 0.95, 0.86)
+		lamp.light_energy = 9.0
+		lamp.spot_range = 75.0
+		lamp.spot_angle = 30.0
+		lamp.spot_angle_attenuation = 1.6
+		lamp.spot_attenuation = 0.7
+		lamp.shadow_enabled = true
+		lamp.distance_fade_enabled = true
+		lamp.distance_fade_begin = 140.0
+		lamp.distance_fade_length = 40.0
+		# (Just in front of the lens: inside it, the lamp's own glass and housing
+		# threw its whole beam into shadow.)
+		lamp.position = _in_body(at).origin + Vector3(0, 0, -0.45 * s)
+		lamp.rotation_degrees = Vector3(-5.0, 0.0, 0.0)
+		lamp.shadow_bias = 0.06
+		lamp.visible = false
+		body.add_child(lamp)
+		_lights.append(lamp)
+	for at: Node3D in glows:
+		var glow := OmniLight3D.new()
+		glow.light_color = Color(1.0, 0.95, 0.86)
+		glow.light_energy = 0.8
+		glow.omni_range = 1.1 * s / 0.28
+		glow.shadow_enabled = false
+		glow.position = _in_body(at).origin
+		glow.visible = false
+		body.add_child(glow)
+		_glows.append(glow)
+	# The LEDs' own glow, put out while the lights are off.
+	for mi: MeshInstance3D in _model.find_children("lghtLED*", "MeshInstance3D", true, false):
+		for surf in mi.mesh.get_surface_count():
+			var lit := mi.mesh.surface_get_material(surf) as BaseMaterial3D
+			if lit != null and lit.emission_enabled:
+				var dark := lit.duplicate() as BaseMaterial3D
+				dark.emission_enabled = false
+				_leds.append([mi, surf, lit, dark])
+	_show_lights(false)
+
+
+## Where a node of the model is in the truck's own frame (from the model's own
+## transforms: right however early it is asked, in the tree or not).
+func _in_body(n: Node3D) -> Transform3D:
+	var rel := Transform3D.IDENTITY
+	var at: Node = n
+	while at != null and at != _model:
+		rel = (at as Node3D).transform * rel
+		at = at.get_parent()
+	return _model.transform * rel
+
+
+func _show_lights(on: bool) -> void:
+	for lamp in _lights:
+		lamp.visible = on
+	for glow in _glows:
+		glow.visible = on
+	for led: Array in _leds:
+		(led[0] as MeshInstance3D).set_surface_override_material(int(led[1]), led[2] if on else led[3])
 
 
 ## What is left in the boosters' tank, 0 to 1, for the bar with the others at the
@@ -517,8 +583,6 @@ func get_out() -> void:
 	for c in _explorer.get_children():
 		if c is Camera3D:
 			(c as Camera3D).make_current()
-	for lamp in _lights:
-		lamp.visible = false
 	_hint.visible = false
 
 
@@ -530,9 +594,7 @@ func _seat() -> void:
 
 ## The light key, while driving: the headlights.
 func lights() -> void:
-	var on := _lights.is_empty() or not _lights[0].visible
-	for lamp in _lights:
-		lamp.visible = on
+	_show_lights(_lights.is_empty() or not _lights[0].visible)
 
 
 ## The mouse or the right stick, while driving: the view swung round the truck.
