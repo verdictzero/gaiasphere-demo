@@ -38,7 +38,7 @@ const SAYS := {
 	"building": "Building world [-2]  %d / %d",
 	"planting": "Spawning vegetation [-1-]",
 	"planting_percent": "Spawning vegetation [-2-]  %d%%",
-	"ground": "Finding the ground",
+	"ground": "Reticulating splines",
 	"warming": "Getting everything ready to draw",
 }
 
