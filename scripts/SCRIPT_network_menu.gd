@@ -329,10 +329,13 @@ func _draw_map(map: Rect2) -> void:
 		var c := _state_colour(dev)
 		if not on_layer:
 			c = Color(c.r, c.g, c.b, 0.25)
-		_view.draw_circle(q, 15.0 * k, Color(0.05, 0.06, 0.07, 0.95))
-		_view.draw_circle(q, 12.0 * k, c)
-		_text(q + Vector2(0, -22.0 * k), String(SHORT.get(dev.kind, dev.kind)), 15.0, INK if on_layer else DIM, 1)
-		_text(q + Vector2(0, 34.0 * k), _figure(dev), 14.0, DIM, 1)
+		# The dot in a ring of its own colour, darker, with a dark edge outside it.
+		var ring := c.darkened(0.55)
+		_view.draw_circle(q, 21.0 * k, Color(0.02, 0.025, 0.03, 0.95 * c.a))
+		_view.draw_circle(q, 18.5 * k, Color(ring.r, ring.g, ring.b, c.a))
+		_view.draw_circle(q, 11.0 * k, c)
+		_text(q + Vector2(0, -28.0 * k), String(SHORT.get(dev.kind, dev.kind)), 15.0, INK if on_layer else DIM, 1)
+		_text(q + Vector2(0, 40.0 * k), _figure(dev), 14.0, DIM, 1)
 	# YOU.
 	var me := power.get_node_or_null(power.explorer_path) as Node3D
 	if me != null:
