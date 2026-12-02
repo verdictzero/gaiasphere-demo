@@ -629,7 +629,7 @@ func _draw_side(side: Rect2) -> void:
 		var d0: Variant = line.ends[0].get("dev")
 		loops += 1 if d0 != null and d0 == line.ends[1].get("dev") else 0
 	if loops > 0:
-		_text(Vector2(side.position.x, y), ("1 LINE LOOPS BACK INTO ITS OWN PART: IT CARRIES NOTHING" if loops == 1 else "%d LINES LOOP BACK INTO THEIR OWN PARTS: THEY CARRY NOTHING" % loops), 15.0, Color(1.0, 0.72, 0.3))
+		_text(Vector2(side.position.x, y), "%d LOOP BACK" % loops, 15.0, Color(1.0, 0.72, 0.3))
 		y += 24.0 * k
 	y += 10.0 * k
 	y = _draw_budget(side, y, keys)
