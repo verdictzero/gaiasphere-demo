@@ -1,24 +1,33 @@
 class_name SwordPlay
 extends Node3D
 
-# WHAT IS IN THE HAND: THE AXE, THE SWORD, AND WHAT THE SWORD THROWS.
+# WHAT IS IN THE HAND: THE MULTITOOL, AND WHAT ITS BLADE THROWS.
 #
-# The player starts with an axe. It and the sword are items in the hotbar, and
-# whichever of them the selected slot holds is the one in the hand; any other
-# slot and the hand is empty. Both swing the same way and both cut trees
-# (SCRIPT_woodcutting.gd); only the sword charges.
+# One tool for everything (the user: "replace all tools with this multitool with
+# modes"): a sword's blade with an axe's bit and a hammer's head at the guard
+# and a screwdriver in the pommel (assets/multitool). The player starts with it;
+# while its hotbar slot is the one selected it is in the hand, and it takes the
+# mode for what is looked at:
 #
-#   near the stone:  attack (left mouse / E / right trigger / the touch button) draws it
-#   holding it:      left mouse swings, a different cut each time
-#                    hold right mouse (left trigger) to charge: motes of light
-#                    gather into the blade; release to swing and throw a crescent
-#                    of light along the cut
-#                    with one button only (touch, E, pad X): tap to swing, hold
-#                    to charge
+#   BLADE    (the sword and the axe, the same: "axe and sword modes identical")
+#            the rest of the time. Swung a different cut each time; cuts trees
+#            (SCRIPT_woodcutting.gd), cows (SCRIPT_cow_slicing.gd) and bushes;
+#            hold right mouse (left trigger) to charge: motes of light gather
+#            into the blade; release to swing and throw a crescent of light
+#            along the cut. With one button only (touch, E, pad X): tap to
+#            swing, hold to charge.
+#   HAMMER   looking at rock, crystals, something built or a power part within
+#            reach: turned over so THE HAMMER FACES OUT, and brought straight
+#            down: breaks rock (SCRIPT_mining.gd, SCRIPT_gazebotanium.gd) and
+#            takes down what is built. The remove button (SCRIPT_power.gd's
+#            `remove_at`) brings the hammer down too, whatever is in hand (`knock`).
+#   DRIVER   while a piece of building, a part or a line is in hand (or a part
+#            is being moved): HELD UPSIDE DOWN, THE SCREWDRIVER OUT, and driven
+#            forward as each thing is set down.
 #
-# The sword is the stone's own `sword` mesh, lifted out and hung on the explorer's
-# camera. The crescent flies straight, lights what it passes, and bursts on the
-# first solid thing it meets.
+# The crescent flies straight, lights what it passes, and bursts on the first
+# solid thing it meets. (The sword in the stone is the stone's own, and stays in
+# it.)
 
 @export var stone_path: NodePath = ^"../SwordStone"
 @export var explorer_path: NodePath = ^"../Explorer"
@@ -37,30 +46,30 @@ const HAND := Vector3(0.36, -0.42, -0.62)
 const REST := Vector3(-24.0, 0.0, -14.0)
 const DRAWN := Vector3(38.0, 0.0, -34.0)
 const CUT := Vector3(-118.0, 0.0, 38.0)
-# The axe model: metres per unit, and where on it (its own units) the hand closes.
-const AXE_SCALE := 0.054
-const AXE_GRIP := Vector3(0.29, 0.0, 10.6)
+# THE MULTITOOL: metres per unit (the model is 13.75 units long: a metre), and
+# how far up it (its own units) the hand closes on the grip.
+const MULTI_SCALE := 0.073
+const MULTI_GRIP := -3.4
+# How it is turned in the hand for each mode (degrees, about the grip): the
+# blade up and its edge leading, turned so some of its flat shows; over, so the
+# hammer's face leads; and upside down, the screwdriver up out of the fist and
+# pointing ahead.
+const POSES := {
+	"blade": [Vector3(-12.0, -64.0, 22.0), Vector3(-0.03, 0.0, 0.12)],
+	"hammer": [Vector3(-6.0, 140.0, -8.0), Vector3(-0.05, 0.02, 0.18)],
+	"driver": [Vector3(150.0, 20.0, 0.0), Vector3(-0.06, 0.06, 0.16)],
+}
 # THE SWORD'S CUTS: where the blade starts, where it ends, and how the crescent it throws
 # is canted (degrees about the look). One is picked each swing, never the one
 # before, and every angle is nudged, so no two swings are the same.
-# The axe's one stroke: where it is drawn back to, and where it lands.
-# The pickaxe model: metres per unit, and where on it the hand closes. It lies
-# along its handle like the axe (the head at the low end), the point out to one
-# side, and is forty-four units long.
-const PICK_SCALE := 0.023
-const PICK_GRIP := Vector3(0.0, 0.0, 21.0)
-# The pickaxe's one stroke: straight up over the head, straight down.
-const PICK_BLOW := [Vector3(62.0, -4.0, -10.0), Vector3(-92.0, 4.0, 10.0)]
+# The hammer's one blow: straight up over the head, straight down.
+const HAMMER_BLOW := [Vector3(62.0, -4.0, -10.0), Vector3(-92.0, 4.0, 10.0)]
 ## What can be eaten out of the hand: the vitals' name for what it is worth, and its picture.
 const FOOD := {
 	"berry": ["berry_food", "res://assets/berry_bush/berry_cluster.png"],
 	"beef": ["beef_food", "res://assets/ui/item_beef.png"],
 	"steak": ["steak_food", "res://assets/ui/item_steak.png"],
 }
-# The katana model: metres per unit, and how far up from its middle (its own units) the hand closes.
-const KATANA_SCALE := 0.0069
-const KATANA_GRIP := -44.0
-const AXE_CHOP := [Vector3(42.0, -14.0, -30.0), Vector3(-96.0, 12.0, 34.0)]
 const CUTS := [
 	[Vector3(38.0, 0.0, -34.0), Vector3(-118.0, 0.0, 38.0), -62.0],     # down, right to left
 	[Vector3(42.0, 8.0, 44.0), Vector3(-112.0, -6.0, -52.0), 62.0],     # down, left to right
@@ -86,9 +95,9 @@ var _last_cut := -1
 var _cant := -62.0
 var _rng := RandomNumberGenerator.new()
 var _swing: Tween
-var _axe: Node3D
-var _pick: Node3D
-var _katana: Node3D
+var _multi: Node3D
+var _turning: Tween           # the multitool turning over from one mode to the next
+var _knock := 0.0            # seconds the hammer is still out after the remove button
 var _hand_light: OmniLight3D
 var _berries: MeshInstance3D
 var _munch := 0.0
@@ -99,7 +108,7 @@ var _lag := Vector2.ZERO     # how far the hand trails a turn of the head
 var _drop := 0.0             # the hand left behind by a jump or a fall
 var _look_was := Basis()
 var _bag: Inventory
-## What is in the hand now: "axe", "sword" or "".
+## What is in the hand now: "blade", "hammer", "driver", a food, or "".
 var tool := ""
 var _blasts: Array = []        # [node, velocity, seconds left]
 
@@ -158,7 +167,7 @@ func _ready() -> void:
 
 func _find_parts() -> bool:
 	# (The sword is there only where there is a stone with one in it: the hand,
-	# the axe and the rest do not wait on it.)
+	# the multitool and the rest do not wait on it.)
 	if _explorer == null:
 		return false
 	if _sword == null and _stone != null:
@@ -188,40 +197,46 @@ func _process(delta: float) -> void:
 		for thing in get_tree().get_nodes_in_group(&"usable"):
 			if bool(thing.call(&"try_use", _cam.global_position, -_cam.global_basis.z)):
 				return
-	if not held and _sword != null:
-		var near: bool = _explorer.global_position.distance_to(_stone.get_child(0).global_position) < reach
-		_prompt.visible = near
-		if near and Input.is_action_just_pressed(&"wv_attack") and _mouse_ready():
-			_take()
-			return
-	# The hand follows the hotbar.
-	var now := ""
+	# The hand follows the hotbar (and the multitool what is looked at).
+	_knock = maxf(_knock - delta, 0.0)
+	var item := ""
 	if _bag != null and _bag.slots[_bag.selected] != null:
-		now = String(_bag.slots[_bag.selected][0])
-	if now != "axe" and now != "pickaxe" and now != "katana" and not FOOD.has(now) and not (now == "sword" and held):
-		now = ""
+		item = String(_bag.slots[_bag.selected][0])
+	var now := ""
+	if _knock > 0.0:
+		now = "hammer"
+	elif item == "multitool":
+		now = _aimed_mode()
+		# (Not turned over in the middle of a swing, or of a charge.)
+		if (_swinging() or _charging) and (tool == "blade" or tool == "hammer"):
+			now = tool
+	elif FOOD.has(item):
+		now = item
+	elif _building():
+		now = "driver"
 	if now != tool:
+		var was := tool
 		tool = now
 		_charging = false
 		_charge = 0.0
-		if _swing != null:
-			_swing.kill()
-		_pivot.rotation_degrees = REST
-		# The new one comes up into the hand from below.
-		_pivot.position = HAND + Vector3(0, -0.5, 0.15)
-		create_tween().tween_property(_pivot, "position", HAND, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		var multi_both := POSES.has(was) and POSES.has(now)
+		if POSES.has(now):
+			_pose(now, multi_both)
+		if not multi_both:
+			if _swing != null:
+				_swing.kill()
+			_pivot.rotation_degrees = REST
+			# The new one comes up into the hand from below.
+			_pivot.position = HAND + Vector3(0, -0.5, 0.15)
+			create_tween().tween_property(_pivot, "position", HAND, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var torch := _cam.get_node_or_null(^"Flashlight") as Light3D
 	_hand_light.light_energy = 0.55 if (torch != null and torch.visible) else 0.0
-	_axe.visible = tool == "axe"
-	_katana.visible = tool == "katana"
-	_pick.visible = tool == "pickaxe"
+	_multi.visible = POSES.has(tool)
 	_berries.visible = FOOD.has(tool)
 	if FOOD.has(tool) and _berries.get_meta(&"shows", "") != tool:
 		# What is held up to eat is its own picture: berries, or a cut of beef.
 		_berries.set_meta(&"shows", tool)
 		((_berries.mesh as QuadMesh).material as StandardMaterial3D).albedo_texture = load(FOOD[tool][1])
-	if held and _sword != null:
-		_sword.visible = tool == "sword"
 	if FOOD.has(tool):
 		# Berries in the hand are for eating: one to a click.
 		_light.light_energy = 0.0
@@ -238,9 +253,13 @@ func _process(delta: float) -> void:
 			bite.tween_property(_pivot, "position", HAND + Vector3(-0.2, 0.2, 0.3), 0.14).set_trans(Tween.TRANS_SINE)
 			bite.tween_property(_pivot, "position", HAND, 0.22).set_trans(Tween.TRANS_SINE)
 		return
-	if tool == "":
+	if tool == "" or tool == "driver" or _knock > 0.0:
 		_light.light_energy = 0.0
 		_motes.emitting = false
+		_glow.albedo_color.a = 0.0
+		# THE SCREWDRIVER is driven forward as each thing is set down.
+		if tool == "driver" and Input.is_action_just_pressed(&"wv_attack") and _mouse_ready() and not _swinging():
+			_drive()
 		return
 	var hold := Input.is_action_pressed(&"wv_charge") and _bladed()
 	if not _swinging() and not _charging:
@@ -249,7 +268,7 @@ func _process(delta: float) -> void:
 			_charging = true
 			_charge = 0.0
 		elif Input.is_action_just_pressed(&"wv_attack") and _mouse_ready():
-			if tool == "axe" or tool == "pickaxe" or (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not DisplayServer.is_touchscreen_available()):
+			if tool == "hammer" or (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not DisplayServer.is_touchscreen_available()):
 				_cut(false)          # the mouse has a button of its own for charging
 			else:
 				_charging = true
@@ -272,6 +291,92 @@ func _process(delta: float) -> void:
 	_motes.emitting = _charging
 	_motes.amount_ratio = clampf(0.25 + _charge * 0.75, 0.0, 1.0)
 	_motes.speed_scale = 0.8 + _charge * 0.9
+
+
+## The multitool's mode for what is looked at: "hammer" for rock, crystals,
+## something built or a power part within reach; else "blade".
+func _aimed_mode() -> String:
+	var from := _cam.global_position
+	var dir := -_cam.global_basis.z
+	var mine := get_node_or_null(^"../Mining")
+	if mine != null and bool(mine.call(&"aimed", from, dir)):
+		return "hammer"
+	var crystals := get_node_or_null(^"../Gazebotanium")
+	if crystals != null and crystals.call(&"_aimed", from, dir) != null:
+		return "hammer"
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 4.5)
+	if _explorer is CollisionObject3D:
+		q.exclude = [(_explorer as CollisionObject3D).get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		var near := from.distance_to(hit["position"])
+		var node := hit["collider"] as Node
+		while node != null and node != get_parent():
+			if node.has_meta(&"power_device") or (node.has_meta(&"build_item") and near < 3.2):
+				return "hammer"
+			node = node.get_parent()
+	return "blade"
+
+
+## Something to be built is in hand: a piece of building, a part, a line (to be
+## run, or its end), or a part being moved.
+func _building() -> bool:
+	var built := get_node_or_null(^"../Building")
+	if built != null and String(built.call(&"holding")) != "":
+		return true
+	var power := get_node_or_null(^"../Power")
+	if power != null and (String(power.call(&"holding")) != "" or bool(power.call(&"_holding_cable")) \
+			or bool(power.call(&"carrying")) or bool(power.call(&"moving"))):
+		return true
+	return false
+
+
+## The multitool turned in the hand for a mode (POSES), at once or over a moment.
+func _pose(mode: String, turn_over: bool) -> void:
+	if _turning != null:
+		_turning.kill()
+	var to: Array = POSES[mode]
+	if not turn_over:
+		_multi.rotation_degrees = to[0]
+		_multi.position = to[1]
+		return
+	_turning = create_tween().set_parallel()
+	_turning.tween_property(_multi, "rotation_degrees", to[0], 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_turning.tween_property(_multi, "position", to[1], 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+## THE REMOVE BUTTON'S BLOW (SCRIPT_power.gd's `remove_at`, when it took something
+## away): the multitool comes out hammer first and is brought down, whatever is
+## in the hand.
+func knock() -> void:
+	if _pivot == null:
+		return
+	_knock = 0.75
+	tool = "hammer"
+	_charging = false
+	_charge = 0.0
+	_pose("hammer", false)
+	_multi.visible = true
+	_berries.visible = false
+	if _swing != null:
+		_swing.kill()
+	_swing = create_tween()
+	_swing.tween_property(_pivot, "rotation_degrees", HAMMER_BLOW[0], 0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_swing.parallel().tween_property(_pivot, "position", HAND + Vector3(0.04, 0.05, 0.08), 0.14)
+	_swing.tween_property(_pivot, "rotation_degrees", HAMMER_BLOW[1], 0.11).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
+	_swing.parallel().tween_property(_pivot, "position", HAND + Vector3(-0.12, 0.02, -0.22), 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_swing.tween_property(_pivot, "rotation_degrees", REST, 0.36).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_swing.parallel().tween_property(_pivot, "position", HAND, 0.36).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+## The screwdriver driven in: forward a hand's breadth, a quarter turn, and back.
+func _drive() -> void:
+	_swing = create_tween()
+	_swing.tween_property(_pivot, "position", HAND + Vector3(-0.04, 0.03, -0.16), 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_swing.parallel().tween_property(_pivot, "rotation_degrees", REST + Vector3(14.0, 0.0, -40.0), 0.08)
+	_swing.tween_property(_pivot, "rotation_degrees", REST + Vector3(14.0, 0.0, 40.0), 0.12).set_trans(Tween.TRANS_SINE)
+	_swing.tween_property(_pivot, "position", HAND, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_swing.parallel().tween_property(_pivot, "rotation_degrees", REST, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 ## WHAT IS HELD MOVES WITH WHOEVER HOLDS IT. Walking rocks it side to side and
@@ -315,16 +420,16 @@ func _mouse_ready() -> bool:
 			or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 
 
-## A blade (the sword, the katana): swung a different way each time, and charged.
+## The blade: swung a different way each time, and charged.
 func _bladed() -> bool:
-	return tool == "sword" or tool == "katana"
+	return tool == "blade"
 
 
 func _swinging() -> bool:
 	return _swing != null and _swing.is_running()
 
 
-## The hand itself, the axe in it, and the axe in the bag: made once, as soon
+## The hand itself, the multitool in it, and the multitool in the bag: made once, as soon
 ## as there is a camera to hang them on.
 func _ensure_hand() -> void:
 	if _pivot != null:
@@ -355,62 +460,23 @@ func _ensure_hand() -> void:
 	_motes = _gather_motes()
 	_motes.position = Vector3(0, 0.75, 0)
 	_pivot.add_child(_motes)
-	# THE AXE. The model lies along its handle (the head at one end, the blade
-	# out to one side) and is fifteen units long: stood up on its grip, the blade
-	# turned to face away from the player, and brought down to 85 cm.
-	_axe = Node3D.new()
-	_axe.name = "Axe"
-	var model: Node3D = (load("res://assets/axe/axe.glb") as PackedScene).instantiate()
-	var stand := Basis(Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, -1, 0)).scaled(Vector3.ONE * AXE_SCALE)
-	model.transform = Transform3D(stand, -(stand * AXE_GRIP))
-	_axe.add_child(model)
+	# THE MULTITOOL (assets/multitool): the model stands along its own length,
+	# the blade up, the pommel's screwdriver down, the hammer and the axe's bit
+	# out either side at the guard. Brought to a metre and held on the grip; each
+	# mode turns it (POSES). Its glow (the charge) is laid over all of it.
+	_multi = Node3D.new()
+	_multi.name = "Multitool"
+	var model: Node3D = (load("res://assets/multitool/multitool.glb") as PackedScene).instantiate()
+	model.transform = Transform3D(Basis().scaled(Vector3.ONE * MULTI_SCALE), Vector3(0, -MULTI_GRIP * MULTI_SCALE, 0))
+	_multi.add_child(model)
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		(mi as MeshInstance3D).layers = 1 << (WorldReflection.MIRROR_LAYER - 1)      # the steel mirrors the world too
-	_axe.visible = false
-	# The blade leads, away from whoever holds it, turned a little across the view
-	# so some of the head's flat shows; and the whole axe is brought in towards the
-	# eye, where an arm would carry it.
-	_axe.rotation_degrees = Vector3(0.0, 28.0, 0.0)
-	_axe.position = Vector3(-0.05, 0.02, 0.2)
-	_pivot.add_child(_axe)
-	if _bag != null and _bag.count_of("axe") == 0:
-		_bag.add("axe", 1)
-	# THE KATANA. The model stands along its own length (the grip below, the blade
-	# above, curving back), 275 units of it: brought to a metre and five, held a
-	# third of the way up the grip, its edge leading. It is swung as the sword is:
-	# a different cut every time, and it can be charged.
-	_katana = Node3D.new()
-	_katana.name = "Katana"
-	var blade: Node3D = (load("res://assets/katana/katana.glb") as PackedScene).instantiate()
-	blade.transform = Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * KATANA_SCALE), Vector3(0, -KATANA_GRIP * KATANA_SCALE, 0))
-	_katana.add_child(blade)
-	for mi in blade.find_children("*", "MeshInstance3D", true, false):
-		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		(mi as MeshInstance3D).layers = 1 << (WorldReflection.MIRROR_LAYER - 1)
-	_katana.visible = false
-	_katana.position = Vector3(-0.03, 0.0, 0.12)
-	# Edge-on to the eye a blade is a line: turned so its flat shows, edge still leading.
-	_katana.rotation_degrees = Vector3(-12.0, -72.0, 24.0)
-	_pivot.add_child(_katana)
-	if _bag != null and _bag.count_of("katana") == 0:
-		_bag.add("katana", 1)
-	# THE PICKAXE, stood up on its grip the same way, its point leading.
-	_pick = Node3D.new()
-	_pick.name = "Pickaxe"
-	var pick_model: Node3D = (load("res://assets/pickaxe/pickaxe.glb") as PackedScene).instantiate()
-	var pick_stand := Basis(Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(0, -1, 0)).scaled(Vector3.ONE * PICK_SCALE)
-	pick_model.transform = Transform3D(pick_stand, -(pick_stand * PICK_GRIP))
-	_pick.add_child(pick_model)
-	for mi in pick_model.find_children("*", "MeshInstance3D", true, false):
-		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		(mi as MeshInstance3D).layers = 1 << (WorldReflection.MIRROR_LAYER - 1)
-	_pick.visible = false
-	_pick.rotation_degrees = Vector3(0.0, 24.0, 0.0)
-	_pick.position = Vector3(-0.05, 0.02, 0.2)
-	_pivot.add_child(_pick)
-	if _bag != null and _bag.count_of("pickaxe") == 0:
-		_bag.add("pickaxe", 1)
+		(mi as MeshInstance3D).material_overlay = _glow
+	_multi.visible = false
+	_pose("blade", false)
+	_pivot.add_child(_multi)
+	_give_tool()
 	# Berries, held up in the fingers when their slot is the one selected.
 	_berries = MeshInstance3D.new()
 	_berries.name = "Berries"
@@ -443,7 +509,7 @@ func _no_bloom() -> void:
 	# materials are taken down: less mirror, less highlight; and in place of the
 	# torch's beam, which no longer falls on them, a small soft light that only
 	# they see, on while the torch is.
-	for tool_node in [_axe, _pick, _katana]:
+	for tool_node in [_multi]:
 		for mi in tool_node.find_children("*", "MeshInstance3D", true, false):
 			var mesh_node := mi as MeshInstance3D
 			for surface in mesh_node.mesh.get_surface_count():
@@ -470,23 +536,11 @@ func _no_bloom() -> void:
 	_cam.add_child(_hand_light)
 
 
-func _take() -> void:
-	held = true
-	_prompt.visible = false
-	_ensure_hand()
-	_sword.get_parent().remove_child(_sword)
-	_pivot.add_child(_sword)
-	# Turned over so the blade stands up out of the hand, the grip at the pivot.
-	_sword.transform = Transform3D(Basis(Vector3.RIGHT, PI), Vector3(GRIP.x, GRIP.y, GRIP.z))
-	_sword.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_sword.material_overlay = _glow
-	# Into the bag, and into the hand: its slot becomes the one selected.
-	if _bag != null:
-		if _bag.count_of("sword") == 0:
-			_bag.add("sword", 1)
-		for i in Inventory.HOTBAR:
-			if _bag.slots[i] != null and _bag.slots[i][0] == "sword":
-				_bag.selected = i
+## The multitool in the bag, if it is not there (the start; a save from before
+## it, whose tools are gone).
+func _give_tool() -> void:
+	if _bag != null and _bag.count_of("multitool") == 0:
+		_bag.add("multitool", 1)
 
 
 ## Sparks born on a shell round the blade and pulled into it, shrinking as they
@@ -557,21 +611,12 @@ func _cut(charged: bool) -> void:
 	var back: float
 	var reach_to: Vector3
 	var settle := 0.0
-	if tool == "axe":
-		# THE AXE IS A TOOL, AND A TOOL IS SWUNG THE SAME WAY EVERY TIME: back over
-		# the right shoulder, down and across into the trunk, and home. No picking
-		# among cuts, no nudging, the same timing: the stroke you learn is the
-		# stroke you get.
-		from = AXE_CHOP[0]
-		to = AXE_CHOP[1]
-		wind = 0.13
-		fall = 0.11
-		back = 0.34
-		reach_to = HAND + Vector3(-0.06, 0.0, -0.2)
-	elif tool == "pickaxe":
-		# The pickaxe likewise: one blow, heavier and a little slower than the axe.
-		from = PICK_BLOW[0]
-		to = PICK_BLOW[1]
+	if tool == "hammer":
+		# THE HAMMER IS SWUNG THE SAME WAY EVERY TIME: one blow, straight down. No
+		# picking among cuts, no nudging, the same timing: the blow you learn is
+		# the blow you get.
+		from = HAMMER_BLOW[0]
+		to = HAMMER_BLOW[1]
 		wind = 0.17
 		fall = 0.12
 		back = 0.4
@@ -590,11 +635,11 @@ func _cut(charged: bool) -> void:
 		settle = 2.0
 		# The arm goes with the blade: reaching along the cut, then settling back.
 		reach_to = HAND + Vector3(_rng.randf_range(-0.12, 0.06), _rng.randf_range(-0.06, 0.08), _rng.randf_range(-0.26, -0.12))
-	# THE PICKAXE STOPS WHERE THE ROCK IS. If there is a boulder under the swing
+	# THE HAMMER STOPS WHERE THE ROCK IS. If there is a boulder under the swing
 	# the stroke is cut short on it (the nearer the rock, the sooner in the arc)
 	# and the tool is thrown back off the stone, instead of carrying on through.
 	var meets := -1.0
-	if tool == "pickaxe":
+	if tool == "hammer":
 		var mine := get_node_or_null(^"../Mining")
 		if mine != null:
 			meets = float(mine.call(&"rock_at", _cam.global_position, -_cam.global_basis.z))
@@ -628,17 +673,14 @@ func _cut(charged: bool) -> void:
 
 ## The cut lands: a tree in reach takes a bite (SCRIPT_woodcutting.gd).
 func _bite() -> void:
-	# Something built is taken down by the axe before any tree behind it is cut
-	# (SCRIPT_building.gd).
-	if tool == "axe":
+	# THE HAMMER: something built, a part, crystals, rock.
+	if tool == "hammer":
 		var built := get_node_or_null(^"../Building")
 		if built != null and bool(built.call(&"strike", _cam.global_position, -_cam.global_basis.z)):
 			return
 		var power := get_node_or_null(^"../Power")
 		if power != null and bool(power.call(&"strike", _cam.global_position, -_cam.global_basis.z)):
 			return
-	# The pickaxe is for rock and nothing else (SCRIPT_mining.gd).
-	if tool == "pickaxe":
 		# (The crystals on a boulder before the boulder under them: SCRIPT_gazebotanium.gd.)
 		var crystals := get_node_or_null(^"../Gazebotanium")
 		var mine := get_node_or_null(^"../Mining")
@@ -648,12 +690,13 @@ func _bite() -> void:
 			for pad in Input.get_connected_joypads():
 				Input.start_joy_vibration(pad, 0.35, 0.7, 0.12)
 		return
+	# THE BLADE: a tree in reach takes a bite.
 	var wood := get_node_or_null(^"../Woodcutting")
 	if wood != null and bool(wood.call(&"strike", _cam.global_position, -_cam.global_basis.z)):
 		return
 	# A cow, or a piece of one: cut in two along the line of this swing
 	# (SCRIPT_cow_slicing.gd). The line is the one the blade was drawn across the
-	# view on: the cut's own cant for the sword, the axe's one stroke for the axe.
+	# view on: the cut's own cant.
 	var slicing := get_node_or_null(^"../CowSlicing")
 	if slicing != null:
 		var across := _cam.global_basis * Basis(Vector3.FORWARD, deg_to_rad(_cant if _bladed() else -64.0)) * Vector3.RIGHT
@@ -712,7 +755,7 @@ func warm(stage: Node3D) -> void:
 	stage.add_child(flash)
 	flash.global_position = at
 	var i := 0
-	for held_thing in [_axe, _katana, _pick, _berries, _motes]:
+	for held_thing in [_multi, _berries, _motes]:
 		var copy := (held_thing as Node3D).duplicate(0) as Node3D          # (as made, overrides and all)
 		copy.visible = true
 		stage.add_child(copy)
@@ -720,12 +763,6 @@ func warm(stage: Node3D) -> void:
 		if copy is GPUParticles3D:
 			(copy as GPUParticles3D).emitting = true
 		i += 1
-	if _sword != null:
-		var glowing := MeshInstance3D.new()
-		glowing.mesh = _sword.mesh
-		glowing.material_overlay = _glow
-		stage.add_child(glowing)
-		glowing.global_position = at - stage.global_basis.y * 0.3
 	for food in FOOD:
 		_food_pictures.append(load(FOOD[food][1]))
 

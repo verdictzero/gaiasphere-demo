@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dht1onc7we550"
-path="res://.godot/imported/item_pickaxe.png-55a9a8f4fda29e56b18110b54b5ddca3.ctex"
+uid="uid://dwqu3kadwx4io"
+path="res://.godot/imported/item_multitool.png-883be9328a1a10293caac20a77b992c6.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/item_pickaxe.png"
-dest_files=["res://.godot/imported/item_pickaxe.png-55a9a8f4fda29e56b18110b54b5ddca3.ctex"]
+source_file="res://assets/ui/item_multitool.png"
+dest_files=["res://.godot/imported/item_multitool.png-883be9328a1a10293caac20a77b992c6.ctex"]
 
 [params]
 

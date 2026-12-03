@@ -230,15 +230,18 @@ func _process(_delta: float) -> bool:
 				_explorer.global_position = stone2.global_position + Vector3(2.4, 0.3, 0.0)
 				_look_at(stone2.global_position + Vector3(-30.0, 3.0, 12.0))
 				if not play._find_parts():
-					push_error("tour: the sword could not be found in the stone")
+					push_error("tour: no camera for the hand")
 					_fail = true
 				else:
-					play._take()
+					var bag: Inventory = _scene.get_node("Inventory")
+					for i in Inventory.HOTBAR:
+						if bag.slots[i] != null and String(bag.slots[i][0]) == "multitool":
+							bag.selected = i
 			_wait = _frames_for(160)
 		10:
 			_shot("10_sword_in_hand")
 			var play2 := _scene.get_node_or_null("SwordPlay")
-			if play2 != null and play2.held:
+			if play2 != null and play2.tool == "blade":
 				play2.blast_speed = 1.5        # slow, so a still can catch it
 				Input.action_press(&"wv_charge")
 			else:

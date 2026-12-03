@@ -23,10 +23,7 @@ const BAG := 36          # the hotbar's nine and twenty-seven more
 
 const ITEMS := {
 	"log": {"name": "Fir Log", "icon": "res://assets/ui/item_log.png"},
-	"axe": {"name": "Axe", "icon": "res://assets/ui/item_axe.png"},
-	"pickaxe": {"name": "Pickaxe", "icon": "res://assets/ui/item_pickaxe.png"},
-	"sword": {"name": "Sword", "icon": "res://assets/ui/item_sword.png"},
-	"katana": {"name": "Katana", "icon": "res://assets/ui/item_katana.png"},
+	"multitool": {"name": "Multitool", "icon": "res://assets/ui/item_multitool.png"},
 	"stone": {"name": "Stone", "icon": "res://assets/ui/item_stone.png"},
 	"gazebotanium": {"name": "Gazebotanium", "icon": "res://assets/ui/item_gazebotanium.png"},
 	"berry": {"name": "Berries", "icon": "res://assets/ui/item_berry.png"},

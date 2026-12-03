@@ -82,8 +82,8 @@ func _process(_dt: float) -> bool:
 		return false
 	match _step:
 		0:
-			if play.tool != "axe":
-				push_error("chop: the hand holds '%s', not the axe" % play.tool)
+			if play.tool != "blade":
+				push_error("chop: the hand holds '%s', not the multitool's blade" % play.tool)
 				_failed = true
 			_shot("0_axe_in_hand")
 			# Looking down at where the axe lands, and one bite in.

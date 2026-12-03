@@ -2,16 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c82ck5eywxsfo"
-path="res://.godot/imported/item_axe.png-ae7c45a154d7034db4783f37fb12794e.ctex"
+uid="uid://cosk310i8cjpd"
+path="res://.godot/imported/multitool_swordaxe-drive-hammer_fp_metalness-swordaxe-drive-hammer_fp_roughness.jpg-21749a6cf0d5a8e1e610c9227942c71b.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "1200b1c476459e0b2d19d17059df59ff"
 }
 
 [deps]
 
-source_file="res://assets/ui/item_axe.png"
-dest_files=["res://.godot/imported/item_axe.png-ae7c45a154d7034db4783f37fb12794e.ctex"]
+source_file="res://assets/multitool/multitool_swordaxe-drive-hammer_fp_metalness-swordaxe-drive-hammer_fp_roughness.jpg"
+dest_files=["res://.godot/imported/multitool_swordaxe-drive-hammer_fp_metalness-swordaxe-drive-hammer_fp_roughness.jpg-21749a6cf0d5a8e1e610c9227942c71b.ctex"]
 
 [params]
 
@@ -23,7 +26,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

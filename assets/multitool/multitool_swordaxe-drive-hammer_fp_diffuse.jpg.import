@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bvs2n1fg0p50j"
-path="res://.godot/imported/pickaxe_pickaxe_fbx_diffuse.png-4496c777d4580ef68d79d10a5c9ef1af.ctex"
+uid="uid://c2kvb7annvyya"
+path="res://.godot/imported/multitool_swordaxe-drive-hammer_fp_diffuse.jpg-63104f76b5b57f20ccd457826ba5de6e.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "dbb7387460e518e8d8ed410bb5179de8"
+"md5": "90a16a56e57a6b5329e975a2afcda2f5"
 }
 
 [deps]
 
-source_file="res://assets/pickaxe/pickaxe_pickaxe_fbx_diffuse.png"
-dest_files=["res://.godot/imported/pickaxe_pickaxe_fbx_diffuse.png-4496c777d4580ef68d79d10a5c9ef1af.ctex"]
+source_file="res://assets/multitool/multitool_swordaxe-drive-hammer_fp_diffuse.jpg"
+dest_files=["res://.godot/imported/multitool_swordaxe-drive-hammer_fp_diffuse.jpg-63104f76b5b57f20ccd457826ba5de6e.ctex"]
 
 [params]
 

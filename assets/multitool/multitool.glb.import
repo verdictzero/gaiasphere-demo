@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cp8gxkvad4xdl"
-path="res://.godot/imported/pickaxe.glb-4ea2ac423b0ed6016ba78ac82736effb.scn"
+uid="uid://cjawwrdu8cr1e"
+path="res://.godot/imported/multitool.glb-70fdcfae8f58525eb8d7a0ff99b3a3bd.scn"
 
 [deps]
 
-source_file="res://assets/pickaxe/pickaxe.glb"
-dest_files=["res://.godot/imported/pickaxe.glb-4ea2ac423b0ed6016ba78ac82736effb.scn"]
+source_file="res://assets/multitool/multitool.glb"
+dest_files=["res://.godot/imported/multitool.glb-70fdcfae8f58525eb8d7a0ff99b3a3bd.scn"]
 
 [params]
 

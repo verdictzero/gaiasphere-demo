@@ -91,9 +91,9 @@ func _process(_dt: float) -> bool:
 		return false
 	match _step:
 		0:
-			# The pickaxe is the second thing in the hotbar.
+			# The multitool in hand: on rock, its hammer.
 			for i in Inventory.HOTBAR:
-				if bag.slots[i] != null and String(bag.slots[i][0]) == "pickaxe":
+				if bag.slots[i] != null and String(bag.slots[i][0]) == "multitool":
 					bag.selected = i
 			_look(explorer, _rock + Vector3(0, 0.25, 0))
 			_wait = 30
@@ -103,8 +103,8 @@ func _process(_dt: float) -> bool:
 			if not mine.aimed(cam.global_position, -cam.global_basis.z) and _tries < 400:
 				_tries += 1
 				return false
-			if play.tool != "pickaxe":
-				_fail("the hand holds '%s', not the pickaxe" % play.tool)
+			if play.tool != "hammer":
+				_fail("the hand holds '%s', not the multitool's hammer" % play.tool)
 			_shot("0_pickaxe_in_hand")
 			var wood: Woodcutting = _scene.get_node("Woodcutting")
 			if wood.strike(cam.global_position, -cam.global_basis.z):

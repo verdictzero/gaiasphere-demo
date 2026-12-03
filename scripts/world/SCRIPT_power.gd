@@ -454,6 +454,10 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"wv_delete") and not carrying():
 		var eye := get_viewport().get_camera_3d()
 		if eye != null and remove_at(eye.global_position, -eye.global_basis.z):
+			# (The multitool's hammer brought down for it: SCRIPT_sword_play.gd.)
+			var hand := get_node_or_null(^"../SwordPlay")
+			if hand != null and hand.has_method(&"knock"):
+				hand.call(&"knock")
 			get_viewport().set_input_as_handled()
 		return
 	# THE OTHER BUTTON (right click) on a cable takes the whole cable up, wherever

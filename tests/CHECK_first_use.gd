@@ -152,7 +152,7 @@ func _process(_dt: float) -> bool:
 			_begin("idle")
 		1, 2:
 			# The beam: the katana charged and thrown at a cow six metres off.
-			_hold("katana")
+			_hold("multitool")
 			var cow: Node3D = _cows[_step - 1]
 			var at := cow.global_position + Vector3(0, 0.8, 0)
 			_look(at + Vector3(6.0, 0.6, 0.0), at)
@@ -164,7 +164,7 @@ func _process(_dt: float) -> bool:
 			_begin("beam #%d" % (_step - 10))
 			_step -= 10
 		3, 4:
-			_hold("katana")
+			_hold("multitool")
 			var cow: Node3D = _cows[_step - 1]
 			var at := cow.global_position + Vector3(0, 0.8, 0)
 			_look(at + Vector3(2.4, 0.5, 1.0), at)
@@ -176,7 +176,7 @@ func _process(_dt: float) -> bool:
 			_begin("cut cow #%d" % (_step - 12))
 			_step -= 10
 		5, 6:
-			_hold("axe")
+			_hold("multitool")
 			var t: Dictionary = _trees[_step - 5]
 			var foot: Vector3 = t["origin"]
 			_look(foot + Vector3(float(t["radius"]) + 1.8, 1.6, 0.0), foot + Vector3(0, 0.8, 0))
@@ -193,7 +193,7 @@ func _process(_dt: float) -> bool:
 				print("first use: (the felling swing met no tree)")
 			_begin("tree fell #%d" % (_step - 6))
 		9, 10:
-			_hold("pickaxe")
+			_hold("multitool")
 			var r: Vector3 = _rocks[mini(_step - 9, _rocks.size() - 1)]
 			_look(r + Vector3(2.4, 1.0, 0.0), r + Vector3(0, 0.25, 0))
 			_wait = 6

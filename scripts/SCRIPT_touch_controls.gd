@@ -205,12 +205,10 @@ func _use_label() -> String:
 	if power != null and String(power.call(&"holding")) != "":
 		return "PLACE"
 	match String(_hand.get("tool")):
-		"axe":
-			return "CHOP"
-		"pickaxe":
-			return "MINE"
-		"sword", "katana":
+		"blade":
 			return "SWING"
+		"hammer":
+			return "HAMMER"
 		"berry", "beef", "steak":
 			return "EAT"
 	return "USE"

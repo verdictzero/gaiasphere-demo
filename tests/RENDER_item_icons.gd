@@ -8,7 +8,7 @@ extends SceneTree
 var _frames := 0
 var _cam: Camera3D
 var _subject: Node3D
-var _queue: Array = []
+var _queue: Array = ["multitool"]
 var _wood: Woodcutting
 
 
@@ -54,25 +54,15 @@ func _stage(what: String) -> void:
 			# Lying down, an end turned towards the camera so the rings read.
 			log.rotation_degrees = Vector3(0.0, -38.0, 90.0)
 			_subject.add_child(log)
-		"axe":
-			var model: Node3D = (load("res://assets/axe/axe.glb") as PackedScene).instantiate()
-			var stand := Basis(Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, -1, 0)).scaled(Vector3.ONE * SwordPlay.AXE_SCALE)
-			model.transform = Transform3D(stand, -(stand * Vector3(0.29, 0.0, 5.9)))
+		"multitool":
+			var model: Node3D = (load("res://assets/multitool/multitool.glb") as PackedScene).instantiate()
+			model.transform = Transform3D(Basis().scaled(Vector3.ONE * 0.073), Vector3(0, -0.02, 0))
 			var turn := Node3D.new()
 			turn.add_child(model)
-			# Leaning across the frame, the flat of the head to the camera.
-			turn.rotation_degrees = Vector3(0.0, 100.0, -42.0)
+			# Leaning across the frame, the blade up to the right, the flat to the camera.
+			turn.rotation_degrees = Vector3(0.0, 90.0, -45.0)
 			_subject.add_child(turn)
-			span = 1.0
-		"pickaxe":
-			var model: Node3D = (load("res://assets/pickaxe/pickaxe.glb") as PackedScene).instantiate()
-			var stand := Basis(Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(0, -1, 0)).scaled(Vector3.ONE * SwordPlay.PICK_SCALE)
-			model.transform = Transform3D(stand, -(stand * Vector3(0.0, 0.0, 8.5)))
-			var turn := Node3D.new()
-			turn.add_child(model)
-			turn.rotation_degrees = Vector3(0.0, 100.0, -42.0)
-			_subject.add_child(turn)
-			span = 1.15
+			span = 1.1
 		"stone":
 			# The same broken rock a boulder comes apart into (SCRIPT_mining.gd).
 			var stone := MeshInstance3D.new()
@@ -122,26 +112,6 @@ func _stage(what: String) -> void:
 				# Standing on nothing, the sunk metre would show: a card hides it.
 				pass
 			span = box.size.length() * 0.95
-		"katana":
-			var model: Node3D = (load("res://assets/katana/katana.glb") as PackedScene).instantiate()
-			model.transform = Transform3D(Basis().scaled(Vector3.ONE * 0.0046), Vector3(0, -60.0 * 0.0046, 0))
-			var turn := Node3D.new()
-			turn.add_child(model)
-			turn.rotation_degrees = Vector3(0.0, 90.0, -45.0)
-			_subject.add_child(turn)
-			span = 1.12
-		"sword":
-			var scene: Node3D = (load("res://assets/sword_in_stone/sword_in_stone.gltf") as PackedScene).instantiate()
-			var sword := scene.find_child("sword", true, false) as MeshInstance3D
-			sword.get_parent().remove_child(sword)
-			scene.free()
-			var box := sword.mesh.get_aabb()
-			sword.transform = Transform3D(Basis(), -box.get_center())
-			var turn := Node3D.new()
-			turn.add_child(sword)
-			turn.rotation_degrees = Vector3(0.0, 0.0, -45.0)
-			_subject.add_child(turn)
-			span = box.get_longest_axis_size() * 1.05
 	_cam.size = span
 
 
