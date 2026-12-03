@@ -3,6 +3,11 @@ extends Node3D
 
 # FIRE THAT SPREADS, AND CAN BE PUT OUT.
 #
+# SPREADING IS OFF FOR NOW (the user: "disable fire spreading in general";
+# `spreads`): a fire lit (by a bolt, by a fusion reactor's blast) burns where it
+# was lit until its fuel is gone or it is put out, and lights nothing round it.
+# What follows is how it spreads with `spreads` on.
+#
 # The island is laid out in squares of CELL metres. A square of it has FUEL (how
 # much there is to burn there: none on rock, sand, water, a path or built-on
 # ground; some on grass; the most deep in the wood) and may be BURNING. A burning
@@ -94,12 +99,13 @@ extends Node3D
 @export var burn_harm := 9.0
 ## The share of a storm's bolts that light the wood.
 @export_range(0.0, 1.0) var bolt_lights := 0.2
+## Does a fire pass to the squares round it (off: each burns only where it was lit).
+static var spreads := false
 ## The most squares burning at once, and the most fires drawn.
 @export var most_burning := 500
 @export var most_flames := 26
 
 const CELL := 4.0
-const ITEM := "fire_starter"
 const NEAR := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]
 
 ## One square's record. (An object with its own fields, not a dictionary: the
@@ -167,7 +173,6 @@ func _ready() -> void:
 		most_burning = mini(most_burning, 320)
 	if _enviro != null and _enviro.has_signal(&"bolt_struck"):
 		_enviro.connect(&"bolt_struck", _on_bolt)
-	add_to_group(&"usable")
 	_image = Image.create(MAP, MAP, false, Image.FORMAT_RG8)
 	_texture = ImageTexture.create_from_image(_image)
 	RenderingServer.global_shader_parameter_set(&"wildfire_map", _texture)
@@ -351,41 +356,6 @@ func _on_bolt() -> void:
 			return
 
 
-# ------------------------------------------------------------------ the fire starter
-
-func holding() -> bool:
-	return _bag != null and _bag.slots[_bag.selected] != null and String(_bag.slots[_bag.selected][0]) == ITEM
-
-
-func _aim(from: Vector3, dir: Vector3) -> Variant:
-	if not holding() or _menus():
-		return null
-	var q := PhysicsRayQueryParameters3D.create(from, from + dir.normalized() * 6.0)
-	if _explorer is CollisionObject3D:
-		q.exclude = [(_explorer as CollisionObject3D).get_rid()]
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if hit.is_empty() or (hit["normal"] as Vector3).y < 0.5:
-		return null
-	return hit["position"]
-
-
-func can_use(from: Vector3, dir: Vector3) -> bool:
-	return _aim(from, dir) != null
-
-
-func use_label() -> String:
-	return "LIGHT"
-
-
-func try_use(from: Vector3, dir: Vector3) -> bool:
-	var at: Variant = _aim(from, dir)
-	if at == null:
-		return false
-	if ignite(at) and not Vitals.debug:
-		_bag.take_selected()
-	return true
-
-
 # ------------------------------------------------------------------ every frame
 
 func _process(delta: float) -> void:
@@ -489,6 +459,9 @@ func _burn_square(sq: Vector2i, dt: float) -> bool:
 	_mark(sq, c)
 	# (The inside of a fire: nothing round it left to light. Not asked again.)
 	if c.shut:
+		return true
+	if not spreads:
+		c.shut = true
 		return true
 	var could := 0
 	# (How much go the fire has left in it, this far from where it began.)

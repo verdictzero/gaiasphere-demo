@@ -201,9 +201,6 @@ func _use_label() -> String:
 	var built := get_node_or_null(^"../../Building")
 	if built != null and String(built.call(&"holding")) != "":
 		return "PLACE"
-	var fires := get_node_or_null(^"../../Cooking")
-	if fires != null and bool(fires.call(&"holding")):
-		return "PLACE"
 	var power := get_node_or_null(^"../../Power")
 	if power != null and String(power.call(&"holding")) != "":
 		return "PLACE"

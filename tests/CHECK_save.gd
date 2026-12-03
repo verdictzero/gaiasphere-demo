@@ -1,6 +1,6 @@
 extends SceneTree
 
-# SAVING AND LOADING, there and back: a building of three pieces and a fire are
+# SAVING AND LOADING, there and back: a building of three pieces is
 # put up, a tree felled, stones put in the bag, the player moved and the hour
 # set; the game is saved; all of it is undone or changed; the save is loaded; and
 # every one of them is looked at again.
@@ -38,7 +38,6 @@ func _process(_d: float) -> bool:
 		return false
 	var title: TitleMenu = _scene.get_node("TitleMenu")
 	var building: Node = _scene.get_node("Building")
-	var cooking: Node = _scene.get_node("Cooking")
 	var flora: Flora = _scene.get_node("Flora")
 	var bag: Inventory = _scene.get_node("Inventory")
 	var vitals: Node = _scene.get_node("Vitals")
@@ -52,7 +51,6 @@ func _process(_d: float) -> bool:
 			pieces.append({"item": "foundation", "key": "F:%d:0:1" % i, "at": frame * Transform3D(Basis(), Vector3(1.0 + 2.0 * i, 0, 1)),
 				"other_hand": false})
 		building.call(&"restore", [{"frame": frame, "pieces": pieces}])
-		cooking.call(&"restore", [Transform3D(Basis(), _spot + Vector3(0, 0, 6))])
 		# The nearest tree there is, felled.
 		var layer: Dictionary = flora.call(&"_tree_layer")
 		var best := 1e9
@@ -79,7 +77,6 @@ func _process(_d: float) -> bool:
 	if _step == 10:
 		# Everything changed.
 		building.call(&"restore", [])
-		cooking.call(&"restore", [])
 		bag.take("stone", bag.count_of("stone"))
 		vitals.set("hunger", 5.0)
 		vitals.set("health", 12.0)
@@ -90,7 +87,6 @@ func _process(_d: float) -> bool:
 		_check("loaded", title.load_game())
 	if _step == 16:
 		_check("three pieces built again", _pieces(building) == 3, "(%d)" % _pieces(building))
-		_check("a fire again", (cooking.call(&"saved") as Array).size() == 1)
 		_check("the planks", bag.count_of("stone") == 7, "(%d)" % bag.count_of("stone"))
 		_check("hunger and health", absf(float(vitals.get("hunger")) - 61.0) < 1.0 and absf(float(vitals.get("health")) - 83.0) < 1.0,
 				"(%.1f, %.1f)" % [float(vitals.get("hunger")), float(vitals.get("health"))])

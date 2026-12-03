@@ -634,9 +634,6 @@ func _bite() -> void:
 		var built := get_node_or_null(^"../Building")
 		if built != null and bool(built.call(&"strike", _cam.global_position, -_cam.global_basis.z)):
 			return
-		var fires := get_node_or_null(^"../Cooking")
-		if fires != null and bool(fires.call(&"strike", _cam.global_position, -_cam.global_basis.z)):
-			return
 		var power := get_node_or_null(^"../Power")
 		if power != null and bool(power.call(&"strike", _cam.global_position, -_cam.global_basis.z)):
 			return

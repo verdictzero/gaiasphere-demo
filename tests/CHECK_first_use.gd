@@ -2,7 +2,7 @@ extends SceneTree
 
 # THE FIRST TIME ANYTHING HAPPENS: each thing the player can set off (the
 # blade's beam bursting a cow, a cut through a cow, a bite out of a tree, a
-# tree felled, a blow on a rock, a cooking fire set down) is done twice, at two
+# tree felled, a blow on a rock) is done twice, at two
 # different places, and for each the longest frame that followed and the shader
 # pipelines that had to be built while drawing (each a stall) are counted. The
 # first time should cost no more than the second.
@@ -209,9 +209,7 @@ func _process(_dt: float) -> bool:
 			_begin("torch on #1")
 		51:
 			(cam.get_node("Flashlight") as Light3D).visible = false
-			var cooking: Cooking = _scene.get_node("Cooking")
-			cooking.set_down(Transform3D(Basis(), cam.global_position + Vector3(dir.x, 0, dir.z).normalized() * 3.0 - Vector3.UP * 1.6))
-			_begin("cooking fire")
+			_begin("torch off")
 		52:
 			(cam.get_node("Flashlight") as Light3D).visible = true
 			_begin("torch on #2")

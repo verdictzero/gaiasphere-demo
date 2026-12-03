@@ -25,10 +25,10 @@ extends CanvasLayer
 #
 # WHAT A SAVE HOLDS: where you stand and which way you face; health, hunger,
 # stamina and breath; the bag and what is in hand; the hour and the weather;
-# EVERYTHING BUILT (every piece of every building, every cooking fire, every power
+# EVERYTHING BUILT (every piece of every building, every power
 # part with its charge and every cable as it lies); every
 # tree felled and rock quarried; where the truck is. Not the cows (a herd is made
-# up again overnight anyway) nor what is cooking on a fire.
+# up again overnight anyway).
 # A load takes down what is built and builds what the save has. One thing it
 # cannot do is stand a felled tree back up: trees felled since the save stay
 # felled until the game is started afresh.
@@ -706,9 +706,6 @@ func save_game() -> bool:
 	var building := root.get_node_or_null(^"Building")
 	if building != null and building.has_method(&"saved"):
 		data["built"] = building.call(&"saved")
-	var cooking := root.get_node_or_null(^"Cooking")
-	if cooking != null and cooking.has_method(&"saved"):
-		data["fires"] = cooking.call(&"saved")
 	var power := root.get_node_or_null(^"Power")
 	if power != null:
 		data["power"] = power.call(&"saved")
@@ -753,9 +750,6 @@ func load_game() -> bool:
 	var building := root.get_node_or_null(^"Building")
 	if building != null and data.has("built"):
 		building.call(&"restore", data["built"])
-	var cooking := root.get_node_or_null(^"Cooking")
-	if cooking != null and data.has("fires"):
-		cooking.call(&"restore", data["fires"])
 	var power := root.get_node_or_null(^"Power")
 	if power != null:
 		power.call(&"restore", data.get("power", {}))

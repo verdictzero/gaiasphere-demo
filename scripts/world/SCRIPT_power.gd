@@ -114,13 +114,18 @@ func budget(key: String, parts: Array = []) -> Vector2:
 ## more than `reactor_melts_at`, by `reactor_heats` degrees a second, and when
 ## it gets there IT EXPLODES. It cools by `reactor_cools` (and slower, off).
 ## The blast wrecks every part within `blast_wrecks` metres and every part on
-## its lines, sets the wood alight out to `blast_fire`, and throws whoever is near.
+## its lines, leaves FIRE where it stood (`_blaze_at`: flames out to `blast_fire`
+## metres that spread no further, die slowly down over `blast_fire_lasts`
+## seconds and burn whoever stands in them, up to `blast_fire_harm` a second),
+## and throws whoever is near.
 @export var reactor_runs_at := 320.0
 @export var reactor_melts_at := 2400.0
 @export var reactor_heats := 55.0
 @export var reactor_cools := 90.0
 @export var blast_wrecks := 28.0
-@export var blast_fire := 40.0
+@export var blast_fire := 9.0
+@export var blast_fire_lasts := 150.0
+@export var blast_fire_harm := 14.0
 
 # ------------------------------------------------------------------ THE UNIVERSAL CONNECTORS
 # The keys of what a line carries. Each: its item, what it is called, its
@@ -278,6 +283,7 @@ var _meters: Control
 var _meter_dev: Dev
 var _flare: LensFlare
 var _white: ColorRect             # the screen gone white in a fusion reactor's blast
+var _blaze: Array = []            # the fires a blast left: each {"node", "at", "reach", "age", "lasts"}
 var _moving: Dev                  # the part being moved (`_start_move`), or null
 var _moving_from: Transform3D     # ... where it stood, to go back to
 var _moving_yaw := 0.0            # ... which way it faced
@@ -959,8 +965,8 @@ func _strain(dev: Dev) -> void:
 ## every part on its lines however far the run (the surge goes down the line),
 ## blows up, the nearest first and the rest as the blast reaches them, the lines
 ## on them burnt away, nothing given back. Another fusion reactor caught in it
-## goes up in its turn. The wood is set alight out to `blast_fire`, and whoever
-## is near is thrown high, and then hurt by how near: YOU WERE VAPORIZED.
+## goes up in its turn. Fire is left burning where it stood (`_blaze_at`), and
+## whoever is near is thrown high, and then hurt by how near: YOU WERE VAPORIZED.
 func detonate(reactor: Dev) -> void:
 	if reactor.node.has_meta(&"gone_up"):
 		return
@@ -996,13 +1002,7 @@ func detonate(reactor: Dev) -> void:
 				detonate(dev)
 			else:
 				_destroy(dev, true))
-	var fire := get_node_or_null(^"../Wildfire")
-	if fire != null and fire.has_method(&"ignite"):
-		var rng := RandomNumberGenerator.new()
-		rng.randomize()
-		for k in 22:
-			var a := rng.randf() * TAU
-			fire.call(&"ignite", at + Vector3(cos(a), 0, sin(a)) * sqrt(rng.randf()) * blast_fire)
+	_blaze_at(at)
 	if _explorer != null:
 		var d := _explorer.global_position.distance_to(at)
 		var near := 1.0 - d / (blast_fire * 1.4)
@@ -1103,6 +1103,71 @@ func _destroy(dev: Dev, bang: bool) -> void:
 			_stamp += 1
 		socket["cable"] = null
 	remove(dev)
+
+
+## THE FIRE A BLAST LEAVES (the user: "have the explosion from the reactor make a
+## localized fire that doesnt spread ... slowly dissipate over time ... and hurt
+## the player"): a big fire where the reactor stood and a ring of low fires
+## round it out to `blast_fire`, on the ground whatever is there to burn (it is
+## the reactor's own wreck burning, not the wood: SCRIPT_wildfire.gd is not
+## asked). Each dies slowly down over `blast_fire_lasts` (give or take) and
+## goes out.
+func _blaze_at(at: Vector3) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var spots: Array = [[at, "bonfire", 2.2, 3.2]]
+	for k in 9:
+		var a := rng.randf() * TAU
+		var far := lerpf(0.35, 1.0, sqrt(rng.randf())) * blast_fire
+		var p := at + Vector3(cos(a), 0, sin(a)) * far
+		spots.append([p, "ground_fire" if k % 3 != 0 else "bonfire", rng.randf_range(1.2, 2.0), 2.2])
+	for spot: Array in spots:
+		var p: Vector3 = spot[0]
+		var g := _ground(p)
+		p.y = g if g > -1e8 else at.y
+		var node := Fx.spawn(self, String(spot[1]), p, float(spot[2]))
+		if node == null:
+			continue
+		for light: OmniLight3D in node.find_children("*", "OmniLight3D", true, false):
+			light.set_meta(&"full", light.light_energy)
+		_blaze.append({"node": node, "at": p, "reach": float(spot[3]), "age": 0.0,
+				"lasts": blast_fire_lasts * rng.randf_range(0.75, 1.15)})
+
+
+## The blast's fires dying down (fewer flames, less light) and going out; and
+## whoever stands in one burnt, by how near its middle and how much is left of it.
+func _blazing(delta: float) -> void:
+	if _blaze.is_empty():
+		return
+	var worst := 0.0
+	for i in range(_blaze.size() - 1, -1, -1):
+		var fire: Dictionary = _blaze[i]
+		fire["age"] = float(fire["age"]) + delta
+		var left := 1.0 - float(fire["age"]) / float(fire["lasts"])
+		var node: Node3D = fire["node"]
+		if left <= 0.0 or not is_instance_valid(node):
+			Fx.stop(node)
+			_blaze.remove_at(i)
+			continue
+		# (Slow at first, the last of it quicker: a fire burning down.)
+		var strength := sqrt(left)
+		for child in node.find_children("*", "", true, false):
+			if child is GPUParticles3D:
+				(child as GPUParticles3D).amount_ratio = clampf(strength, 0.05, 1.0)
+			elif child is OmniLight3D:
+				(child as OmniLight3D).light_energy = float(child.get_meta(&"full", 1.0)) * strength
+		if _explorer != null:
+			var to := _explorer.global_position - (fire["at"] as Vector3)
+			var reach := float(fire["reach"]) * lerpf(0.5, 1.0, strength)
+			if absf(to.y) < 3.0:
+				var d := Vector2(to.x, to.z).length()
+				# (In it, its full; within as far again, the heat off it, under half.)
+				var heat := 1.0 if d < reach else clampf(1.0 - (d - reach) / reach, 0.0, 1.0) * 0.4
+				worst = maxf(worst, heat * strength)
+	if worst > 0.0 and not Vitals.debug and not UniTruck.driving:
+		var vitals := get_node_or_null(^"../Vitals")
+		if vitals != null:
+			vitals.call(&"hurt", blast_fire_harm * worst * delta, "YOU BURNED")
 
 
 ## What is looked at, taken away: true if anything was.
@@ -2289,6 +2354,7 @@ func _process(delta: float) -> void:
 		_univ(0.5)
 		_tick = 0.5
 	_univ_show(delta)
+	_blazing(delta)
 	_move_step()
 	_place()
 	_say()

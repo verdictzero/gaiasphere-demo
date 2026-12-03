@@ -46,6 +46,7 @@ func _burnt(fire: Wildfire) -> Array:
 
 
 func _initialize() -> void:
+	Wildfire.spreads = true          # (off in the game for now: this is how it spreads when on)
 	var enviro := FakeEnviro.new()
 	enviro.name = "Enviro"
 	root.add_child(enviro)

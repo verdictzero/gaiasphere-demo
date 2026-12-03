@@ -38,7 +38,6 @@ const ITEMS := {
 	"roof": {"name": "Plank Roof", "icon": "res://assets/ui/item_roof.png"},
 	"gable": {"name": "Gable", "icon": "res://assets/ui/item_gable.png"},
 	"stairs": {"name": "Plank Stairs", "icon": "res://assets/ui/item_stairs.png"},
-	"campfire": {"name": "Cooking Fire", "icon": "res://assets/ui/item_campfire.png"},
 	"foundation": {"name": "Stone Foundation", "icon": "res://assets/ui/item_foundation.png"},
 	"steps": {"name": "Stone Steps", "icon": "res://assets/ui/item_steps.png"},
 	# Power and water: the universal kit (SCRIPT_power.gd).
@@ -52,16 +51,12 @@ const ITEMS := {
 	"uc_steam": {"name": "Steam Line", "icon": "res://assets/ui/item_uc_steam.png"},
 	"uc_waste": {"name": "Waste Line", "icon": "res://assets/ui/item_uc_waste.png"},
 	"uc_water": {"name": "Water Line", "icon": "res://assets/ui/item_uc_water.png"},
-	"fire_starter": {"name": "Fire Starter", "icon": "res://assets/ui/item_fire_starter.png"},
 }
 
 ## What can be made, in the order the list shows it, and what each takes.
 ## The crafting menu's tabs, in order; each recipe says which it is under ("tab").
-const TABS := ["BUILDING", "CAMP", "POWER", "WATER"]
+const TABS := ["BUILDING", "POWER", "WATER"]
 const RECIPES := [
-	# (Beef is cooked on the fire, not in the bag: SCRIPT_cooking.gd.)
-	{"makes": "campfire", "tab": 1, "needs": {"log": 3, "stone": 6}},
-	{"makes": "fire_starter", "tab": 1, "needs": {"log": 1, "stone": 2}},
 	{"makes": "wall", "tab": 0, "needs": {"log": 4}},
 	{"makes": "doorway", "tab": 0, "needs": {"log": 6}},
 	{"makes": "floor", "tab": 0, "needs": {"log": 3}},
@@ -74,16 +69,16 @@ const RECIPES := [
 	# POWER and WATER are the universal kit's (the user: "we can deprecate the
 	# old system of pumps wires etc now" and "re-populate the powerwater etc
 	# with the new pieces"). The first kit and the laser turret are gone.
-	{"makes": "univ_reactor", "tab": 2, "needs": {"log": 10, "stone": 30}},
-	{"makes": "univ_battery", "tab": 2, "needs": {"log": 6, "stone": 16}},
-	{"makes": "univ_junction", "tab": 2, "needs": {"log": 2, "stone": 6}},
-	{"makes": "uc_power", "tab": 2, "needs": {"log": 1, "stone": 1}},
-	{"makes": "uc_steam", "tab": 2, "needs": {"log": 1, "stone": 1}},
-	{"makes": "uc_waste", "tab": 2, "needs": {"log": 1, "stone": 1}},
-	{"makes": "univ_magic", "tab": 2, "needs": {"log": 12, "stone": 40}},
-	{"makes": "univ_pump", "tab": 3, "needs": {"log": 4, "stone": 10}},
-	{"makes": "univ_tank", "tab": 3, "needs": {"log": 6, "stone": 14}},
-	{"makes": "uc_water", "tab": 3, "needs": {"log": 1, "stone": 1}},
+	{"makes": "univ_reactor", "tab": 1, "needs": {"log": 10, "stone": 30}},
+	{"makes": "univ_battery", "tab": 1, "needs": {"log": 6, "stone": 16}},
+	{"makes": "univ_junction", "tab": 1, "needs": {"log": 2, "stone": 6}},
+	{"makes": "uc_power", "tab": 1, "needs": {"log": 1, "stone": 1}},
+	{"makes": "uc_steam", "tab": 1, "needs": {"log": 1, "stone": 1}},
+	{"makes": "uc_waste", "tab": 1, "needs": {"log": 1, "stone": 1}},
+	{"makes": "univ_magic", "tab": 1, "needs": {"log": 12, "stone": 40}},
+	{"makes": "univ_pump", "tab": 2, "needs": {"log": 4, "stone": 10}},
+	{"makes": "univ_tank", "tab": 2, "needs": {"log": 6, "stone": 14}},
+	{"makes": "uc_water", "tab": 2, "needs": {"log": 1, "stone": 1}},
 ]
 
 const PANEL := Color(0.075, 0.085, 0.1, 0.9)
