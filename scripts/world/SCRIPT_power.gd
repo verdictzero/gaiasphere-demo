@@ -2134,7 +2134,7 @@ func _say() -> void:
 			"switch":
 				text = "SWITCH THE %s %s" % [String(KINDS[(plan["dev"] as Dev).kind]["name"]), "OFF" if (plan["dev"] as Dev).on else "ON"]
 			"take":
-				text = "TAKE THE PLUG   ·   RIGHT CLICK: DELETE %s" % name_of(plan["cable"] as Line)
+				text = "TAKE THE PLUG   ·   RIGHT CLICK: REMOVE %s" % name_of(plan["cable"] as Line)
 				picked = plan["cable"] as Line
 			"drop":
 				text = "PUT THE PLUG DOWN   ·   TURN: COIL THE %s UP" % name_of(_carry)
@@ -2152,7 +2152,7 @@ func _say() -> void:
 	if text == "" and cam != null and not _menus() and not carrying() and holding() == "" \
 			and cable_at(cam.global_position, -cam.global_basis.z) != null:
 		picked = cable_at(cam.global_position, -cam.global_basis.z)
-		text = "RIGHT CLICK: DELETE %s" % name_of(picked)
+		text = "RIGHT CLICK: REMOVE %s" % name_of(picked)
 	if text == "" and holding() != "" and not _plan.is_empty() and bool(_plan.get("steep", false)):
 		text = "GROUND TOO STEEP"
 	if text == "" and not _plan.is_empty() and bool(_plan.get("dry", false)):
