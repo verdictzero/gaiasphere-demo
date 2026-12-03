@@ -365,7 +365,9 @@ func _actions() -> void:
 	# (Flying is not on the controller: it is the keyboard's F. The controller's Y
 	# is INTERACT: it uses what is looked at, as its X does; see SCRIPT_sword_play.gd.)
 	_button(&"wv_run", JOY_BUTTON_LEFT_STICK)
-	_button(&"wv_home", JOY_BUTTON_BACK)
+	# (Back is the crafting menu's, SCRIPT_inventory.gd: it was this "home" too,
+	# so opening crafting from a controller also sent you back to the start.
+	# Home is the keyboard's R alone.)
 	_button(&"wv_faster", JOY_BUTTON_RIGHT_SHOULDER)
 	_button(&"wv_slower", JOY_BUTTON_LEFT_SHOULDER)
 

@@ -138,6 +138,15 @@ func _ready() -> void:
 		var craft_pad := InputEventJoypadButton.new()
 		craft_pad.button_index = JOY_BUTTON_BACK
 		InputMap.action_add_event(&"wv_craft", craft_pad)
+	# THE HOTBAR ON A CONTROLLER: the d-pad's left and right step along it (there
+	# was no way to change what is in hand without the number keys or a tap);
+	# with the crafting menu open, they go from tab to tab instead.
+	for pair: Array in [[&"wv_slot_prev", JOY_BUTTON_DPAD_LEFT], [&"wv_slot_next", JOY_BUTTON_DPAD_RIGHT]]:
+		if not InputMap.has_action(pair[0]):
+			InputMap.add_action(pair[0])
+			var step := InputEventJoypadButton.new()
+			step.button_index = pair[1]
+			InputMap.action_add_event(pair[0], step)
 	_view = Control.new()
 	_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -304,6 +313,14 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"wv_craft"):
 		set_open(not (menu_open and crafting), true)
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"wv_slot_prev") or event.is_action_pressed(&"wv_slot_next"):
+		var by := -1 if event.is_action_pressed(&"wv_slot_prev") else 1
+		if menu_open and crafting:
+			_tab = posmod(_tab + by, TABS.size())
+		elif not UniTruck.driving:
+			selected = posmod(selected + by, HOTBAR)
+		_view.queue_redraw()
 		get_viewport().set_input_as_handled()
 	elif menu_open and crafting and event is InputEventMouseButton and event.pressed \
 			and (event as InputEventMouseButton).button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
