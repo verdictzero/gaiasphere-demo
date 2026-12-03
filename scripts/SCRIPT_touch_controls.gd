@@ -55,6 +55,7 @@ const ROW := [
 	[&"wv_craft", "CRAFT"],
 	[&"wv_turn", "TURN"],
 	[&"wv_delete", "DEL"],
+	[&"wv_move", "MOVE"],
 ]
 const MOVES := [&"wv_left", &"wv_right", &"wv_forward", &"wv_back"]
 

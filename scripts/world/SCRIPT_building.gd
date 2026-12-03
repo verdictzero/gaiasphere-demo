@@ -528,3 +528,36 @@ func strike(from: Vector3, dir: Vector3, far := 3.2) -> bool:
 		_bag.add(String(node.get_meta(&"build_item")), 1)
 	node.queue_free()
 	return true
+
+
+## MOVE on a piece (SCRIPT_power.gd's `move_at`): it is taken down and put in
+## the hand, its ghost where you look, to be set down again somewhere else.
+## True if a piece was looked at.
+func lift(from: Vector3, dir: Vector3, far := 7.0) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir.normalized() * far)
+	if _explorer is CollisionObject3D:
+		q.exclude = [(_explorer as CollisionObject3D).get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return false
+	var node := hit["collider"] as Node
+	while node != null and node != self and not node.has_meta(&"build_item"):
+		node = node.get_parent()
+	if node == null or node == self or _bag == null:
+		return false
+	var item := String(node.get_meta(&"build_item"))
+	if not strike(from, dir, far):
+		return false
+	# Into the hand: the hotbar slot that has it, else the one in hand swapped
+	# with the bag's slot that has it.
+	for i in Inventory.HOTBAR:
+		if _bag.slots[i] != null and String(_bag.slots[i][0]) == item:
+			_bag.selected = i
+			return true
+	for i in _bag.slots.size():
+		if _bag.slots[i] != null and String(_bag.slots[i][0]) == item:
+			var was: Variant = _bag.slots[_bag.selected]
+			_bag.slots[_bag.selected] = _bag.slots[i]
+			_bag.slots[i] = was
+			return true
+	return true

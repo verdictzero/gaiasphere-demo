@@ -278,6 +278,14 @@ var _meters: Control
 var _meter_dev: Dev
 var _flare: LensFlare
 var _white: ColorRect             # the screen gone white in a fusion reactor's blast
+var _moving: Dev                  # the part being moved (`_start_move`), or null
+var _moving_from: Transform3D     # ... where it stood, to go back to
+var _moving_yaw := 0.0            # ... which way it faced
+var _moving_turns := 0            # ... turned since, 15 degrees at a time
+var _moving_ok := false           # ... it can be set down where it is now
+var _moving_why := ""             # ... and if not, why not
+var _moving_layer := 0            # ... its body's collision layer, off while it moves
+var _moving_over := {}            # ... each of its meshes -> its overlay before the ghost's
 ## How near the eye a magic reactor's core light still throws shadows, metres.
 const SHADOW_NEAR := 30.0
 var _query: PhysicsRayQueryParameters3D
@@ -304,6 +312,15 @@ func _ready() -> void:
 		var pad := InputEventJoypadButton.new()
 		pad.button_index = JOY_BUTTON_DPAD_DOWN
 		InputMap.action_add_event(&"wv_delete", pad)
+	# MOVE (H, the right stick pressed in, MOVE on a touch screen): see `_start_move`.
+	if not InputMap.has_action(&"wv_move"):
+		InputMap.add_action(&"wv_move")
+		var key := InputEventKey.new()
+		key.physical_keycode = KEY_H
+		InputMap.action_add_event(&"wv_move", key)
+		var pad := InputEventJoypadButton.new()
+		pad.button_index = JOY_BUTTON_RIGHT_STICK
+		InputMap.action_add_event(&"wv_move", pad)
 	var layer := CanvasLayer.new()
 	layer.layer = 29
 	add_child(layer)
@@ -353,7 +370,7 @@ func _menus() -> bool:
 
 ## The part in hand to be set down, or "".
 func holding() -> String:
-	if _bag == null or _bag.slots[_bag.selected] == null or _carry != null:
+	if _bag == null or _bag.slots[_bag.selected] == null or _carry != null or _moving != null:
 		return ""
 	var id := String(_bag.slots[_bag.selected][0])
 	return id if KINDS.has(id) else ""
@@ -402,6 +419,27 @@ func _input(event: InputEvent) -> void:
 			_tick = 0.0
 			get_viewport().set_input_as_handled()
 			return
+	# MOVING A PART: the move button again sets it down (where it can go), the
+	# other button (right click, the left trigger) puts it back where it was.
+	if _moving != null:
+		if event.is_action_pressed(&"wv_move"):
+			if _moving_ok:
+				_end_move(true)
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed(&"wv_charge"):
+			_end_move(false)
+			alt_frame = Engine.get_process_frames()
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed(&"wv_turn_back"):
+			_moving_turns -= 1
+		elif event.is_action_pressed(&"wv_turn"):
+			_moving_turns += -1 if (event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_WHEEL_DOWN) else 1
+		return
+	if event.is_action_pressed(&"wv_move") and not carrying():
+		var eye := get_viewport().get_camera_3d()
+		if eye != null and move_at(eye.global_position, -eye.global_basis.z):
+			get_viewport().set_input_as_handled()
+		return
 	# THE REMOVE BUTTON (Delete, Backspace, d-pad down, DEL on a touch screen) takes
 	# away what is looked at, no tool in hand needed (the user: "a button to
 	# delete a selected object or cable, instead of using a tool"): the line
@@ -635,6 +673,8 @@ func _socket_world(dev: Dev, i: int) -> Transform3D:
 ## Take a part down: it goes back in the bag, and whatever was plugged into it
 ## falls out where it was.
 func remove(dev: Dev) -> void:
+	if dev == _moving:
+		_moving = null
 	for i in (dev["sockets"] as Array).size():
 		var cable: Variant = dev["sockets"][i]["cable"]
 		if cable != null:
@@ -1087,6 +1127,170 @@ func remove_at(from: Vector3, dir: Vector3) -> bool:
 	return false
 
 
+# ------------------------------------------------------------------ moving a part
+
+## MOVE (the user: "make 'move' happen"): the part looked at lifts and follows
+## where you look, a see-through ghost of itself (blue where it can go, red where
+## it cannot), facing the way it did (the turn key turns it); every line plugged
+## into it STAYS PLUGGED, paying out behind it or taking its slack in as it goes
+## (as an end in hand does: `_step_cable`), up to `cable_most`, past which the
+## plug is pulled out and lies where it was. The use button or the move button
+## sets it down; the other button (right click, the left trigger) puts it back.
+## A PIECE OF BUILDING looked at is taken into the hand instead, its ghost
+## where you look, to be set down again (Building.lift).
+## True if there was something to move.
+func move_at(from: Vector3, dir: Vector3) -> bool:
+	if _menus() or carrying() or _moving != null:
+		return false
+	var hit := _ray(from, dir, reach)
+	if not hit.is_empty():
+		var dev := _device_of(hit["collider"])
+		if dev != null:
+			_start_move(dev)
+			return true
+	var building := get_node_or_null(^"../Building")
+	if building != null and building.has_method(&"lift"):
+		return bool(building.call(&"lift", from, dir, reach))
+	return false
+
+
+func _start_move(dev: Dev) -> void:
+	_moving = dev
+	_moving_from = dev.node.global_transform
+	_moving_yaw = dev.node.global_basis.get_euler().y
+	_moving_turns = 0
+	_moving_ok = true
+	_moving_why = ""
+	_moving_layer = dev.node.collision_layer
+	dev.node.collision_layer = 0
+	_moving_over = {}
+	for mi: MeshInstance3D in dev.node.find_children("*", "MeshInstance3D", true, false):
+		_moving_over[mi] = mi.material_overlay
+	_tint_moving()
+	for socket: Dictionary in dev.sockets:
+		if socket["cable"] != null:
+			_wake(socket["cable"] as Line)
+	_tick = 0.0
+
+
+## Where the part being moved goes this frame, and whether it can stay there.
+func _move_step() -> void:
+	if _moving == null:
+		return
+	if not devices.has(_moving) or not is_instance_valid(_moving.node):
+		_moving = null
+		return
+	if _menus():
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var plan := aim_move(_moving.kind, cam.global_position, -cam.global_basis.z)
+	var was_ok := _moving_ok
+	if plan.is_empty():
+		_moving_ok = false
+		_moving_why = "NOTHING TO STAND ON"
+	else:
+		_moving.node.global_transform = plan["at"]
+		_moving_ok = bool(plan["free"])
+		_moving_why = String(plan["why"])
+	if was_ok != _moving_ok:
+		_tint_moving()
+	# (Its lines kept awake while it moves, so they follow it.)
+	for socket: Dictionary in _moving.sockets:
+		var line: Variant = socket["cable"]
+		if line != null:
+			var c: Line = line
+			if not c.live:
+				_wake(c)
+			c.still = 0.0
+			c.age = 0.0
+
+
+## Where the part being moved would go for someone at `from` looking along
+## `dir`: as `aim`, but facing as it did (and turned), and clear of everything
+## but itself. {} if nowhere; else "at", "free" and "why" (why it cannot).
+func aim_move(kind: String, from: Vector3, dir: Vector3) -> Dictionary:
+	var hit := _ray(from, dir, reach)
+	if hit.is_empty():
+		return {}
+	var at: Vector3 = hit["position"]
+	var why := ""
+	if (hit["normal"] as Vector3).y <= Building.FLAT_NORMAL:
+		why = "GROUND TOO STEEP"
+	var wide := maxf((KINDS[kind]["box"][0] as Vector3).x, (KINDS[kind]["box"][0] as Vector3).z)
+	if _device_of(hit["collider"]) != null:
+		why = "IN THE WAY OF ANOTHER PART"
+	for dev: Dev in devices:
+		if dev == _moving:
+			continue
+		var other: Vector3 = (KINDS[dev["kind"]]["box"][0] as Vector3)
+		if ((dev["node"] as Node3D).global_position - at).length() < (wide + maxf(other.x, other.z)) * 0.5 + 0.3:
+			why = "TOO CLOSE TO ANOTHER PART"
+	if kind == "univ_pump" and not _half_under(at, kind):
+		why = "PUMP MUST BE SUBMERGED"
+	var facing := _moving_yaw + float(_moving_turns) * deg_to_rad(15.0)
+	return {"at": Transform3D(Basis(Vector3.UP, facing), at), "free": why == "", "why": why}
+
+
+## The part being moved drawn as a ghost of itself: blue where it can go, red
+## where it cannot.
+func _tint_moving() -> void:
+	if _moving == null:
+		return
+	for mi: MeshInstance3D in _moving_over:
+		if is_instance_valid(mi):
+			mi.material_overlay = _ghost_ok if _moving_ok else _ghost_no
+
+
+## Done moving: set down where it is (`keep`), or put back where it was.
+func _end_move(keep: bool) -> void:
+	var dev := _moving
+	_moving = null
+	if dev == null or not is_instance_valid(dev.node):
+		return
+	if not keep:
+		dev.node.global_transform = _moving_from
+	for mi: MeshInstance3D in _moving_over:
+		if is_instance_valid(mi):
+			mi.material_overlay = _moving_over[mi]
+	_moving_over = {}
+	dev.node.collision_layer = _moving_layer
+	var at := dev.node.global_transform
+	if dev.kind == "univ_pump":
+		dev.wet = _half_under(at.origin, dev.kind)
+		dev.depth = _water_depth(at.origin)
+	if keep:
+		var box: Array = KINDS[dev.kind]["box"]
+		for grower in [get_node_or_null(^"../Flora"), get_node_or_null(^"../BerryBushes"), get_node_or_null(^"../Understory")]:
+			if grower != null:
+				var bare := Vector2((box[0] as Vector3).x, (box[0] as Vector3).z) * 0.5 + Vector2(1.1, 1.1)
+				grower.call(&"clear_ground", at, bare)
+		Fx.spawn(self, "dust_cloud", at.origin + Vector3(0, 0.15, 0), 0.9)
+	for socket: Dictionary in dev.sockets:
+		if socket["cable"] != null:
+			_wake(socket["cable"] as Line)
+	_tick = 0.0
+
+
+## Is a part being moved.
+func moving() -> bool:
+	return _moving != null
+
+
+## Which end of `cable` is plugged into the part being moved, to pay out and
+## take in as it goes: 0 or 1, or -1 (neither, or both: a line from the part
+## back into itself goes with it as it is).
+func _moved_end(cable: Line) -> int:
+	if _moving == null:
+		return -1
+	var a: bool = cable.ends[0].get("dev") == _moving
+	var b: bool = cable.ends[1].get("dev") == _moving
+	if a == b:
+		return -1
+	return 0 if a else 1
+
+
 ## The axe on a part: true if one was hit.
 func strike(from: Vector3, dir: Vector3) -> bool:
 	return _strike(from, dir, 4.5)
@@ -1120,6 +1324,8 @@ func _ray(from: Vector3, dir: Vector3, far: float) -> Dictionary:
 func _aim(from: Vector3, dir: Vector3) -> Dictionary:
 	if _menus():
 		return {}
+	if _moving != null:
+		return {"do": "set_moved"}
 	var hit := _ray(from, dir, plug_reach)
 	var dev: Dev = _device_of(hit["collider"]) if not hit.is_empty() else null
 	var socket := -1
@@ -1179,6 +1385,8 @@ func use_label() -> String:
 			return "UNPLUG"
 		"drop":
 			return "DROP"
+		"set_moved":
+			return "SET DOWN"
 		"switch":
 			var looked := _metered()
 			return "SWITCH OFF" if looked != null and looked.on else "SWITCH ON"
@@ -1212,6 +1420,11 @@ func try_use(from: Vector3, dir: Vector3) -> bool:
 		"switch":
 			(plan["dev"] as Dev).on = not (plan["dev"] as Dev).on
 			_tick = 0.0
+			return true
+		"set_moved":
+			# (Taken even where it cannot go, so the press is not a swing as well.)
+			if _moving_ok:
+				_end_move(true)
 			return true
 	return false
 
@@ -1595,17 +1808,24 @@ func _step_cable(cable: Line, dt: float) -> float:
 	var a := _end_point(cable, 0)
 	var b := _end_point(cable, 1)
 	var held := cable == _carry
+	# (The end that pays out and takes in: the one in hand, or the one plugged
+	# into a part being moved.)
+	var pay := _carry_end if held else _moved_end(cable)
 	var n := pts.size()
 	# PAID OUT AND TAKEN IN at the end in hand, by how the cable itself is doing and
 	# not by how far apart its ends are (it may be round a corner): more when it is
 	# pulled tight, less when what is nearest the hand has gone slack.
-	if held:
+	if pay >= 0:
 		var total := 0.0
 		for i in n - 1:
 			total += pts[i].distance_to(pts[i + 1])
-		var at_end := _carry_end == 1
+		var at_end := pay == 1
 		var tight := total > float(n - 1) * SEG * 1.025
-		if n < 5 or (tight and float(n) * SEG < cable_most):
+		# (A part being moved can be carried off faster than its line settles, and
+		# would go on paying out while it does: no more than a good deal over what
+		# reaches straight across.)
+		var enough := held or float(n) * SEG < a.distance_to(b) * 1.25 + 2.0
+		if n < 5 or (tight and enough and float(n) * SEG < cable_most):
 			for k in (3 if n >= 5 else 5 - n):
 				if at_end:
 					pts.append(b)
@@ -1614,10 +1834,17 @@ func _step_cable(cable: Line, dt: float) -> float:
 					pts.insert(0, a)
 					old.insert(0, a)
 		elif tight and total > float(n - 1) * SEG * 1.1:
-			# No more cable, and it is being pulled: the plug comes out of the hand.
+			# No more cable, and it is being pulled: the plug comes out of the hand
+			# (or out of the part being moved, and lies where it was).
 			cable["pts"] = pts
 			cable["old"] = old
-			drop()
+			if held:
+				drop()
+			else:
+				var where := _end_frame(cable, pay)
+				_unplug(cable, pay)
+				cable["ends"][pay] = {"at": where}
+				_wake(cable)
 			return 1.0
 		elif n > 12:
 			var near := pts[n - 1].distance_to(pts[n - 8]) if at_end else pts[0].distance_to(pts[7])
@@ -1891,7 +2118,9 @@ func _run_cables(delta: float) -> void:
 				break
 		if not cables.has(cable):
 			continue
-		if cable != _carry and steps > 0 and cable.reel > 0.0:
+		# (A line on a part being moved is paid out and taken in by the move itself;
+		# it takes its own slack in once the part is set down.)
+		if cable != _carry and steps > 0 and cable.reel > 0.0 and _moved_end(cable) < 0:
 			_take_in(cable, steps)
 		_draw_cable(cable)
 		if cable == _carry or steps == 0:
@@ -2060,6 +2289,7 @@ func _process(delta: float) -> void:
 		_univ(0.5)
 		_tick = 0.5
 	_univ_show(delta)
+	_move_step()
 	_place()
 	_say()
 	var metered := _metered()
@@ -2129,6 +2359,14 @@ func _say() -> void:
 		var dir := -cam.global_basis.z
 		var plan := _aim(from, dir)
 		match String(plan.get("do", "")):
+			"set_moved":
+				var name := String(KINDS[_moving.kind]["name"])
+				var keys := "USE / H: SET DOWN   ·   RIGHT CLICK: PUT BACK   ·   X / WHEEL: TURN"
+				if PadNav.present():
+					keys = "RT / RIGHT STICK: SET DOWN   ·   LT: PUT BACK   ·   LB / RB: TURN"
+				elif DisplayServer.is_touchscreen_available():
+					keys = "USE / MOVE: SET DOWN   ·   TURN: TURN"
+				text = ("MOVING THE %s   ·   " % name + keys) if _moving_ok else "THE %s CAN'T GO HERE: %s" % [name, _moving_why]
 			"start", "plug":
 				text = "PLUG INTO THE %s" % String(KINDS[plan["dev"]["kind"]]["name"])
 			"switch":
@@ -2153,6 +2391,11 @@ func _say() -> void:
 			and cable_at(cam.global_position, -cam.global_basis.z) != null:
 		picked = cable_at(cam.global_position, -cam.global_basis.z)
 		text = "RIGHT CLICK: RETRIEVE %s" % name_of(picked)
+	if text == "" and cam != null and not _menus() and not carrying() and holding() == "" and _moving == null:
+		var hit := _ray(cam.global_position, -cam.global_basis.z, reach)
+		var looked: Dev = _device_of(hit["collider"]) if not hit.is_empty() else null
+		if looked != null:
+			text = "%s: MOVE THE %s" % ["RIGHT STICK" if PadNav.present() else ("MOVE" if DisplayServer.is_touchscreen_available() else "H"), String(KINDS[looked.kind]["name"])]
 	if text == "" and holding() != "" and not _plan.is_empty() and bool(_plan.get("steep", false)):
 		text = "GROUND TOO STEEP"
 	if text == "" and not _plan.is_empty() and bool(_plan.get("dry", false)):
@@ -2429,7 +2672,7 @@ func _draw_switch() -> void:
 func saved() -> Dictionary:
 	var parts: Array = []
 	for dev: Dev in devices:
-		parts.append({"kind": dev["kind"], "at": (dev["node"] as Node3D).global_transform, "on": dev.on, "fill": dev.fill, "temp": dev.temp, "pumped": dev.pumped})
+		parts.append({"kind": dev["kind"], "at": _moving_from if dev == _moving else (dev["node"] as Node3D).global_transform, "on": dev.on, "fill": dev.fill, "temp": dev.temp, "pumped": dev.pumped})
 	var lines: Array = []
 	for cable: Line in cables:
 		var ends: Array = []
