@@ -45,6 +45,13 @@ var _view: Control
 var _font: Font
 var _drag := -1
 var _was_captured := false
+## The pad: which item it is on (the buttons along the top, then the rows),
+## which of the buttons, whether a pad was there at the last drawing, and the
+## frame the panel opened, whose press is not one in it too.
+var _focus := 0
+var _focus_button := 0
+var _pad_was := false
+var _opened_at := -1
 
 
 func _ready() -> void:
@@ -76,6 +83,7 @@ func _exit_tree() -> void:
 func _process(_delta: float) -> void:
 	if menu_open:
 		_view.queue_redraw()      # the clock and the weather move under it
+		_pad()
 
 
 # ------------------------------------------------------------------ the values
@@ -114,6 +122,7 @@ func set_open(open: bool) -> void:
 			if other != null and other.has_method(&"set_open"):
 				other.call(&"set_open", false)
 	menu_open = open
+	_opened_at = Engine.get_process_frames()
 	_view.mouse_filter = Control.MOUSE_FILTER_STOP if open else Control.MOUSE_FILTER_IGNORE
 	if open:
 		_was_captured = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
@@ -129,7 +138,8 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"wv_environment"):
 		set_open(not menu_open)
 		get_viewport().set_input_as_handled()
-	elif menu_open and event.is_action_pressed(&"ui_cancel"):
+	elif menu_open and event.is_action_pressed(&"ui_cancel") and not (event is InputEventJoypadButton):
+		# (The pad's B is the pad's own, below: in the title's OPTIONS it is the title's.)
 		set_open(false)
 		get_viewport().set_input_as_handled()
 
@@ -176,11 +186,22 @@ func _slide(i: int, x: float) -> void:
 	var row: Array = ROWS[i]
 	var track := _control_rect(i)
 	var t := clampf((x - track.position.x) / track.size.x, 0.0, 1.0)
-	var v := clampf(snappedf(lerpf(float(row[3]), float(row[4]), t), float(row[5])), float(row[3]), float(row[4]))
+	_slide_to(i, lerpf(float(row[3]), float(row[4]), t))
+
+
+## A slider (or a choice) set to a value, snapped to its step: the mouse's drag
+## and the pad both.
+func _slide_to(i: int, v: float) -> void:
+	var row: Array = ROWS[i]
+	v = clampf(snappedf(v, float(row[5])), float(row[3]), float(row[4]))
 	if row[0] == "hour":
 		v = minf(v, 23.99)
 	_write(row[0], v)
 	_view.queue_redraw()
+
+
+func _flip(i: int) -> void:
+	_write(ROWS[i][0], not bool(_read(ROWS[i][0])))
 
 
 func _on_gui_input(event: InputEvent) -> void:
@@ -198,23 +219,91 @@ func _on_gui_input(event: InputEvent) -> void:
 		return
 	for i in BUTTONS.size():
 		if _button_rect(i).has_point(mb.position):
-			if float(BUTTONS[i][1]) < 0.0:
-				for key in _defaults:
-					_write(key, _defaults[key])
-			else:
-				_enviro.hour = float(BUTTONS[i][1])
+			_press(i)
 			return
 	for i in ROWS.size():
 		if not _row_rect(i).has_point(mb.position):
 			continue
 		if ROWS[i][2] == "tick":
-			_write(ROWS[i][0], not bool(_read(ROWS[i][0])))
+			_flip(i)
 		elif _control_rect(i).grow(14.0 * _k()).has_point(mb.position):
 			_drag = i
 			_slide(i, mb.position.x)
 		return
 	if not _panel_rect().has_point(mb.position):
 		set_open(false)
+
+
+## A button along the top: an hour to go to, or DEFAULTS.
+func _press(i: int) -> void:
+	if float(BUTTONS[i][1]) < 0.0:
+		for key in _defaults:
+			_write(key, _defaults[key])
+	else:
+		_enviro.hour = float(BUTTONS[i][1])
+
+
+## THE PAD: up and down go through the buttons along the top and then the rows,
+## a column at a time; on the buttons left and right pick one and A presses it;
+## on a row left and right flip a tick or move a slider or a choice a notch, and A flips the tick, moves the slider
+## up a notch or the weather on to the next (round to the first after the last).
+## LB and RB go to the column beside; B shuts the panel. In the title's OPTIONS
+## the title has B, LB and RB itself.
+func _pad() -> void:
+	if PadNav.present() != _pad_was:
+		_pad_was = PadNav.present()
+		_view.queue_redraw()
+	if Engine.get_process_frames() == _opened_at:
+		return
+	var titled := TitleMenu.menu_open
+	if PadNav.back() and not titled:
+		set_open(false)
+		return
+	var move := PadNav.step()
+	if move.y != 0:
+		_focus = posmod(_focus + move.y, ROWS.size() + 1)
+		_view.queue_redraw()
+	var page := 0 if titled else PadNav.page()
+	if page != 0 and _focus > 0:
+		_focus = 1 + clampi(_focus - 1 + page * PER_COLUMN, 0, ROWS.size() - 1)
+		_view.queue_redraw()
+	if _focus == 0:
+		if move.x != 0:
+			_focus_button = clampi(_focus_button + move.x, 0, BUTTONS.size() - 1)
+			_view.queue_redraw()
+		elif PadNav.accept():
+			_press(_focus_button)
+			_view.queue_redraw()
+		return
+	var i := _focus - 1
+	if move.x != 0:
+		_nudge(i, move.x)
+	elif PadNav.accept():
+		_nudge(i, 1, true)
+
+
+## A row moved one notch: a tick flipped, a choice to the one beside, a slider by
+## a twentieth of its run (or by its own step, if that is more).
+func _nudge(i: int, way: int, round_again := false) -> void:
+	var row: Array = ROWS[i]
+	if row[2] == "tick":
+		_flip(i)
+		_view.queue_redraw()
+		return
+	var notch := float(row[5])
+	if row[2] == "slide":
+		notch = maxf(notch, snappedf((float(row[4]) - float(row[3])) / 20.0, notch))
+	var v := float(_read(row[0])) + notch * float(way)
+	if round_again and row[2] == "step" and v > float(row[4]) + notch * 0.5:
+		v = float(row[3])
+	_slide_to(i, v)
+
+
+func _focus_rect() -> Rect2:
+	if _focus == 0:
+		return _button_rect(_focus_button)
+	var k := _k()
+	return _row_rect(_focus - 1).grow_individual(12.0 * k, 0.0, 12.0 * k, 0.0)
 
 
 # ------------------------------------------------------------------ drawing
@@ -286,3 +375,6 @@ func _draw_view() -> void:
 		_box(Rect2(track.position, Vector2(track.size.x * t, track.size.y)), ACCENT, 3.0)
 		_view.draw_circle(Vector2(track.position.x + track.size.x * t, c.get_center().y), 11.0 * k, INK)
 		_label(Vector2(r.end.x, r.position.y + 33.0 * k), _shown(row), 20.0, Color(INK.r, INK.g, INK.b, 0.8), 2)
+	# (Where the pad is, only while there is a pad.)
+	if PadNav.present():
+		_box(_focus_rect(), Color(0, 0, 0, 0), 12.0, ACCENT, 2.0)

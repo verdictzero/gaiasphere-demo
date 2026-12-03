@@ -127,17 +127,17 @@ func _ready() -> void:
 			var key := InputEventKey.new()
 			key.physical_keycode = code
 			InputMap.action_add_event(&"wv_bag", key)
+		# (Back on a controller: Start is the menu's, SCRIPT_title_menu.gd. In
+		# the bag, LB and RB go over to crafting and back.)
 		var pad := InputEventJoypadButton.new()
-		pad.button_index = JOY_BUTTON_START
+		pad.button_index = JOY_BUTTON_BACK
 		InputMap.action_add_event(&"wv_bag", pad)
 	if not InputMap.has_action(&"wv_craft"):
 		InputMap.add_action(&"wv_craft")
 		var craft_key := InputEventKey.new()
 		craft_key.physical_keycode = KEY_B
 		InputMap.action_add_event(&"wv_craft", craft_key)
-		var craft_pad := InputEventJoypadButton.new()
-		craft_pad.button_index = JOY_BUTTON_BACK
-		InputMap.action_add_event(&"wv_craft", craft_pad)
+
 	# THE HOTBAR ON A CONTROLLER: the d-pad's left and right step along it (there
 	# was no way to change what is in hand without the number keys or a tap);
 	# with the crafting menu open, they go from tab to tab instead.
@@ -182,6 +182,10 @@ func _process(delta: float) -> void:
 	if _made_for > 0.0:
 		_made_for = maxf(_made_for - delta, 0.0)
 		_view.queue_redraw()
+	if menu_open:
+		_pad()
+	else:
+		_pad_on = false
 
 
 # ------------------------------------------------------------------ the stacks
@@ -316,8 +320,8 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"wv_slot_prev") or event.is_action_pressed(&"wv_slot_next"):
 		var by := -1 if event.is_action_pressed(&"wv_slot_prev") else 1
-		if menu_open and crafting:
-			_tab = posmod(_tab + by, TABS.size())
+		if menu_open:
+			return                       # (the menu's own, `_pad`)
 		elif not UniTruck.driving:
 			selected = posmod(selected + by, HOTBAR)
 		_view.queue_redraw()
@@ -485,35 +489,103 @@ func _on_gui_input(event: InputEvent) -> void:
 			set_open(false)       # a click outside shuts the bag
 		return
 	if mb.button_index == MOUSE_BUTTON_LEFT:
-		if i < HOTBAR:
-			selected = i
-		var there: Variant = slots[i]
-		if _held != null and there != null and there[0] == _held[0]:
-			var fit := mini(int(_held[1]), STACK - int(there[1]))
-			there[1] = int(there[1]) + fit
-			_held[1] = int(_held[1]) - fit
-			if int(_held[1]) <= 0:
-				_held = null
-		else:
-			slots[i] = _held
-			_held = there
+		_slot_take_or_put(i)
 	elif mb.button_index == MOUSE_BUTTON_RIGHT:
-		var there: Variant = slots[i]
-		if _held == null and there != null:
-			var half := (int(there[1]) + 1) / 2
-			_held = [there[0], half]
-			there[1] = int(there[1]) - half
-			if int(there[1]) <= 0:
-				slots[i] = null
-		elif _held != null and (there == null or (there[0] == _held[0] and int(there[1]) < STACK)):
-			if there == null:
-				slots[i] = [_held[0], 1]
-			else:
-				there[1] = int(there[1]) + 1
-			_held[1] = int(_held[1]) - 1
-			if int(_held[1]) <= 0:
-				_held = null
+		_slot_half_or_one(i)
 	_view.queue_redraw()
+
+
+## A slot clicked (or A on a controller): pick its stack up, put the one on the
+## cursor down (onto a like stack as far as it goes), or swap the two.
+func _slot_take_or_put(i: int) -> void:
+	if i < HOTBAR:
+		selected = i
+	var there: Variant = slots[i]
+	if _held != null and there != null and there[0] == _held[0]:
+		var fit := mini(int(_held[1]), STACK - int(there[1]))
+		there[1] = int(there[1]) + fit
+		_held[1] = int(_held[1]) - fit
+		if int(_held[1]) <= 0:
+			_held = null
+	else:
+		slots[i] = _held
+		_held = there
+
+
+## A slot right-clicked (or X): take half its stack up, or put one down.
+func _slot_half_or_one(i: int) -> void:
+	var there: Variant = slots[i]
+	if _held == null and there != null:
+		var half := (int(there[1]) + 1) / 2
+		_held = [there[0], half]
+		there[1] = int(there[1]) - half
+		if int(there[1]) <= 0:
+			slots[i] = null
+	elif _held != null and (there == null or (there[0] == _held[0] and int(there[1]) < STACK)):
+		if there == null:
+			slots[i] = [_held[0], 1]
+		else:
+			there[1] = int(there[1]) + 1
+		_held[1] = int(_held[1]) - 1
+		if int(_held[1]) <= 0:
+			_held = null
+
+
+## THE BAG AND CRAFTING ON A CONTROLLER (PadNav). In the bag: the d-pad or the
+## stick goes from slot to slot (the three rows of the bag, then the hotbar at
+## the foot), A picks up and puts down as a click does, X takes half or puts one
+## down as a right click does, and what is picked up is shown over the slot.
+## In crafting: up and down go from row to row, left and right from tab to tab,
+## A makes the one lit. LB and RB go between the bag and crafting; B shuts.
+var _pad_on := false            # the pad has been used since the menu opened: show its pick
+
+
+func _pad() -> void:
+	var step := PadNav.step()
+	if PadNav.page() != 0:
+		set_open(true, not crafting)
+		_pad_on = true
+		return
+	if PadNav.back():
+		set_open(false)
+		return
+	if crafting:
+		var list := _tab_recipes()
+		if step.x != 0:
+			_tab = posmod(_tab + step.x, TABS.size())
+			list = _tab_recipes()
+			_craft_hover = list[0] if not list.is_empty() else -1
+			_pad_on = true
+		var at := list.find(_craft_hover)
+		if step.y != 0 or (at < 0 and (PadNav.accept() or _pad_on)):
+			at = clampi((at if at >= 0 else -1) + (step.y if at >= 0 else 1), 0, list.size() - 1) if not list.is_empty() else -1
+			_craft_hover = list[at] if at >= 0 else -1
+			_pad_on = true
+		if PadNav.accept() and _craft_hover >= 0:
+			craft(_craft_hover)
+			_pad_on = true
+	else:
+		if step != Vector2i.ZERO or PadNav.accept() or PadNav.alt():
+			if not _pad_on or _hover < 0:
+				_hover = selected
+				_pad_on = true
+			elif step != Vector2i.ZERO:
+				_hover = _slot_moved(_hover, step)
+			elif PadNav.accept():
+				_slot_take_or_put(_hover)
+			elif PadNav.alt():
+				_slot_half_or_one(_hover)
+	_view.queue_redraw()
+
+
+## Where a move from slot `i` lands: the bag's three rows of nine above, the
+## hotbar's row below them.
+static func _slot_moved(i: int, by: Vector2i) -> int:
+	var row := 3 if i < HOTBAR else (i - HOTBAR) / 9
+	var col := i if i < HOTBAR else (i - HOTBAR) % 9
+	row = clampi(row + by.y, 0, 3)
+	col = clampi(col + by.x, 0, 8)
+	return col if row == 3 else HOTBAR + row * 9 + col
 
 
 # ------------------------------------------------------------------ drawing
@@ -558,6 +630,8 @@ func _draw_slot(r: Rect2, i: int, in_panel: bool) -> void:
 	var fill := SLOT if in_panel else Color(0.06, 0.07, 0.085, 0.62)
 	if in_panel and i == _hover:
 		fill = Color(1, 1, 1, 0.16)
+		if _pad_on:
+			_box(r.grow(4.0 * _k()), Color(0, 0, 0, 0), 16.0, ACCENT, 2.0)
 	_box(r, fill, 14.0, ACCENT if picked else EDGE, 3.0 if picked else 1.5)
 	if picked:
 		# A short bar under the slot in hand.
@@ -602,6 +676,9 @@ func _draw_view() -> void:
 		_draw_slot(r, i, true)
 		_draw_stack(r, slots[i], ease_in)
 	var mouse := _view.get_local_mouse_position()
+	# (With a controller, what is picked up sits over the slot that is lit.)
+	if _pad_on and _hover >= 0:
+		mouse = _slot_rect(_hover).get_center() + Vector2(26, -26) * k
 	if _held != null:
 		_draw_stack(Rect2(mouse - Vector2(40, 40) * k, Vector2(80, 80) * k), _held)
 	elif _hover >= 0 and slots[_hover] != null:

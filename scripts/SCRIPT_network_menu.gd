@@ -227,11 +227,37 @@ func _on_gui_input(event: InputEvent) -> void:
 		set_open(false)
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
 	if menu_open:
+		_pad(dt)
 		_view.queue_redraw()
 		_map_view.queue_redraw()
 		_side_view.queue_redraw()
+
+
+## THE SCREEN ON A CONTROLLER: the bumpers step through the layers, the d-pad or
+## left stick pans as the arrow keys do, the triggers zoom about the middle, the
+## right stick scrolls the side panel, A puts the view back, B shuts it.
+func _pad(dt: float) -> void:
+	var page := PadNav.page()
+	if page != 0:
+		_layer = posmod(_layer + page, LAYERS.size())
+	var step := PadNav.step()
+	if step != Vector2i.ZERO:
+		# (The same way round as the arrow keys: left moves the map right.)
+		_pan -= Vector2(step) * 60.0 * _k()
+	var zoom := PadNav.zoom()
+	if zoom != 0.0:
+		# Smooth while held, the same rate whatever the frame rate.
+		_zoom_at(_map_view.size * 0.5, pow(3.0, zoom * dt))
+	var look := PadNav.look()
+	if look.y != 0.0:
+		_scroll_side(700.0 * _k() * dt * look.y)
+	if PadNav.accept():
+		_zoom = 1.0
+		_pan = Vector2.ZERO
+	if PadNav.back():
+		set_open(false)
 
 
 ## Where the map is, on the screen.
@@ -418,7 +444,10 @@ func _draw_map_view() -> void:
 	var size := _map_view.size
 	_draw_map(Rect2(Vector2.ZERO, size).grow(-30.0 * k))
 	_legend(Vector2(16.0 * k, size.y - 16.0 * k))
-	_text(Vector2(size.x - 14.0 * k, size.y - 14.0 * k), "x%.1f   ·   WHEEL / PINCH ZOOM   ·   DRAG PAN   ·   0 RESET" % _zoom, 12.0, DIM, 2)
+	var hint := "x%.1f   ·   WHEEL / PINCH ZOOM   ·   DRAG PAN   ·   0 RESET" % _zoom
+	if PadNav.present():
+		hint += "   ·   LB/RB LAYER · STICK PAN · TRIGGERS ZOOM · R-STICK LIST · A RESET · B CLOSE"
+	_text(Vector2(size.x - 14.0 * k, size.y - 14.0 * k), hint, 12.0, DIM, 2)
 	_canvas = _view
 
 

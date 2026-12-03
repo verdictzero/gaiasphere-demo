@@ -106,6 +106,10 @@ func _ready() -> void:
 		var key := InputEventKey.new()
 		key.physical_keycode = KEY_ESCAPE
 		InputMap.action_add_event(&"wv_menu", key)
+		# (Start on a controller: the menu, as on any game. The bag is Back.)
+		var start := InputEventJoypadButton.new()
+		start.button_index = JOY_BUTTON_START
+		InputMap.action_add_event(&"wv_menu", start)
 	_view = Control.new()
 	_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_view.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -174,6 +178,8 @@ func _loaded() -> bool:
 
 func _process(delta: float) -> void:
 	_note_left = maxf(_note_left - delta, 0.0)
+	if menu_open:
+		_pad()
 	if _going:
 		LoadingCover.alive()
 		var read := []
@@ -437,10 +443,49 @@ func _input(event: InputEvent) -> void:
 
 # ------------------------------------------------------------------ the buttons
 
+## THE MENU ON A CONTROLLER (PadNav): up and down go from button to button
+## (the lit one is the one A presses), A presses it, B resumes the game; in
+## OPTIONS, LB and RB go from pane to pane and B comes back out (the panes do
+## their own rows, SCRIPT_options_menu.gd and the rest).
+func _pad() -> void:
+	if _going or _auto:
+		return
+	if _options:
+		var by := PadNav.page()
+		if by != 0:
+			_enter_options(posmod(_pane + by, _panes.size()))
+		if PadNav.back():
+			_leave_options()
+		return
+	var list := _buttons()
+	if list.is_empty():
+		return
+	var live: Array = []
+	for i in list.size():
+		if bool(list[i][2]):
+			live.append(i)
+	if live.is_empty():
+		return
+	var step := PadNav.step()
+	if (_hover < 0 or not live.has(_hover)) and (step.y != 0 or PadNav.accept() or PadNav.present()):
+		_hover = live[0]
+	elif step.y != 0:
+		_hover = live[posmod(live.find(_hover) + step.y, live.size())]
+	if PadNav.accept() and _hover >= 0 and live.has(_hover):
+		_press(String(list[_hover][1]))
+	elif PadNav.back() and not _boot:
+		play()
+
+
 func _buttons() -> Array:
 	if _going or _auto:
 		return []
 	var out: Array = [["START" if _boot else "RESUME", "play", _ready_to_play]]
+	if not _boot:
+		# (The map and the systems screen, which have no button of their own on a
+		# controller.)
+		out.append(["MAP", "map", _ready_to_play])
+		out.append(["SYSTEMS", "systems", _ready_to_play])
 	out.append(["SAVE", "save", _ready_to_play and not _boot])
 	out.append(["LOAD", "load", _ready_to_play and FileAccess.file_exists(SAVE)])
 	out.append(["OPTIONS", "options", not _panes.is_empty()])
@@ -492,6 +537,12 @@ func _press(what: String) -> void:
 				_say("NO SAVE THAT CAN BE READ")
 		"options":
 			_enter_options(_pane)
+		"map", "systems":
+			play()
+			var scene := get_tree().current_scene
+			var screen := scene.find_child("MapMenu" if what == "map" else "NetworkMenu", true, false) if scene != null else null
+			if screen != null and screen.has_method(&"set_open"):
+				screen.call(&"set_open", true)
 		"quit":
 			get_tree().quit()
 

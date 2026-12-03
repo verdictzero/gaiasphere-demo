@@ -50,6 +50,10 @@ var _view: Control
 var _font: Font
 var _drag := -1
 var _was_captured := false
+## The pad: which row it is on (ROWS, then DEFAULTS last), and the frame the panel
+## opened, whose press is not one in it too.
+var _focus := 0
+var _opened_at := -1
 
 
 func _ready() -> void:
@@ -79,6 +83,7 @@ func _exit_tree() -> void:
 func _process(_delta: float) -> void:
 	if menu_open:
 		_view.queue_redraw()      # (god mode can be flipped by its key as well)
+		_pad()
 
 
 func _read(key: String) -> Variant:
@@ -129,6 +134,7 @@ func set_open(open: bool) -> void:
 			if other != null and other.has_method(&"set_open"):
 				other.call(&"set_open", false)
 	menu_open = open
+	_opened_at = Engine.get_process_frames()
 	_view.mouse_filter = Control.MOUSE_FILTER_STOP if open else Control.MOUSE_FILTER_IGNORE
 	if open:
 		_was_captured = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
@@ -144,7 +150,8 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"wv_options"):
 		set_open(not menu_open)
 		get_viewport().set_input_as_handled()
-	elif menu_open and event.is_action_pressed(&"ui_cancel"):
+	elif menu_open and event.is_action_pressed(&"ui_cancel") and not (event is InputEventJoypadButton):
+		# (The pad's B is the pad's own, below: in the title's OPTIONS it is the title's.)
 		set_open(false)
 		get_viewport().set_input_as_handled()
 
@@ -189,7 +196,24 @@ func _slide(i: int, x: float) -> void:
 	var row: Array = ROWS[i]
 	var track := _control_rect(i)
 	var t := clampf((x - track.position.x) / track.size.x, 0.0, 1.0)
-	_write(row[0], clampf(snappedf(lerpf(float(row[3]), float(row[4]), t), float(row[5])), float(row[3]), float(row[4])))
+	_slide_to(i, lerpf(float(row[3]), float(row[4]), t))
+
+
+## A slider set to a value, snapped to its step: the mouse's drag and the pad both.
+func _slide_to(i: int, v: float) -> void:
+	var row: Array = ROWS[i]
+	_write(row[0], clampf(snappedf(v, float(row[5])), float(row[3]), float(row[4])))
+	_view.queue_redraw()
+
+
+func _flip(i: int) -> void:
+	_write(ROWS[i][0], not bool(_read(ROWS[i][0])))
+	_view.queue_redraw()
+
+
+func _reset() -> void:
+	for key in _defaults:
+		_write(key, _defaults[key])
 	_view.queue_redraw()
 
 
@@ -207,22 +231,60 @@ func _on_gui_input(event: InputEvent) -> void:
 		_drag = -1
 		return
 	if _defaults_rect().has_point(mb.position):
-		for key in _defaults:
-			_write(key, _defaults[key])
-		_view.queue_redraw()
+		_reset()
 		return
 	for i in ROWS.size():
 		if not _row_rect(i).has_point(mb.position):
 			continue
 		if ROWS[i][2] == "tick":
-			_write(ROWS[i][0], not bool(_read(ROWS[i][0])))
-			_view.queue_redraw()
+			_flip(i)
 		elif _control_rect(i).grow(14.0 * _k()).has_point(mb.position):
 			_drag = i
 			_slide(i, mb.position.x)
 		return
 	if not _panel_rect().has_point(mb.position):
 		set_open(false)
+
+
+## THE PAD: up and down go through the rows and then DEFAULTS; left and right
+## flip a tick or move a slider a notch; A flips a tick, moves a slider up a notch
+## or presses DEFAULTS; B shuts the panel. In the title's OPTIONS the title has B
+## (and LB and RB) itself.
+func _pad() -> void:
+	if Engine.get_process_frames() == _opened_at:
+		return
+	if PadNav.back() and not TitleMenu.menu_open:
+		set_open(false)
+		return
+	var move := PadNav.step()
+	if move.y != 0:
+		_focus = posmod(_focus + move.y, ROWS.size() + 1)
+		_view.queue_redraw()
+	if _focus >= ROWS.size():
+		if PadNav.accept():
+			_reset()
+	elif move.x != 0:
+		_nudge(_focus, move.x)
+	elif PadNav.accept():
+		_nudge(_focus, 1)
+
+
+## A row moved one notch: a tick flipped, a slider by a twentieth of its run (or
+## by its own step, if that is more).
+func _nudge(i: int, way: int) -> void:
+	var row: Array = ROWS[i]
+	if row[2] == "tick":
+		_flip(i)
+		return
+	var notch := maxf(float(row[5]), snappedf((float(row[4]) - float(row[3])) / 20.0, float(row[5])))
+	_slide_to(i, float(_read(row[0])) + notch * float(way))
+
+
+func _focus_rect() -> Rect2:
+	if _focus >= ROWS.size():
+		return _defaults_rect()
+	var k := _k()
+	return _row_rect(_focus).grow_individual(12.0 * k, 0.0, 12.0 * k, 0.0)
 
 
 # ------------------------------------------------------------------ drawing
@@ -288,3 +350,6 @@ func _draw_view() -> void:
 	var d := _defaults_rect()
 	_box(d, Color(1, 1, 1, 0.07), 12.0, EDGE, 1.5)
 	_label(Vector2(d.get_center().x, d.position.y + 32.0 * k), "DEFAULTS", 20.0, INK, 1)
+	# (Where the pad is, only while there is a pad.)
+	if PadNav.present():
+		_box(_focus_rect(), Color(0, 0, 0, 0), 12.0, ACCENT, 2.0)

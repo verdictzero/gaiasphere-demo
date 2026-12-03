@@ -144,6 +144,9 @@ func _row(j: int) -> void:
 
 func _process(_delta: float) -> void:
 	_view.queue_redraw()          # (the compass turns with the view)
+	# On a controller: the map only shows, so B shutting it is all it needs.
+	if menu_open and PadNav.back():
+		set_open(false)
 	if _task < 0 or not WorkerThreadPool.is_group_task_completed(_task):
 		return
 	WorkerThreadPool.wait_for_group_task_completion(_task)
@@ -270,7 +273,7 @@ func _draw_view() -> void:
 	# What is where.
 	var side := Vector2(m.end.x + 26.0 * k, m.position.y + 34.0 * k)
 	_label(side, "MAP", 26.0, Color(INK.r, INK.g, INK.b, 0.92))
-	_label(Vector2(p.end.x - 22.0 * k, m.position.y + 32.0 * k), "M to close", 18.0, Color(INK.r, INK.g, INK.b, 0.45), 2)
+	_label(Vector2(p.end.x - 22.0 * k, m.position.y + 32.0 * k), "M or B to close" if PadNav.present() else "M to close", 18.0, Color(INK.r, INK.g, INK.b, 0.45), 2)
 	var legend: Array = []
 	var flows: Variant = _field.flows_for(_isl) if _field != null and _isl != null else null
 	if flows != null and flows.has_method(&"crash_site"):

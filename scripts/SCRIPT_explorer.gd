@@ -190,7 +190,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				else Window.MODE_FULLSCREEN
 	elif not arrived:
 		return
-	elif event.is_action_pressed(&"wv_light"):
+	elif event.is_action_pressed(&"wv_light") and not PadNav.menu_up():
 		if driving != null:
 			driving.call(&"lights")
 		else:
@@ -224,7 +224,9 @@ func _look(by: Vector2) -> void:
 
 func _physics_process(delta: float) -> void:
 	var stick := Input.get_vector(&"wv_look_left", &"wv_look_right", &"wv_look_up", &"wv_look_down")
-	if stick.length_squared() > 0.0:
+	# (Under a menu the sticks and A are the menu's: PadNav.)
+	var menu := PadNav.menu_up()
+	if stick.length_squared() > 0.0 and not menu:
 		_look(stick * deg_to_rad(stick_look_speed) * delta)
 	# The grass and the seaweed lean out of the way of the feet (SHADER_foliage's
 	# push_bend); not while flying or riding.
@@ -238,8 +240,8 @@ func _physics_process(delta: float) -> void:
 		deep = 0.0
 		swimming = false
 		return
-	var move := Input.get_vector(&"wv_left", &"wv_right", &"wv_forward", &"wv_back")
-	var rise := Input.get_axis(&"wv_down", &"wv_up")
+	var move := Input.get_vector(&"wv_left", &"wv_right", &"wv_forward", &"wv_back") if not menu else Vector2.ZERO
+	var rise := Input.get_axis(&"wv_down", &"wv_up") if not menu else 0.0
 	var fast := Input.is_action_pressed(&"wv_run")
 	# On foot, running is the body's to allow (SCRIPT_vitals.gd): not out of breath.
 	running = fast and run_allowed and not flying and move.length() > 0.2
@@ -304,7 +306,7 @@ func _walk(move: Vector2, rise: float, fast: bool, delta: float) -> void:
 		velocity.y = move_toward(velocity.y, aim, 14.0 * delta)
 	else:
 		if is_on_floor():
-			if Input.is_action_just_pressed(&"wv_up"):
+			if Input.is_action_just_pressed(&"wv_up") and not PadNav.menu_up():
 				velocity.y = jump_velocity
 		else:
 			velocity.y -= gravity * delta
