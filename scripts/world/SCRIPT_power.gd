@@ -1658,6 +1658,10 @@ func _step_cable(cable: Line, dt: float) -> float:
 			if stiff:
 				pts[1] = a + fa * SEG
 				pts[n - 2] = b + fb * SEG
+				# (The bend first, the lengths after: last, the lengths are right.)
+				if bend_limit and pass_i == 0:
+					_ease_bend(pts, old, false)
+					_ease_bend(pts, old, true)
 			for i in n - 1:
 				var d := pts[i + 1] - pts[i]
 				var l := d.length()
@@ -1741,6 +1745,56 @@ func _step_cable(cable: Line, dt: float) -> float:
 	cable["pts"] = pts
 	cable["old"] = old
 	return 0.0
+
+
+## A LINE DOES NOT FOLD BACK ON ITSELF AT ITS PLUG (the user: "improve how
+## cables handle tight angles at their connection point ... wrapping all the
+## way around the opposite direction ... more gracefully and smoothly and not
+## look kinked"). It leaves the plug straight for a length (`pts[1]`); after
+## that each joint for the next BEND_JOINTS may turn only so far from the one
+## before (BEND_FIRST at the first, a little more at each after), so a line
+## that must go back the way its port faces sweeps round in a U half a metre
+## across, not a hairpin behind the plug. Each length too sharply turned is
+## swung back to the most it may turn, about its own near end. From the far
+## end the same, walked backwards. Past those joints it hangs as ever.
+## (`bend_limit` off puts it back as it was, for comparing.)
+static var bend_limit := true
+const BEND_JOINTS := 7
+const BEND_FIRST := 20.0          # degrees, at the joint after the straight length
+const BEND_MORE := 6.0            # ... and this much more at each joint after
+
+
+func _ease_bend(pts: PackedVector3Array, old: PackedVector3Array, from_far: bool) -> void:
+	var n := pts.size()
+	# (Never into the other end's own: a short line gets fewer each end.)
+	var joints := mini(BEND_JOINTS, (n - 4) / 2)
+	for j in range(1, joints + 1):
+		var i0 := j - 1 if not from_far else n - j
+		var i1 := j if not from_far else n - 1 - j
+		var i2 := j + 1 if not from_far else n - 2 - j
+		var into := pts[i1] - pts[i0]
+		var out := pts[i2] - pts[i1]
+		var l := out.length()
+		if into.length() < 1e-5 or l < 1e-5:
+			continue
+		into = into.normalized()
+		var most := deg_to_rad(BEND_FIRST + BEND_MORE * float(j - 1))
+		var turn := into.angle_to(out)
+		if turn <= most:
+			continue
+		var axis := into.cross(out)
+		if axis.length() < 1e-5:
+			# (Straight back on itself: round by whichever way is up, or across.)
+			axis = into.cross(Vector3.UP)
+			if axis.length() < 1e-5:
+				axis = into.cross(Vector3.RIGHT)
+		# (Half way there each pass, settling over the passes; and where it was is
+		# moved with it, so the move is not taken for speed: a line moved and
+		# taken to be flying flung itself apart.)
+		var want := pts[i1] + into.rotated(axis.normalized(), most) * l
+		var move := (want - pts[i2]) * 0.35
+		pts[i2] += move
+		old[i2] += move
 
 
 ## The cable's mesh from its points: a tube.
