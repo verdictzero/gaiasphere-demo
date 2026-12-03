@@ -347,10 +347,14 @@ func _pose(mode: String, turn_over: bool) -> void:
 
 ## THE REMOVE BUTTON'S BLOW (SCRIPT_power.gd's `remove_at`, when it took something
 ## away): the multitool comes out hammer first and is brought down, whatever is
-## in the hand.
-func knock() -> void:
+## in the hand, with the sound of what it met (`what`: "metal" or "wood").
+func knock(what := "metal") -> void:
 	if _pivot == null:
 		return
+	# (Its sound where it lands: a clank on a part or a line, a knock on wood.)
+	var ahead := _cam.global_position - _cam.global_basis.z * 2.0
+	get_tree().create_timer(0.25).timeout.connect(func() -> void:
+		Sfx.play(self, "knock" if what == "wood" else "clank", ahead))
 	_knock = 0.75
 	tool = "hammer"
 	_charging = false
@@ -673,26 +677,44 @@ func _cut(charged: bool) -> void:
 
 ## The cut lands: a tree in reach takes a bite (SCRIPT_woodcutting.gd).
 func _bite() -> void:
+	var from := _cam.global_position
+	var dir := -_cam.global_basis.z
+	# (Where the blow lands, for its sound and what flies off it.)
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 4.5)
+	if _explorer is CollisionObject3D:
+		q.exclude = [(_explorer as CollisionObject3D).get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var at: Vector3 = hit.get("position", from + dir * 2.0)
+	var out: Vector3 = hit.get("normal", -dir)
 	# THE HAMMER: something built, a part, crystals, rock.
 	if tool == "hammer":
 		var built := get_node_or_null(^"../Building")
-		if built != null and bool(built.call(&"strike", _cam.global_position, -_cam.global_basis.z)):
+		if built != null and bool(built.call(&"strike", from, dir)):
+			_hit_wood(at, out, "knock")
 			return
 		var power := get_node_or_null(^"../Power")
-		if power != null and bool(power.call(&"strike", _cam.global_position, -_cam.global_basis.z)):
+		if power != null and bool(power.call(&"strike", from, dir)):
+			_hit_metal(at, out)
 			return
 		# (The crystals on a boulder before the boulder under them: SCRIPT_gazebotanium.gd.)
 		var crystals := get_node_or_null(^"../Gazebotanium")
 		var mine := get_node_or_null(^"../Mining")
-		if (crystals != null and bool(crystals.call(&"strike", _cam.global_position, -_cam.global_basis.z))) \
-				or (mine != null and bool(mine.call(&"strike", _cam.global_position, -_cam.global_basis.z))):
+		if (crystals != null and bool(crystals.call(&"strike", from, dir))) \
+				or (mine != null and bool(mine.call(&"strike", from, dir))):
+			# (Its sparks and grit are the rock's own: SCRIPT_mining.gd.)
+			Sfx.play(self, "clank", at)
 			# Felt in the hand, where there is a hand to feel it.
 			for pad in Input.get_connected_joypads():
 				Input.start_joy_vibration(pad, 0.35, 0.7, 0.12)
 		return
 	# THE BLADE: a tree in reach takes a bite.
 	var wood := get_node_or_null(^"../Woodcutting")
-	if wood != null and bool(wood.call(&"strike", _cam.global_position, -_cam.global_basis.z)):
+	if wood != null and bool(wood.call(&"strike", from, dir)):
+		# (Its chips are the tree's own: SCRIPT_woodcutting.gd.)
+		Sfx.play(self, "chop", at)
+		Fx.spawn(self, "footfall_dust", at + out * 0.05, 0.6)
+		for pad in Input.get_connected_joypads():
+			Input.start_joy_vibration(pad, 0.25, 0.4, 0.08)
 		return
 	# A cow, or a piece of one: cut in two along the line of this swing
 	# (SCRIPT_cow_slicing.gd). The line is the one the blade was drawn across the
@@ -700,12 +722,35 @@ func _bite() -> void:
 	var slicing := get_node_or_null(^"../CowSlicing")
 	if slicing != null:
 		var across := _cam.global_basis * Basis(Vector3.FORWARD, deg_to_rad(_cant if _bladed() else -64.0)) * Vector3.RIGHT
-		if bool(slicing.call(&"slice", _cam.global_position, -_cam.global_basis.z, across)):
+		if bool(slicing.call(&"slice", from, dir, across)):
 			return
 	# No tree in the way: a berry bush, perhaps (SCRIPT_berry_bushes.gd).
 	var bushes := get_node_or_null(^"../BerryBushes")
 	if bushes != null:
-		bushes.call(&"strike", _cam.global_position, -_cam.global_basis.z)
+		bushes.call(&"strike", from, dir)
+
+
+## THE HAMMER ON METAL (a power part): a clank, a spray of sparks and their
+## flash (SCRIPT_mining.gd's), and a jolt in the hand.
+func _hit_metal(at: Vector3, out: Vector3) -> void:
+	Sfx.play(self, "clank", at)
+	var mine := get_node_or_null(^"../Mining")
+	if mine != null:
+		mine.call(&"_sparks", at, out)
+	for pad in Input.get_connected_joypads():
+		Input.start_joy_vibration(pad, 0.4, 0.8, 0.12)
+
+
+## THE HAMMER ON WOOD (a piece of building): a knock, splinters of the plank
+## (SCRIPT_woodcutting.gd's chips) and a puff of sawdust.
+func _hit_wood(at: Vector3, out: Vector3, sound: String) -> void:
+	Sfx.play(self, sound, at)
+	var wood := get_node_or_null(^"../Woodcutting")
+	if wood != null:
+		wood.call(&"_chips", at + out * 0.05, 16, Woodcutting.CHIP, Vector3(0.15, 0.15, 0.15), 0.9)
+	Fx.spawn(self, "footfall_dust", at + out * 0.05, 0.8)
+	for pad in Input.get_connected_joypads():
+		Input.start_joy_vibration(pad, 0.3, 0.5, 0.1)
 
 
 # ------------------------------------------------------------------ the crescent

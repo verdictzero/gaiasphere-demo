@@ -457,7 +457,7 @@ func _input(event: InputEvent) -> void:
 			# (The multitool's hammer brought down for it: SCRIPT_sword_play.gd.)
 			var hand := get_node_or_null(^"../SwordPlay")
 			if hand != null and hand.has_method(&"knock"):
-				hand.call(&"knock")
+				hand.call(&"knock", removed_what)
 			get_viewport().set_input_as_handled()
 		return
 	# THE OTHER BUTTON (right click) on a cable takes the whole cable up, wherever
@@ -1175,7 +1175,11 @@ func _blazing(delta: float) -> void:
 
 
 ## What is looked at, taken away: true if anything was.
+var removed_what := "metal"      # what `remove_at` last took away: "metal" or "wood"
+
+
 func remove_at(from: Vector3, dir: Vector3) -> bool:
+	removed_what = "metal"
 	var line := cable_at(from, dir)
 	if line != null:
 		var mid := line.pts[line.pts.size() / 2]
@@ -1189,6 +1193,7 @@ func remove_at(from: Vector3, dir: Vector3) -> bool:
 	if building != null and building.has_method(&"strike"):
 		var hit := _ray(from, dir, reach)
 		if building.call(&"strike", from, dir, reach):
+			removed_what = "wood"
 			var at: Vector3 = hit["position"] if not hit.is_empty() else from + dir.normalized() * 2.0
 			MechDebris.burst(self, at, 10, 4.0)
 			Fx.spawn(self, "dust_cloud", at, 1.3)

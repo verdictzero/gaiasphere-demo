@@ -4,7 +4,7 @@ extends SceneTree
 # the start; in hand and looking at nothing it is the BLADE; looking at a power
 # part, the HAMMER (turned over), and a blow takes the part down into the bag;
 # with a part in hand to set down, the DRIVER; the remove button's `knock`
-# brings the hammer out whatever is in hand.
+# brings the hammer out whatever is in hand. The blow on the part clanks.
 #
 #   godot --headless --path . --script res://tests/CHECK_multitool.gd
 
@@ -81,6 +81,9 @@ func _process(_d: float) -> bool:
 			_hand.call(&"_cut", false)
 		60:
 			_check("the hammer takes the part down", not _power.devices.has(_part) and _bag.count_of("univ_tank") == 1)
+			var sounds := _hand.find_children("*", "AudioStreamPlayer3D", true, false)
+			_check("... with a clank", sounds.size() > 0 and String((sounds[0] as AudioStreamPlayer3D).stream.resource_path).contains("clank"),
+					"(%s)" % (String((sounds[0] as AudioStreamPlayer3D).stream.resource_path) if sounds.size() > 0 else "no sound"))
 			_select("univ_tank")
 		66:
 			_check("a part in hand to set down: the driver", _hand.tool == "driver", "(%s)" % _hand.tool)
