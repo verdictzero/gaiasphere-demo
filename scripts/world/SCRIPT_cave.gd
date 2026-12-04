@@ -162,7 +162,11 @@ func _tube(path: Dictionary) -> void:
 			var r: Array = _ring(j, k, maxf(wide[fl], 0.05), maxf(tall[fl], 0.05))
 			var out := (fright * (r[0] as Vector2).x + Vector3.UP * ((r[0] as Vector2).y - tall[fl] * 0.45)).normalized()
 			verts.append(v)
-			verts.append(v + out * (0.0 if bool(r[1]) else 3.5))
+			# (Kept UNDER the ground: stood through it, its edge was a row of dark
+			# teeth behind the lintel, seen from above.)
+			var tip := v + out * (0.0 if bool(r[1]) else 3.5)
+			tip.y = maxf(minf(tip.y, _field.height_at(tip.x, tip.z, tip.y) - 0.35), v.y - 3.5)
+			verts.append(tip)
 			cols.append(Color(1.0, 0.8, 0.75, 1.0))
 			cols.append(Color(1.0, 0.8, 0.75, 1.0))
 		for j in k:
