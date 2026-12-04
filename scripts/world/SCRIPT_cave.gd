@@ -270,14 +270,15 @@ func _dress(path: Dictionary) -> void:
 				_rock(near, t, _ground_kind(w.x, w.z))
 				count += 1
 			d += rng.randf_range(1.5, 3.0)
-	# THE BROW: where it goes under, a front rank of blocks sat on the ground over
-	# the roof, and a bigger rank behind and above them, the face of rock the way
-	# in goes into.
+	# THE BROW: where it goes under, a front rank of blocks over the far edge of
+	# the cut (its ragged end is under them), hanging a little into the opening
+	# as a lintel; and a bigger rank behind and above them, the face of rock the
+	# way in goes into.
 	var u := _step_at(along, _covered_from)
 	var right := Vector3(-way[u].y, 0.0, way[u].x)
 	var ahead := Vector3(way[u].x, 0.0, way[u].y)
 	var roof := at[u].y + tall[u]
-	var ranks := [[[-1.45, -0.5, 0.5, 1.45], 0.6, 1.6, Vector2(0.7, 0.95)], [[-1.1, 0.05, 1.2], 2.6, 4.2, Vector2(0.95, 1.25)]]
+	var ranks := [[[-1.45, -0.5, 0.5, 1.45], -0.9, 0.3, Vector2(0.7, 0.95)], [[-1.1, 0.05, 1.2], 2.2, 3.8, Vector2(0.95, 1.25)]]
 	for rank: Array in ranks:
 		for s: float in rank[0]:
 			var size := rng.randf_range((rank[3] as Vector2).x, (rank[3] as Vector2).y)
