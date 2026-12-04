@@ -2757,7 +2757,7 @@ var _golf_config: GolfConfig = null
 ## Its course, in the cave's own frame: along (m, into it), aside (m, to the
 ## right), and how far its floor is below the ground at the mouth. A Catmull-Rom
 ## curve is run through the first two; the drop between them is straight.
-const CAVE_COURSE := [Vector3(-5, 0, 0.5), Vector3(0, 0, 0.5), Vector3(8, 0, 2.8), Vector3(16, 0, 5.8),
+const CAVE_COURSE := [Vector3(-3, 0, 0.5), Vector3(0, 0, 0.5), Vector3(8, 0, 2.8), Vector3(16, 0, 5.8),
 	Vector3(24, 1.2, 8.3), Vector3(32, 4.5, 9.8), Vector3(40, 9.5, 10.4), Vector3(48, 15.0, 10.6),
 	Vector3(56, 19.0, 10.6), Vector3(60, 20.5, 10.6)]
 ## Half its width and its height, by how far in: [along, half width, height].
@@ -2831,10 +2831,12 @@ func cave_path() -> Dictionary:
 		var w := cave_at + ahead * c.x + right * c.y
 		var d := start + run
 		var floor_y := h0 - c.z
-		# (At the mouth the floor is kept under the ground beside it, so it never
-		# stands out of a slope.)
+		# AT THE MOUTH THE FLOOR LIES ON THE GROUND, a few centimetres over it, and
+		# eases down into the trench from there: so its edge covers where the
+		# ground is cut, and the way in is a step onto it, not a ragged drop.
 		if d < 6.0:
-			floor_y = minf(floor_y, height_at(w.x, w.y, h0) - 0.35)
+			var lip := height_at(w.x, w.y, h0) + 0.06
+			floor_y = lip if d <= 1.0 else lerpf(lip, minf(floor_y, lip), smoothstep(1.0, 6.0, d))
 		at.append(Vector3(w.x, floor_y, w.y))
 		along.append(d)
 		wide.append(_cave_table(CAVE_BORE, d))

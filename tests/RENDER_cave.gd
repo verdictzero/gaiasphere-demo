@@ -74,7 +74,7 @@ func _process(_dt: float) -> bool:
 			_off = cave.position
 			_check("there is a cave", not _path.is_empty() and cave.get_child_count() > 2)
 			# Out in front of its mouth, looking in.
-			_view(_at(0, 3.0) - _way(0) * 16.0 + Vector3.UP * 2.5, _at(6, 1.0))
+			_view(_at(0, 3.0) - _way(0) * 15.0 + Vector3.UP * 7.0, _at(8, 0.0))
 			_step = 0
 			_wait = 260
 		return false

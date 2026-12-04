@@ -271,6 +271,8 @@ func _site(square: Vector2i) -> Variant:
 	if surface == "rock" or surface == "sand" or float(s.get("slope", 0.0)) > 0.35 \
 			or float(s.get("flatten", 0.0)) > 0.3 or float(s.get("flow_weight", 0.0)) > 0.25:
 		return null
+	if _field.cave_near(x, z, 4.0):
+		return null          # (not in the cave's mouth)
 	if Vector2(x, z).distance_to(SwordStone.site(_field)) < SwordStone.MEADOW * 0.6:
 		return null
 	for zone in _cleared:

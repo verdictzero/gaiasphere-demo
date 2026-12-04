@@ -186,6 +186,8 @@ func _site(square: Vector2i) -> Variant:
 	if float(s.get("forest", 0.0)) < 0.45 + 0.4 * BerryBushes._rand(seed_value, 0, 64) or surface == "rock" or surface == "sand" \
 			or float(s.get("slope", 0.0)) > 0.3 or float(s.get("flatten", 0.0)) > 0.2 or float(s.get("flow_weight", 0.0)) > 0.15:
 		return null
+	if _field.cave_near(x, z, 4.0):
+		return null          # (not in the cave's mouth)
 	if Vector2(x, z).distance_to(SwordStone.site(_field)) < SwordStone.MEADOW * 0.7:
 		return null
 	for zone: Array in _cleared:

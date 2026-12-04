@@ -34,7 +34,7 @@ extends Node3D
 ## How far its walls are pushed in and out, metres.
 @export var roughness := 0.55
 ## How dark the rock deep in is drawn (0: as outside).
-@export_range(0.0, 1.0) var darkness := 0.9
+@export_range(0.0, 1.0) var darkness := 0.62
 
 const BLOCK := "res://assets/cliff_block/cliff_block.glb"
 const KIT := "res://assets/cliff/%s/%s_lod%d.gltf"
@@ -122,7 +122,7 @@ func _tube(path: Dictionary) -> void:
 				w += out * bump * roughness * clampf(wide[i] / 2.0, 0.0, 1.0)
 			verts.append(w)
 			# r: no wear; g: the sky it sees (less on the roof, deep in); b: how far in.
-			cols.append(Color(1.0, 1.0 - dark * 0.6, dark, 1.0))
+			cols.append(Color(1.0, 1.0 - dark * 0.25, dark, 1.0))
 			above.append(1 if w.y > _field.height_at(w.x, w.z, -1e9) + 0.3 else 0)
 	var idx := PackedInt32Array()
 	for i in n - 1:
@@ -213,6 +213,14 @@ func _ground_kind(x: float, z: float) -> Color:
 	return Color(float(s.get("forest", 0.0)), w.r, w.g, w.a)
 
 
+## The step of the course `d` metres in.
+static func _step_at(along: PackedFloat32Array, d: float) -> int:
+	var i := 0
+	while i < along.size() - 1 and along[i] < d:
+		i += 1
+	return i
+
+
 ## Where the ground is under `w` (XZ), or `fallback`.
 func _ground(w: Vector2, fallback: float) -> float:
 	return _field.height_at(w.x, w.y, fallback)
@@ -236,38 +244,50 @@ func _dress(path: Dictionary) -> void:
 	var near := MeshLods.reduced(block, 1500)
 	var box := near.get_aabb()
 	var count := 0
-	# THE LIPS: a block every 2.4 m down each side, to a little past where it goes under.
-	var i := 0
-	while i < at.size() and along[i] <= _covered_from + 1.5:
-		if along[i] >= -1.5:
+	# THE LIPS: down each side from the mouth to a little past where it goes
+	# under, a block every metre and a half to three, of all sizes, leaning, its
+	# inner side over the cut; and now and then a second behind it, lower down,
+	# so the edge is a broken bank of rock and not a row.
+	for side: float in [-1.0, 1.0]:
+		var d := rng.randf_range(-1.5, 0.0)
+		while d <= _covered_from + 1.0:
+			var i := _step_at(along, d)
 			var right := Vector3(-way[i].y, 0.0, way[i].x)
-			for side: float in [-1.0, 1.0]:
-				var size := rng.randf_range(0.42, 0.6)
-				var half := box.size.x * 0.5 * size
-				var w := at[i] + right * side * (wide[i] * IslandField.CAVE_HOLE_SHARE + half * 0.55)
+			var ahead := Vector3(way[i].x, 0.0, way[i].y)
+			var size := rng.randf_range(0.3, 0.72) * lerpf(1.0, 1.25, clampf(d / maxf(_covered_from, 1.0), 0.0, 1.0))
+			for row in (2 if rng.randf() < 0.45 else 1):
+				var sz := size * (1.0 if row == 0 else rng.randf_range(0.55, 0.85))
+				var half := box.size.x * 0.5 * sz
+				var out := wide[i] * IslandField.CAVE_HOLE_SHARE + half * (0.45 if row == 0 else 1.6) + rng.randf_range(-0.15, 0.35)
+				var w := at[i] + right * side * out + ahead * rng.randf_range(-0.6, 0.6)
 				var g := _ground(Vector2(w.x, w.z), at[i].y)
-				var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3(1, 0, 0), rng.randf_range(-0.15, 0.15))
-				b = b.scaled(Vector3(size, size * rng.randf_range(0.55, 0.85), size))
+				var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3(1, 0, 0), rng.randf_range(-0.3, 0.3)) \
+						* Basis(Vector3(0, 0, 1), rng.randf_range(-0.3, 0.3))
+				b = b.scaled(Vector3(sz * rng.randf_range(0.85, 1.2), sz * rng.randf_range(0.45, 0.9), sz * rng.randf_range(0.85, 1.2)))
 				# (Sunk: its middle a little under the ground, its foot well into it.)
-				var t := Transform3D(b, Vector3(w.x, g - box.get_center().y * b.get_scale().y - box.size.y * b.get_scale().y * 0.18, w.z))
+				var sink := rng.randf_range(0.12, 0.3) + (0.12 if row == 1 else 0.0)
+				var t := Transform3D(b, Vector3(w.x, g - box.get_center().y * b.get_scale().y - box.size.y * b.get_scale().y * sink, w.z))
 				_rock(near, t, _ground_kind(w.x, w.z))
 				count += 1
-		i += 2 + (1 if rng.randf() < 0.3 else 0)
-	# THE BROW: across the top where it goes under, sat on the ground over the roof.
-	var u := 0
-	while u < along.size() - 1 and along[u] < _covered_from:
-		u += 1
+			d += rng.randf_range(1.5, 3.0)
+	# THE BROW: where it goes under, a front rank of blocks sat on the ground over
+	# the roof, and a bigger rank behind and above them, the face of rock the way
+	# in goes into.
+	var u := _step_at(along, _covered_from)
 	var right := Vector3(-way[u].y, 0.0, way[u].x)
 	var ahead := Vector3(way[u].x, 0.0, way[u].y)
 	var roof := at[u].y + tall[u]
-	for s: float in [-1.6, -0.55, 0.55, 1.6]:
-		var size := rng.randf_range(0.8, 1.05)
-		var w := at[u] + right * (s * wide[u] * 1.05) + ahead * rng.randf_range(0.6, 2.2)
-		var g := maxf(_ground(Vector2(w.x, w.z), roof), roof + 0.2)
-		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(size, size * rng.randf_range(0.7, 0.95), size))
-		var foot := box.position.y * b.get_scale().y
-		_rock(near, Transform3D(b, Vector3(w.x, g - foot - 1.2, w.z)), _ground_kind(w.x, w.z))
-		count += 1
+	var ranks := [[[-1.45, -0.5, 0.5, 1.45], 0.6, 1.6, Vector2(0.7, 0.95)], [[-1.1, 0.05, 1.2], 2.6, 4.2, Vector2(0.95, 1.25)]]
+	for rank: Array in ranks:
+		for s: float in rank[0]:
+			var size := rng.randf_range((rank[3] as Vector2).x, (rank[3] as Vector2).y)
+			var w := at[u] + right * (s * wide[u] * rng.randf_range(0.95, 1.15)) + ahead * rng.randf_range(float(rank[1]), float(rank[2]))
+			var g := maxf(_ground(Vector2(w.x, w.z), roof), roof + 0.2)
+			var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3(1, 0, 0), rng.randf_range(-0.12, 0.12))
+			b = b.scaled(Vector3(size, size * rng.randf_range(0.7, 1.0), size))
+			var foot := box.position.y * b.get_scale().y
+			_rock(near, Transform3D(b, Vector3(w.x, g - foot - 1.2 * size, w.z)), _ground_kind(w.x, w.z))
+			count += 1
 	# AND BEHIND IT, THE CLIFF: a buttress either side, turned to face out of the cave.
 	var kit_names := ["cliff_buttress_a", "cliff_buttress_b"]
 	for side: float in [-1.0, 1.0]:
@@ -277,22 +297,22 @@ func _dress(path: Dictionary) -> void:
 			continue
 		var kb := kit.get_aabb()
 		var scale := rng.randf_range(0.42, 0.52)
-		var w := at[u] + right * side * (wide[u] + 3.0) + ahead * 6.0
+		var w := at[u] + right * side * (wide[u] + rng.randf_range(1.5, 3.0)) + ahead * rng.randf_range(6.5, 8.5)
 		var g := _ground(Vector2(w.x, w.z), roof)
 		var face := Basis.looking_at(-ahead, Vector3.UP) * Basis(Vector3.UP, side * 0.5 + rng.randf_range(-0.2, 0.2))
 		var b := face.scaled(Vector3.ONE * scale)
-		_rock(kit, Transform3D(b, Vector3(w.x, g - kb.position.y * scale - kb.size.y * scale * 0.35, w.z)), _ground_kind(w.x, w.z))
+		_rock(kit, Transform3D(b, Vector3(w.x, g - kb.position.y * scale - kb.size.y * scale * 0.45, w.z)), _ground_kind(w.x, w.z))
 		count += 1
 	print("[cave] %d m of tunnel, open for the first %.0f m; %d rocks round its mouth" % [int(along[along.size() - 1] - along[0]), _covered_from, count])
 
 
-## A LAMP OR TWO in the dark: a pale cold glow where the chamber is, and a fainter
-## one half way down, so what is in there can be seen.
+## LAMPS in the dark: a pale cold glow where the chamber is, and fainter ones on
+## the way down, so what is in there can be seen.
 func _lamps(path: Dictionary) -> void:
 	var at: PackedVector3Array = path["at"]
 	var tall: PackedFloat32Array = path["tall"]
 	var n := at.size()
-	for spot: Array in [[0.82, 2.2, 18.0], [0.55, 0.9, 10.0]]:
+	for spot: Array in [[0.84, 5.0, 22.0], [0.6, 3.0, 15.0], [0.38, 1.6, 11.0]]:
 		var i := clampi(int(float(n) * float(spot[0])), 0, n - 1)
 		var lamp := OmniLight3D.new()
 		lamp.light_color = Color(0.62, 0.78, 1.0)
