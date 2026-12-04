@@ -456,6 +456,8 @@ def floating_embers(effects):
 
 floating_embers(COMPOSITES)
 
+# (Then tools/soften_steam.py: it makes steam_soft_01 from steam_loop_01 and
+# draws the steam effects with it, over what this writes.)
 def main(src_dir, out_dir):
     src, out = Path(src_dir), Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
