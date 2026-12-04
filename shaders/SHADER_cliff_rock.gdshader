@@ -43,6 +43,9 @@ uniform vec3 wear_tint : source_color = vec3(1.0, 0.97, 0.9);
 uniform float crevice : hint_range(0.0, 1.0) = 0.7;         // how dark the bottom of a crack
 uniform float top_start : hint_range(0.0, 1.0) = 0.62;   // how upward a face must look (normal.y) to begin to be ground
 uniform float top_full : hint_range(0.0, 1.0) = 0.86;    // and to be all ground
+// IN A CAVE (SCRIPT_cave.gd's tube): COLOR.b is how far in, and the rock is drawn
+// this much darker there. 0 (every other rock): nothing.
+uniform float cave_dark : hint_range(0.0, 1.0) = 0.0;
 uniform bool stochastic = true;
 uniform float stochastic_scale = 22.0;
 uniform float moss_size = 3.2;
@@ -213,7 +216,7 @@ void fragment() {
 	albedo *= mix(1.0, 0.6, wet);
 	roughness = mix(roughness, 0.28, wet * 0.85);
 
-	ALBEDO = albedo * brightness;
+	ALBEDO = albedo * brightness * (1.0 - cave_dark * COLOR.b);
 	AO = 1.0 - shut * 0.6;
 	AO_LIGHT_AFFECT = 0.35;
 	ROUGHNESS = roughness;

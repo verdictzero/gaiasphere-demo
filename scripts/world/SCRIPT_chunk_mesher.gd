@@ -572,6 +572,12 @@ static func build(field: IslandField, isl: IslandField.Island, base_x: float,
 	var poly_w: Array[Vector2] = []
 	var poly_x: Array[bool] = []
 
+	# THE CAVE'S HOLE (IslandField.cave_hole): a cell whose middle is over the
+	# cave's trench is left out, of the mesh and so of the collision built from it.
+	var cave: Dictionary = field.cave_path()
+	var caved := not cave.is_empty() and (cave["box"] as Rect2).intersects(
+			Rect2(base_x + float(ci) * size, base_z + float(cj) * size, size, size))
+
 	for lj in range(n):
 		for li in range(n):
 			# The four corners of this cell, walked in rotational order. +X right
@@ -580,6 +586,16 @@ static func build(field: IslandField, isl: IslandField.Island, base_x: float,
 			# the winding anyway, so this only needs to keep the polygon simple.
 			var k00 := (lj + r) * g + (li + r)
 			var corners := [k00, k00 + 1, k00 + 1 + g, k00 + g]
+			if caved:
+				var mid_h := 0.0
+				var land := 0
+				for k: int in corners:
+					if gmask[k] > 0.0:
+						mid_h += gheight[k]
+						land += 1
+				if land == 4 and field.cave_hole((gx[k00 % g] + gx[(k00 + 1) % g]) * 0.5,
+						(gz[k00 / g] + gz[(k00 + g) / g]) * 0.5, mid_h * 0.25):
+					continue
 
 			poly_p.clear()
 			poly_n.clear()
@@ -793,6 +809,9 @@ static func _build_skirt(field: IslandField, n: int, r: int, g: int,
 			var ka: int = start + s * stride
 			var kb: int = ka + stride
 			if gmask[ka] <= 0.0 or gmask[kb] <= 0.0:
+				continue
+			# (Not hung into the cave's trench.)
+			if field.cave_enabled and field.cave_near((gx[ka % g] + gx[kb % g]) * 0.5, (gz[ka / g] + gz[kb / g]) * 0.5, 2.0):
 				continue
 			var pa := Vector3(gx[ka % g] - pivot.x, gheight[ka] - pivot.y, gz[ka / g] - pivot.z)
 			var pb := Vector3(gx[kb % g] - pivot.x, gheight[kb] - pivot.y, gz[kb / g] - pivot.z)

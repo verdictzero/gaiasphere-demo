@@ -629,6 +629,20 @@ class Hole extends RefCounted:
 ## the island's edge and break off there.
 @export_range(0.005, 1.0) var mesa_shore := 0.05
 
+@export_group("Cave")
+## A CAVE (the user: "take a crack at making me a cave, so terrain hole + cave
+## tunnel geometry, using cliff rocks and cliff(s) to mask entrance / gap between
+## terrain and cave geometry"). Its mouth at `cave_at` (world XZ), going in along
+## `cave_heading_deg` (0 along +X, as `ruin_ring_spin`): a trench down from the
+## ground, a tunnel on under it, bending, and a chamber at the end. Its course is
+## `cave_path` (a pure function of these and the ground at the mouth); the
+## ground over its trench is cut away (`cave_hole`, read by the mesher for the
+## mesh and so the collision); the tunnel itself and the rock round the mouth
+## are SCRIPT_cave.gd's.
+@export var cave_enabled := false
+@export var cave_at := Vector2.ZERO
+@export var cave_heading_deg := 0.0
+
 @export_group("Golf zones")
 ## Carve labelled golf holes and build pads into every island. Turning this off
 ## restores the pre-zone world exactly: relief is never scaled away, sand is
@@ -2739,6 +2753,165 @@ var _golf_config: GolfConfig = null
 
 # Build the noise instances. Safe to call repeatedly; call again after changing
 # `world_seed` or any *_scale so the noises pick the change up.
+# ------------------------------------------------------------------ THE CAVE
+## Its course, in the cave's own frame: along (m, into it), aside (m, to the
+## right), and how far its floor is below the ground at the mouth. A Catmull-Rom
+## curve is run through the first two; the drop between them is straight.
+const CAVE_COURSE := [Vector3(-5, 0, 0.5), Vector3(0, 0, 0.5), Vector3(8, 0, 2.8), Vector3(16, 0, 5.8),
+	Vector3(24, 1.2, 8.3), Vector3(32, 4.5, 9.8), Vector3(40, 9.5, 10.4), Vector3(48, 15.0, 10.6),
+	Vector3(56, 19.0, 10.6), Vector3(60, 20.5, 10.6)]
+## Half its width and its height, by how far in: [along, half width, height].
+const CAVE_BORE := [Vector2(-5, 3.0), Vector2(0, 3.0), Vector2(6, 2.7), Vector2(30, 2.8), Vector2(38, 4.5), Vector2(46, 7.0)]
+const CAVE_TALL := [Vector2(-5, 5.0), Vector2(0, 5.0), Vector2(8, 4.2), Vector2(30, 4.2), Vector2(38, 5.5), Vector2(46, 7.5)]
+## How much of its half width the hole in the ground takes (the rest of the
+## ground runs on over the tunnel's wall: no gap, under the rocks).
+const CAVE_HOLE_SHARE := 0.8
+var _cave: Dictionary = {}
+
+
+static func _cave_table(table: Array, along: float) -> float:
+	if along <= (table[0] as Vector2).x:
+		return (table[0] as Vector2).y
+	for i in range(1, table.size()):
+		var b: Vector2 = table[i]
+		if along <= b.x:
+			var a: Vector2 = table[i - 1]
+			var t := (along - a.x) / (b.x - a.x)
+			return lerpf(a.y, b.y, t * t * (3.0 - 2.0 * t))
+	return (table.back() as Vector2).y
+
+
+## THE CAVE'S COURSE, a metre a step: {"at": PackedVector3Array (its floor's
+## middle, world), "ahead": PackedVector2Array (its way, XZ), "wide": half width,
+## "tall": height, "along": metres in, "box": Rect2 round it all (XZ), "floor":
+## its lowest floor, "mouth": the ground's height at the mouth}. Empty with no
+## cave. The ground it is cut from is asked of `height_at`, which knows nothing
+## of the cave: no loop.
+func cave_path() -> Dictionary:
+	if not cave_enabled:
+		return {}
+	if not _cave.is_empty():
+		return _cave
+	if not _ready:
+		prepare()
+	var ahead := Vector2.from_angle(deg_to_rad(cave_heading_deg))
+	var right := Vector2(-ahead.y, ahead.x)
+	var h0 := height_at(cave_at.x, cave_at.y, 0.0)
+	var at := PackedVector3Array()
+	var way := PackedVector2Array()
+	var wide := PackedFloat32Array()
+	var tall := PackedFloat32Array()
+	var along := PackedFloat32Array()
+	var lo := 1e9
+	var box := Rect2(cave_at, Vector2.ZERO)
+	var pts := CAVE_COURSE
+	# (Catmull-Rom through along/aside, a fine step, then taken a metre at a time.)
+	var fine: Array = []
+	for i in range(pts.size() - 1):
+		var p0: Vector3 = pts[maxi(i - 1, 0)]
+		var p1: Vector3 = pts[i]
+		var p2: Vector3 = pts[i + 1]
+		var p3: Vector3 = pts[mini(i + 2, pts.size() - 1)]
+		for k in 16:
+			var t := float(k) / 16.0
+			var t2 := t * t
+			var t3 := t2 * t
+			fine.append(0.5 * (2.0 * p1 + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3))
+	fine.append(pts.back())
+	var run := 0.0
+	var next := 0.0
+	var start: float = (pts[0] as Vector3).x
+	for i in fine.size():
+		if i > 0:
+			run += Vector2((fine[i] as Vector3).x, (fine[i] as Vector3).y).distance_to(Vector2((fine[i - 1] as Vector3).x, (fine[i - 1] as Vector3).y))
+		if run + 1e-4 < next and i != fine.size() - 1:
+			continue
+		next = run + 1.0
+		var c: Vector3 = fine[i]
+		var w := cave_at + ahead * c.x + right * c.y
+		var d := start + run
+		var floor_y := h0 - c.z
+		# (At the mouth the floor is kept under the ground beside it, so it never
+		# stands out of a slope.)
+		if d < 6.0:
+			floor_y = minf(floor_y, height_at(w.x, w.y, h0) - 0.35)
+		at.append(Vector3(w.x, floor_y, w.y))
+		along.append(d)
+		wide.append(_cave_table(CAVE_BORE, d))
+		tall.append(_cave_table(CAVE_TALL, d))
+		lo = minf(lo, floor_y)
+		box = box.expand(w)
+	# Its way at each step, and the end closed off round (a dome as wide as it is).
+	var n := at.size()
+	var end := along[n - 1]
+	for i in n:
+		var a := at[maxi(i - 1, 0)]
+		var b := at[mini(i + 1, n - 1)]
+		way.append(Vector2(b.x - a.x, b.z - a.z).normalized())
+		var r := wide[i]
+		var left := end - along[i]
+		if left < r:
+			var u := sqrt(maxf(1.0 - pow(1.0 - left / r, 2.0), 0.0))
+			wide[i] = r * u
+			tall[i] = tall[i] * maxf(u, 0.0)
+	_cave = {"at": at, "ahead": way, "wide": wide, "tall": tall, "along": along, "box": box.grow(10.0), "floor": lo, "mouth": h0}
+	return _cave
+
+
+## Where a point is against the cave's course: [lateral metres from its middle,
+## step index (fractional), or -1 off its box].
+func cave_where(x: float, z: float) -> Vector2:
+	var c := cave_path()
+	if c.is_empty() or not (c["box"] as Rect2).has_point(Vector2(x, z)):
+		return Vector2(1e9, -1.0)
+	var at: PackedVector3Array = c["at"]
+	var best := 1e9
+	var where := -1.0
+	var p := Vector2(x, z)
+	for i in at.size() - 1:
+		var a := Vector2(at[i].x, at[i].z)
+		var b := Vector2(at[i + 1].x, at[i + 1].z)
+		var ab := b - a
+		var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+		var d := p.distance_to(a + ab * t)
+		if d < best:
+			best = d
+			where = float(i) + t
+	return Vector2(best, where)
+
+
+## THE HOLE IN THE GROUND over the cave's trench: a point (`x`, `z`, the ground
+## `h` there) is cut away where it is within the hole's share of the cave's
+## width and the cave's roof stands above it (a little under the ground: the
+## roof is not drawn through it). Past the trench, where the roof is under the
+## ground, the ground runs on over the tunnel.
+func cave_hole(x: float, z: float, h: float) -> bool:
+	var w := cave_where(x, z)
+	if w.y < 0.0:
+		return false
+	var c := cave_path()
+	var i := mini(int(w.y), (c["at"] as PackedVector3Array).size() - 2)
+	var t := w.y - float(i)
+	var along := lerpf((c["along"] as PackedFloat32Array)[i], (c["along"] as PackedFloat32Array)[i + 1], t)
+	if along < 0.5:
+		return false
+	var half := lerpf((c["wide"] as PackedFloat32Array)[i], (c["wide"] as PackedFloat32Array)[i + 1], t)
+	if w.x > half * CAVE_HOLE_SHARE:
+		return false
+	var floor_y := lerpf((c["at"] as PackedVector3Array)[i].y, (c["at"] as PackedVector3Array)[i + 1].y, t)
+	var roof := floor_y + lerpf((c["tall"] as PackedFloat32Array)[i], (c["tall"] as PackedFloat32Array)[i + 1], t)
+	return roof > h - 0.4
+
+
+## Within `spare` metres of the cave's course, sideways (for what must keep off it).
+func cave_near(x: float, z: float, spare := 0.0) -> bool:
+	var w := cave_where(x, z)
+	if w.y < 0.0:
+		return false
+	var c := cave_path()
+	return w.x < (c["wide"] as PackedFloat32Array)[mini(int(w.y), (c["wide"] as PackedFloat32Array).size() - 1)] + spare
+
+
 func prepare() -> void:
 	_coast_noise = _make_noise(0x1001, FastNoiseLite.TYPE_SIMPLEX, coast_noise_scale, coast_octaves)
 	_hill_noise = _make_noise(0x2002, FastNoiseLite.TYPE_SIMPLEX, hill_scale,
@@ -2799,6 +2972,7 @@ func prepare() -> void:
 	# stale zone layout after a parameter change -- and, since the narrowed golf
 	# config is cached on the island beside them, the stale par markers too.
 	_cells.clear()
+	_cave = {}
 	_ready = true
 
 

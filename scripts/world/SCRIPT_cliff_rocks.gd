@@ -133,6 +133,10 @@ func _ready() -> void:
 		return
 	_field = world.call(&"get_field")
 	_feet = {}
+	cave_field = null
+	if _field != null and _field.cave_enabled:
+		_field.cave_path()           # (built here, on this thread, before anyone reads it)
+		cave_field = _field
 	layout_key = ""
 	if _field == null or not enabled:
 		set_process(false)
@@ -362,6 +366,8 @@ func _layout(field: IslandField) -> Array:
 			var m := field.mask_for(isl, p.x, p.y)
 			if m < (0.04 if hills else field.mesa_shore * 1.5):
 				continue          # the island's own edge: its wall is not a tableland's
+			if field.cave_near(p.x, p.y, 9.0):
+				continue          # (the cave's mouth has rock of its own: SCRIPT_cave.gd)
 			var h := field.height_at(p.x, p.y, -1e9)
 			var hx := field.height_at(p.x + 2.0, p.y, h)
 			var hz := field.height_at(p.x, p.y + 2.0, h)
@@ -493,6 +499,8 @@ func _cache_path() -> String:
 			_field.mesa_levels, _field.mesa_scale, _field.mesa_warp, _field.mesa_riser, _field.mesa_ramps,
 			_field.canyon_width, SHARDS * 100 + KIT.size(), search_step, wall_slope, cluster, back_height, front_height, aspect,
 			kit_share]
+	if _field.cave_enabled:
+		key += "|cave %s %s" % [_field.cave_at, _field.cave_heading_deg]
 	return "user://cliff_rocks_%s.bin" % key.md5_text().substr(0, 12)
 
 
@@ -542,7 +550,13 @@ static var _feet := {}        # Vector2i (FOOT m cells) -> [Vector3(x, z, radius
 const FOOT := 16.0
 
 
+## The field with a cave in it, if there is one (nothing grows in its trench).
+static var cave_field: IslandField
+
+
 static func covers(x: float, z: float, spare := 0.0) -> bool:
+	if cave_field != null and cave_field.cave_near(x, z, spare + 2.0):
+		return true
 	var got: Variant = _feet.get(Vector2i(int(floor(x / FOOT)), int(floor(z / FOOT))))
 	if got == null:
 		return false

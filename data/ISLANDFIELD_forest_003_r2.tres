@@ -37,9 +37,17 @@
 ;     a wet wood, not a volcanic island. What makes the water dark is the
 ;     materials', not the field's (MAT_river_water_003_r2.tres).
 
+; A CAVE (the user: "take a crack at making me a cave"): its mouth in a hillside
+; 300 m from where the player lands, going in uphill (tests/PROBE_cave_site.gd
+; found it: at least 4 m of ground over the tunnel all the way). The field cuts
+; the ground over its trench (`cave_hole`); SCRIPT_cave.gd is the rest.
+
 [resource]
 script = ExtResource("1_field")
 mesa_enabled = false
+cave_enabled = true
+cave_at = Vector2(-220.9, -306.4)
+cave_heading_deg = -126.0
 mesa_height = 90.0
 mesa_levels = 10
 mesa_ramps = 0.42
