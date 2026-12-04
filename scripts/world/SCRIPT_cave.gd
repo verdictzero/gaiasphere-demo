@@ -5,27 +5,40 @@ extends Node3D
 # terrain and cave geometry"; and "look up best and existing terrain + cave best
 # practices to make this happen").
 #
+# And then: "make cave entrances natural subtle transitions using cliff rocks to
+# mask transition from terrain to cave, cliff rocks can be used to mask the
+# ground using a steppingstone like effect, or if you can figure out an even
+# better way to make a visually appealing transition, do that".
+#
 # HOW GAMES DO IT, and so how this does: a height field has one height a point
-# and can hold no overhang, so a cave is never the terrain's. The ground over the
-# way in is CUT AWAY (Unity's terrain holes, Unreal's visibility layer, Terrain3D's
-# hole bit): here `IslandField.cave_hole`, which the mesher reads cell by cell,
-# so what is cut from the mesh is cut from the collision built from it, at every
-# level of detail. The cave itself is a SEPARATE MESH, a tube swept along a
+# and can hold no overhang, so a cave is never the terrain's. But everything UP
+# TO the overhang can be: so THE GROUND ITSELF GOES DOWN TO THE MOUTH
+# (`IslandField.cave_dell`): a hollow sunk into the slope, a ramp of bare earth
+# between banks, ending at a headwall where the ground stands back up. Only the
+# mouth in that headwall is CUT AWAY (Unity's terrain holes, Unreal's visibility
+# layer, Terrain3D's hole bit: here `IslandField.cave_hole`, which the mesher
+# reads cell by cell, so what is cut from the mesh is cut from the collision,
+# at every level of detail). The cave is a SEPARATE MESH, a tube swept along a
 # curve (`IslandField.cave_path`) and roughened with noise, facing in, with its
-# own collision. The hole is SMALLER than the tube (`CAVE_HOLE_SHARE`): the
-# ground runs on a little way over the tube's wall, so there is no gap to see
-# into. And the ragged join is HIDDEN UNDER ROCK, the way level artists do it:
-# the user's cliff blocks along both lips of the way down, a brow of bigger
-# ones over where it goes under, and two of the old cliff kit standing behind
-# that as the cliff the cave goes into. In the dark, the rock is drawn darker
-# the further in (the tube's vertex colour; SHADER_cliff_rock's `cave_dark`),
-# and a pale lamp or two hang in the chamber at its end.
+# own collision; it starts a little before the headwall, its floor lying on the
+# ramp's, and the hole is SMALLER than it (`CAVE_HOLE_SHARE`): the ground runs
+# on over the tube's wall, no gap to see into.
+#
+# THE JOIN IS UNDER ROCK, the way level artists do it, and every seam has its
+# own: the mouth is FRAMED (a jamb block either side, a long lintel across
+# them, a crown of bigger blocks and two of the old cliff kit above and behind:
+# the outcrop the cave is in); the banks have OUTCROPS, thick by the mouth and
+# petering out up the hollow; and where the ground's floor becomes the cave's
+# there are STEPPING STONES, flat slabs sunk in the earth from out in the grass
+# down the ramp and on into the dark, with rubble beside them: the eye follows
+# the stones across the seam and never finds it. In the dark, the rock is drawn
+# darker the further in (the tube's vertex colour; SHADER_cliff_rock's
+# `cave_dark`), and a pale lamp or two hang in the chamber at its end.
 #
 # THE TUBE: a ring every metre along the course, each an arch with a flat floor
-# (`_ring`), pushed in and out by 3D noise; what of it stands wholly over the
-# ground (at the mouth, over the trench) is left out. Drawn with the cliff
-# rocks' own material (the terrain's rock, strata and all), so it reads as the
-# same stone as the rocks and the slopes round it; its floor is earth.
+# (`_ring`), pushed in and out by 3D noise. Drawn with the cliff rocks' own
+# material (the terrain's rock, strata and all), so it reads as the same stone
+# as the rocks and the slopes round it; its floor is earth.
 
 @export var world_path: NodePath
 @export var rocks_path: NodePath
@@ -44,6 +57,8 @@ var _field: IslandField
 var _rock_mat: Material
 var _hulls := {}             # mesh -> ConvexPolygonShape3D
 var _covered_from := 0.0     # how far in the roof first goes under the ground
+var _box := AABB()           # the cliff block's
+var _blocks: Array = []      # [Transform3D (world), ground kind, solid]
 
 
 func _ready() -> void:
@@ -98,12 +113,11 @@ func _tube(path: Dictionary) -> void:
 	var n := at.size()
 	var k := ring_points
 	# Where the roof first goes under the ground (darkness is measured from it).
-	_covered_from = along[n - 1]
-	for i in n:
-		var g := _field.height_at(at[i].x, at[i].z, at[i].y)
-		if along[i] > 1.0 and at[i].y + tall[i] < g - 0.4:
-			_covered_from = along[i]
-			break
+	_covered_from = float(path["under"])
+	# It starts a little before the headwall; up to the headwall only what of it
+	# is in the ground is kept (its floor, lying on the ramp's), from there all.
+	var wall_from := _covered_from - IslandField.CAVE_HEADWALL
+	var first := maxi(_step_at(along, wall_from - 4.0) - 1, 0)
 	var verts := PackedVector3Array()
 	var cols := PackedColorArray()
 	var above := PackedByteArray()      # 1: this point stands over the ground
@@ -116,14 +130,14 @@ func _tube(path: Dictionary) -> void:
 			var w := at[i] + right * p.x + Vector3.UP * p.y
 			var bump := noise.get_noise_3dv(w)
 			if bool(r[1]):
-				w.y += bump * 0.12
+				w.y += bump * 0.12 + 0.03
 			else:
 				var out := (right * p.x + Vector3.UP * (p.y - tall[i] * 0.45)).normalized()
 				w += out * bump * roughness * clampf(wide[i] / 2.0, 0.0, 1.0)
 			verts.append(w)
 			# r: no wear; g: the sky it sees (less on the roof, deep in); b: how far in.
 			cols.append(Color(1.0, 1.0 - dark * 0.25, dark, 1.0))
-			above.append(1 if w.y > _field.height_at(w.x, w.z, -1e9) + 0.3 else 0)
+			above.append(1 if i < first or (along[i] < wall_from and w.y > _field.height_at(w.x, w.z, -1e9) + 0.3) else 0)
 	var idx := PackedInt32Array()
 	for i in n - 1:
 		for j in k:
@@ -136,6 +150,25 @@ func _tube(path: Dictionary) -> void:
 					continue
 				# (Wound to face IN: the inside is what is seen.)
 				idx.append_array([tri[0], tri[2], tri[1]])
+	# A FLANGE round it just inside the mouth, standing out into the ground: what
+	# is seen through any slit between the cut ground's edge and the tube is
+	# rock in shadow, never the sky. (Both faces.)
+	var fl := mini(_step_at(along, _covered_from + 1.0), n - 2)
+	var fright := Vector3(-way[fl].y, 0.0, way[fl].x)
+	for face in 2:
+		var base := verts.size()
+		for j in k:
+			var v := verts[fl * k + j]
+			var r: Array = _ring(j, k, maxf(wide[fl], 0.05), maxf(tall[fl], 0.05))
+			var out := (fright * (r[0] as Vector2).x + Vector3.UP * ((r[0] as Vector2).y - tall[fl] * 0.45)).normalized()
+			verts.append(v)
+			verts.append(v + out * (0.0 if bool(r[1]) else 3.5))
+			cols.append(Color(1.0, 0.8, 0.75, 1.0))
+			cols.append(Color(1.0, 0.8, 0.75, 1.0))
+		for j in k:
+			var a := base + j * 2
+			var b := base + ((j + 1) % k) * 2
+			idx.append_array([a, a + 1, b + 1, a, b + 1, b] if face == 0 else [a, b + 1, a + 1, a, b, b + 1])
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for v in verts.size():
@@ -226,12 +259,49 @@ func _ground(w: Vector2, fallback: float) -> float:
 	return _field.height_at(w.x, w.y, fallback)
 
 
-## THE ROCK ROUND THE MOUTH. Blocks along both lips of the trench, from the
-## mouth to where it goes under, half over the cut (so the ragged edge of the
-## hole is under them) and sunk into the ground; a BROW of bigger blocks across
-## the top where the tunnel goes under the ground, sat on the ground over the
-## roof; and behind the brow two pieces of the old cliff kit, the face the cave
-## is in. Every one turned and sized its own way (seeded: the same each time).
+## A cliff block of `scale`, turned `yaw` and leant by `lean`, its TOP at `top`
+## (or with `from_foot`, its foot at `top`), over `w` (XZ). Kept for `_blocks_out`.
+func _block(w: Vector3, y: float, scale: Vector3, yaw: float, lean: Basis, solid: bool, from_foot := false) -> void:
+	var b := (lean * Basis(Vector3.UP, yaw)).scaled_local(scale)
+	var edge := _box.position.y if from_foot else _box.end.y
+	_blocks.append([Transform3D(b, Vector3(w.x, y - edge * scale.y, w.z)), _ground_kind(w.x, w.z), solid])
+
+
+## All the blocks kept by `_block`, drawn as one MultiMesh; the solid ones solid.
+func _blocks_out(mesh: Mesh, origin: Vector3) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = _blocks.size()
+	var hull := mesh.create_convex_shape(true, true)
+	var body := StaticBody3D.new()
+	body.name = "RocksSolid"
+	body.position = origin
+	for i in _blocks.size():
+		var t: Transform3D = _blocks[i][0]
+		t.origin -= origin
+		mm.set_instance_transform(i, t)
+		mm.set_instance_custom_data(i, _blocks[i][1])
+		if bool(_blocks[i][2]):
+			var cs := CollisionShape3D.new()
+			cs.shape = hull
+			cs.transform = t
+			body.add_child(cs)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Rocks"
+	mmi.multimesh = mm
+	mmi.material_override = _rock_mat
+	mmi.position = origin
+	mmi.visibility_range_end = 1500.0
+	add_child(mmi)
+	add_child(body)
+
+
+## THE ROCK ROUND THE MOUTH (see the top of the file): the frame, the crown and
+## the cliff behind it, the outcrops on the hollow's banks, the stepping stones
+## and their rubble. Every one turned and sized its own way (seeded: the same
+## each time).
 func _dress(path: Dictionary) -> void:
 	var at: PackedVector3Array = path["at"]
 	var way: PackedVector2Array = path["ahead"]
@@ -242,53 +312,93 @@ func _dress(path: Dictionary) -> void:
 	rng.seed = _field.world_seed ^ 0xCA7E5
 	var block := Flora._mesh_of(BLOCK) as ArrayMesh
 	var near := MeshLods.reduced(block, 1500)
-	var box := near.get_aabb()
-	var count := 0
-	# THE LIPS: down each side from the mouth to a little past where it goes
-	# under, a block every metre and a half to three, of all sizes, leaning, its
-	# inner side over the cut; and now and then a second behind it, lower down,
-	# so the edge is a broken bank of rock and not a row.
-	for side: float in [-1.0, 1.0]:
-		var d := rng.randf_range(-1.5, 0.0)
-		while d <= _covered_from + 1.0:
-			var i := _step_at(along, d)
-			var right := Vector3(-way[i].y, 0.0, way[i].x)
-			var ahead := Vector3(way[i].x, 0.0, way[i].y)
-			var size := rng.randf_range(0.3, 0.72) * lerpf(1.0, 1.25, clampf(d / maxf(_covered_from, 1.0), 0.0, 1.0))
-			for row in (2 if rng.randf() < 0.45 else 1):
-				var sz := size * (1.0 if row == 0 else rng.randf_range(0.55, 0.85))
-				var half := box.size.x * 0.5 * sz
-				var out := wide[i] * IslandField.CAVE_HOLE_SHARE + half * (0.45 if row == 0 else 1.6) + rng.randf_range(-0.15, 0.35)
-				var w := at[i] + right * side * out + ahead * rng.randf_range(-0.6, 0.6)
-				var g := _ground(Vector2(w.x, w.z), at[i].y)
-				var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3(1, 0, 0), rng.randf_range(-0.3, 0.3)) \
-						* Basis(Vector3(0, 0, 1), rng.randf_range(-0.3, 0.3))
-				b = b.scaled(Vector3(sz * rng.randf_range(0.85, 1.2), sz * rng.randf_range(0.45, 0.9), sz * rng.randf_range(0.85, 1.2)))
-				# (Sunk: its middle a little under the ground, its foot well into it.)
-				var sink := rng.randf_range(0.12, 0.3) + (0.12 if row == 1 else 0.0)
-				var t := Transform3D(b, Vector3(w.x, g - box.get_center().y * b.get_scale().y - box.size.y * b.get_scale().y * sink, w.z))
-				_rock(near, t, _ground_kind(w.x, w.z))
-				count += 1
-			d += rng.randf_range(1.5, 3.0)
-	# THE BROW: where it goes under, a front rank of blocks over the far edge of
-	# the cut (its ragged end is under them), hanging a little into the opening
-	# as a lintel; and a bigger rank behind and above them, the face of rock the
-	# way in goes into.
-	var u := _step_at(along, _covered_from)
+	_box = near.get_aabb()
+	_blocks.clear()
+	var under := _covered_from
+	var wall_from := under - IslandField.CAVE_HEADWALL
+	var u := _step_at(along, under)
 	var right := Vector3(-way[u].y, 0.0, way[u].x)
 	var ahead := Vector3(way[u].x, 0.0, way[u].y)
-	var roof := at[u].y + tall[u]
-	var ranks := [[[-1.45, -0.5, 0.5, 1.45], -0.9, 0.3, Vector2(0.7, 0.95)], [[-1.1, 0.05, 1.2], 2.2, 3.8, Vector2(0.95, 1.25)]]
-	for rank: Array in ranks:
-		for s: float in rank[0]:
-			var size := rng.randf_range((rank[3] as Vector2).x, (rank[3] as Vector2).y)
-			var w := at[u] + right * (s * wide[u] * rng.randf_range(0.95, 1.15)) + ahead * rng.randf_range(float(rank[1]), float(rank[2]))
-			var g := maxf(_ground(Vector2(w.x, w.z), roof), roof + 0.2)
-			var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3(1, 0, 0), rng.randf_range(-0.12, 0.12))
-			b = b.scaled(Vector3(size, size * rng.randf_range(0.7, 1.0), size))
-			var foot := box.position.y * b.get_scale().y
-			_rock(near, Transform3D(b, Vector3(w.x, g - foot - 1.2 * size, w.z)), _ground_kind(w.x, w.z))
-			count += 1
+	var floor_u := at[u].y
+	var roof := floor_u + tall[u]
+	var across := atan2(-right.z, right.x)      # a block's long side across the way
+	var lean := func(by: float) -> Basis:
+		return Basis(Vector3(1, 0, 0), rng.randf_range(-by, by)) * Basis(Vector3(0, 0, 1), rng.randf_range(-by, by))
+	# THE FRAME. A jamb either side, standing from under the floor to over the
+	# roof, its inner face at the tunnel's wall; and a long lintel across them.
+	for side: float in [-1.0, 1.0]:
+		var sc := Vector3(rng.randf_range(0.5, 0.62), rng.randf_range(0.66, 0.78), rng.randf_range(0.5, 0.62))
+		var w := at[u] + right * side * (wide[u] * 0.92 + _box.size.x * sc.x * 0.5) - ahead * rng.randf_range(0.7, 1.3)
+		_block(w, floor_u - 1.0, sc, across + rng.randf_range(-0.35, 0.35) + (PI if side > 0.0 else 0.0), lean.call(0.07), true, true)
+	var lsc := Vector3(rng.randf_range(1.15, 1.3), rng.randf_range(0.3, 0.36), rng.randf_range(0.55, 0.65))
+	_block(at[u] - ahead * 0.9 + right * rng.randf_range(-0.4, 0.4), roof - 0.45, lsc, across + rng.randf_range(-0.12, 0.12), lean.call(0.05), true, true)
+	# THE CROWN: bigger blocks over and behind the lintel, sat into the ground
+	# over the roof, and shoulders out to either side on the headwall.
+	for s: float in [-1.1, 0.05, 1.2]:
+		var size := rng.randf_range(0.9, 1.2)
+		var w := at[u] + right * (s * wide[u] * rng.randf_range(0.95, 1.15)) + ahead * rng.randf_range(1.8, 3.6)
+		var g := maxf(_ground(Vector2(w.x, w.z), roof), roof + 0.2)
+		_block(w, g - 1.2 * size, Vector3(size, size * rng.randf_range(0.7, 1.0), size), rng.randf() * TAU, lean.call(0.12), true, true)
+	for side: float in [-1.0, 1.0]:
+		for k in 2:
+			var size := rng.randf_range(0.5, 0.8) * (1.0 - 0.25 * float(k))
+			var w := at[u] + right * side * (wide[u] + 3.2 + 3.0 * float(k) + rng.randf_range(-0.6, 0.6)) - ahead * rng.randf_range(-0.5, 1.6 + 1.5 * float(k))
+			var g := _ground(Vector2(w.x, w.z), roof)
+			_block(w, g - _box.size.y * size * rng.randf_range(0.3, 0.42), Vector3(size * rng.randf_range(0.9, 1.25), size * rng.randf_range(0.6, 0.9), size), rng.randf() * TAU, lean.call(0.2), true, true)
+	# THE BANKS' OUTCROPS: thick and big by the headwall, fewer and smaller up
+	# the hollow, none in a row; some with a smaller one beside.
+	for side: float in [-1.0, 1.0]:
+		var d := rng.randf_range(-2.5, -0.5)
+		while d < wall_from:
+			var share := clampf(d / maxf(wall_from, 1.0), 0.0, 1.0)      # 0 at the top of the hollow, 1 by the headwall
+			var i := _step_at(along, d)
+			var r := Vector3(-way[i].y, 0.0, way[i].x)
+			var f := Vector3(way[i].x, 0.0, way[i].y)
+			var deep := maxf((path["ground"] as PackedFloat32Array)[i] - at[i].y, 0.0)
+			var bank := IslandField.CAVE_BANK.x + IslandField.CAVE_BANK.y * deep
+			for k in (2 if rng.randf() < 0.4 else 1):
+				var size := rng.randf_range(0.22, 0.4) * lerpf(0.8, 1.6, share) * (1.0 if k == 0 else rng.randf_range(0.4, 0.65))
+				var w := at[i] + r * side * (wide[i] * 0.85 + bank * rng.randf_range(0.12, 0.75) + _box.size.x * size * 0.3) + f * rng.randf_range(-0.8, 0.8)
+				var g := _ground(Vector2(w.x, w.z), at[i].y)
+				_block(w, g - _box.size.y * size * rng.randf_range(0.28, 0.45), Vector3(size * rng.randf_range(0.85, 1.3), size * rng.randf_range(0.45, 0.85), size * rng.randf_range(0.85, 1.3)),
+						rng.randf() * TAU, lean.call(0.3), true, true)
+			d += rng.randf_range(1.6, 3.4) * lerpf(1.5, 0.75, share)
+	# THE STEPPING STONES: flat slabs sunk in the floor, from out in the grass
+	# before the hollow, down its ramp, over where the ground's floor becomes the
+	# cave's and on into the dark; laid to the floor's own slope, to one side and
+	# the other. (Not solid: they are a hand proud of the floor, which is.) And
+	# rubble beside them, thickest at the mouth.
+	var d := rng.randf_range(-8.0, -7.0)
+	var hand := 1.0
+	var floor_at := func(dd: float, off: Vector3) -> float:
+		var i := _step_at(along, dd)
+		var p := at[i] + off
+		return _ground(Vector2(p.x, p.z), at[i].y) if dd < wall_from - 0.5 else at[i].y
+	while d < under + 7.0:
+		var i := _step_at(along, d)
+		var r := Vector3(-way[i].y, 0.0, way[i].x)
+		var f := Vector3(way[i].x, 0.0, way[i].y)
+		var off := r * (hand * rng.randf_range(0.35, 1.0)) + (at[0] - f * (along[0] - d) - at[i] if d < along[0] else Vector3.ZERO)
+		off.y = 0.0
+		var sc := Vector3(rng.randf_range(0.26, 0.46), rng.randf_range(0.07, 0.1), rng.randf_range(0.26, 0.46))
+		if d < 0.0:
+			sc *= Vector3(0.8, 1.0, 0.8)
+		var y0: float = floor_at.call(d, off)
+		var rise: float = (float(floor_at.call(d + 1.0, off)) - float(floor_at.call(d - 1.0, off))) * 0.5
+		var tilt := Basis(Quaternion(Vector3.UP, (Vector3.UP - f * clampf(rise, -0.6, 0.6)).normalized()))
+		_block(at[i] + off, y0 + rng.randf_range(0.07, 0.15), sc, rng.randf() * TAU, tilt * (lean.call(0.04) as Basis), false)
+		# (Rubble by it: more of it the nearer the mouth.)
+		var near_mouth := 1.0 - clampf(absf(d - wall_from) / 9.0, 0.0, 1.0)
+		for k in int(round(rng.randf_range(0.0, 1.4) + 2.2 * near_mouth)):
+			var size := rng.randf_range(0.05, 0.13)
+			var ro := r * rng.randf_range(-1.0, 1.0) * (wide[i] * 0.8 + (2.5 if d < wall_from else -0.4)) + f * rng.randf_range(-1.0, 1.0) + Vector3(off.x, 0.0, off.z) * (1.0 if d < along[0] else 0.0)
+			var ry: float = floor_at.call(d, ro)
+			_block(at[i] + ro, ry - _box.size.y * size * rng.randf_range(0.3, 0.5), Vector3(size * rng.randf_range(0.8, 1.4), size * rng.randf_range(0.5, 1.0), size * rng.randf_range(0.8, 1.4)),
+					rng.randf() * TAU, lean.call(0.4), false, true)
+		hand = -hand
+		d += rng.randf_range(1.5, 2.3)
+	_blocks_out(near, at[u])
+	var count := _blocks.size()
 	# AND BEHIND IT, THE CLIFF: a buttress either side, turned to face out of the cave.
 	var kit_names := ["cliff_buttress_a", "cliff_buttress_b"]
 	for side: float in [-1.0, 1.0]:
@@ -304,7 +414,7 @@ func _dress(path: Dictionary) -> void:
 		var b := face.scaled(Vector3.ONE * scale)
 		_rock(kit, Transform3D(b, Vector3(w.x, g - kb.position.y * scale - kb.size.y * scale * 0.45, w.z)), _ground_kind(w.x, w.z))
 		count += 1
-	print("[cave] %d m of tunnel, open for the first %.0f m; %d rocks round its mouth" % [int(along[along.size() - 1] - along[0]), _covered_from, count])
+	print("[cave] %d m of tunnel, under the ground from %.0f m in; %d rocks round its mouth" % [int(along[along.size() - 1] - along[0]), _covered_from, count])
 
 
 ## LAMPS in the dark: a pale cold glow where the chamber is, and fainter ones on

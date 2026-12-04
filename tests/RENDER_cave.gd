@@ -2,8 +2,9 @@ extends SceneTree
 
 # THE CAVE in the whole world: from out in front, at its mouth, down in it at the
 # bend, in the chamber looking back, and from above. Then WALKED: stood on the
-# ground in the trench (where the ground is cut away) and on the tunnel's floor
-# deep in, the player lands on the cave's floor and stays on it.
+# ramp of the hollow before the mouth and on the tunnel's floor deep in, the
+# player lands on the floor and stays on it; and walked from the ramp in
+# through the mouth, the player gets under the ground (nothing bars the way).
 #
 #   godot --path . --script res://tests/RENDER_cave.gd -- --out=/some/folder
 
@@ -74,7 +75,7 @@ func _process(_dt: float) -> bool:
 			_off = cave.position
 			_check("there is a cave", not _path.is_empty() and cave.get_child_count() > 2)
 			# Out in front of its mouth, looking in.
-			_view(_at(0, 3.0) - _way(0) * 15.0 + Vector3.UP * 7.0, _at(8, 0.0))
+			_view(_at(0, 1.7) - _way(0) * 9.0, _at(12, 1.5))
 			_step = 0
 			_wait = 260
 		return false
@@ -86,11 +87,11 @@ func _process(_dt: float) -> bool:
 		0:
 			_shot("0_front")
 			var side := _way(0).cross(Vector3.UP)
-			_view(_at(0, 4.0) - _way(0) * 12.0 + side * 10.0 + Vector3.UP * 3.0, _at(8, 0.5))
+			_view(_at(0, 4.0) - _way(0) * 6.0 + side * 12.0 + Vector3.UP * 2.0, _at(9, 0.5))
 			_wait = 60
 		1:
 			_shot("1_quarter")
-			_view(_at(3, 1.7), _at(16, 1.2))
+			_view(_at(5, 1.7), _at(16, 1.2))
 			_wait = 60
 		2:
 			_shot("2_mouth")
@@ -106,11 +107,11 @@ func _process(_dt: float) -> bool:
 			_wait = 60
 		5:
 			_shot("5_looking_out")
-			_view(_at(8, 30.0) - _way(8) * 14.0, _at(10, 0.0))
+			_view(_at(8, 22.0) - _way(8) * 16.0, _at(10, 0.0))
 			_wait = 60
 		6:
 			_shot("6_above")
-			# WALKED: dropped onto the trench, where the ground is cut away.
+			# WALKED: dropped onto the ramp of the hollow (the ground's own).
 			explorer.flying = false
 			_from = _at(4, 0.0)
 			explorer.global_position = _from + Vector3.UP * 1.0
@@ -118,7 +119,7 @@ func _process(_dt: float) -> bool:
 			_wait = 150
 		7:
 			var y: float = explorer.global_position.y
-			_check("dropped in the trench, the player stands on the cave's floor (not the cut ground)",
+			_check("dropped on the ramp, the player stands on the ground at the cave floor's height",
 					absf(y - _from.y) < 0.8, "(%.2f over the floor)" % (y - _from.y))
 			_from = _at(int(n * 0.6), 0.0)
 			explorer.global_position = _from + Vector3.UP * 1.0
@@ -127,6 +128,27 @@ func _process(_dt: float) -> bool:
 		8:
 			var y: float = explorer.global_position.y
 			_check("deep in, the player stands on the tunnel's floor", absf(y - _from.y) < 0.8, "(%.2f over the floor)" % (y - _from.y))
+			# WALKED IN: from the ramp, facing along the way, forward held.
+			var cam := root.get_camera_3d()
+			_from = _at(3, 0.0)
+			explorer.global_position = _from + Vector3.UP * 0.5
+			explorer.velocity = Vector3.ZERO
+			var d := _at(14, 0.0) - _from
+			explorer.rotation = Vector3(0.0, atan2(-d.x, -d.z), 0.0)
+			cam.rotation.x = 0.0
+			Input.action_press(&"wv_forward")
+			_wait = 420
+		9:
+			Input.action_release(&"wv_forward")
+			var p: Vector3 = explorer.global_position
+			var field: IslandField = _scene.get_node("GaiaSphere").call(&"get_field")
+			var w := field.cave_where(p.x - _off.x, p.z - _off.z)
+			var al: PackedFloat32Array = _path["along"]
+			var got := al[clampi(int(w.y), 0, al.size() - 1)]
+			var over := field.height_at(p.x - _off.x, p.z - _off.z) - (p.y - _off.y)
+			_check("walked in from the ramp, the player is through the mouth and under the ground",
+					got > float(_path["under"]) + 3.0 and over > 2.0, "(%.0f m in, %.1f m of ground overhead)" % [got, over])
+			_shot("7_walked_in")
 			print("cave: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
 			return true
 	_step += 1

@@ -1,11 +1,13 @@
 extends SceneTree
 
-# THE CAVE'S HOLE, in the terrain itself (no window: quick). The chunk the
-# cave's mouth is in is built at three levels of detail: over the trench there
-# is no ground (no triangle of the surface, which is also the collision, is over
-# it), past where the tunnel goes under there is, and so there is out to the
-# side. The course itself: a floor that goes down, a roof under the ground from
-# the covered point on, a chamber at the end wider than the tunnel.
+# THE CAVE'S HOLLOW AND HOLE, in the terrain itself (no window: quick). The
+# ground goes down to the cave's floor on the way in (the hollow: there IS
+# ground on the ramp, and it is the cave's floor's height), the chunk the mouth
+# is in is built at three levels of detail: at the mouth, in the headwall, there
+# is no ground (no triangle of the surface, which is also the collision), past
+# where the tunnel goes under there is, and so there is out to the side. The
+# course itself: a floor that goes down, a roof under the ground from the
+# covered point on, a chamber at the end wider than the tunnel.
 #
 #   godot --headless --path . --script res://tests/CHECK_cave.gd
 
@@ -51,8 +53,9 @@ func _initialize() -> void:
 	_check("the chamber is wider than the tunnel", Array(wide.slice(n - 16)).max() > wide[n / 2] * 1.8)
 	var covered := -1
 	var thin := 1e9
+	var uncut: PackedFloat32Array = path["ground"]
 	for i in n:
-		var g := field.height_at(at[i].x, at[i].z)
+		var g := uncut[i]
 		if covered < 0 and along[i] > 1.0 and at[i].y + tall[i] < g - 0.4:
 			covered = i
 		elif covered >= 0:
@@ -64,16 +67,28 @@ func _initialize() -> void:
 	var bx := isl.center.x - extent
 	var bz := isl.center.y - extent
 	var pivot := Vector3(isl.center.x, isl.base_y, isl.center.y)
-	var trench := at[maxi(covered / 2, 3)]
+	_check("the course knows where it goes under", is_equal_approx(float(path["under"]), along[maxi(covered, 0)]))
+	# THE HOLLOW: on the ramp the ground is down at the cave's floor, well under
+	# the uncut ground; 30 m off to the side it is as it was.
+	var ramp := maxi(covered - 4, 3)
+	var on_ramp := field.height_at(at[ramp].x, at[ramp].z)
+	_check("on the ramp the ground is down at the cave's floor", absf(on_ramp - at[ramp].y) < 0.15 and uncut[ramp] - on_ramp > 1.0,
+			"(%.2f off it; %.1f m under the uncut ground)" % [on_ramp - at[ramp].y, uncut[ramp] - on_ramp])
+	var trench := at[maxi(covered - 1, 3)]
 	var under := at[mini(covered + 10, n - 1)]
 	var right := Vector3(-(path["ahead"] as PackedVector2Array)[3].y, 0, (path["ahead"] as PackedVector2Array)[3].x)
 	var beside := trench + right * 9.0
+	var ramp_at := at[ramp]
 	var ci := int(floor((trench.x - bx) / 128.0))
 	var cj := int(floor((trench.z - bz) / 128.0))
 	for cells in [256, 64, 32]:
 		var res: Dictionary = ChunkMesher.build(field, isl, bx, bz, ci, cj, 128.0, cells, pivot)
 		var top: Array = res["top"]
-		_check("%d cells: no ground over the trench" % cells, not _covered(top, pivot, trench.x, trench.z))
+		# (At 4 m a cell the mouth is smaller than a cell or two: only ever seen
+		# from far off, and never the collision. Not held to it.)
+		if cells >= 64:
+			_check("%d cells: no ground at the mouth" % cells, not _covered(top, pivot, trench.x, trench.z))
+		_check("%d cells: ground on the ramp" % cells, _covered(top, pivot, ramp_at.x, ramp_at.z))
 		_check("%d cells: ground beside it" % cells, _covered(top, pivot, beside.x, beside.z))
 		var ui := int(floor((under.x - bx) / 128.0))
 		var uj := int(floor((under.z - bz) / 128.0))

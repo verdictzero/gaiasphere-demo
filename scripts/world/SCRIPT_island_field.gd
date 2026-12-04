@@ -2767,6 +2767,13 @@ const CAVE_TALL := [Vector2(-5, 5.0), Vector2(0, 5.0), Vector2(8, 4.2), Vector2(
 ## ground runs on over the tunnel's wall: no gap, under the rocks).
 const CAVE_HOLE_SHARE := 0.8
 var _cave: Dictionary = {}
+var _cave_busy := false      # its course is being laid: the ground is asked for uncut
+## THE HOLLOW the way in lies in (the user: "make cave entrances natural subtle
+## transitions"): how far before where the tunnel goes under the ground's own
+## face (the headwall) starts to stand up, m; and how wide the hollow's banks
+## are, m and m a metre of depth.
+const CAVE_HEADWALL := 1.6
+const CAVE_BANK := Vector2(2.0, 1.5)
 
 
 static func _cave_table(table: Array, along: float) -> float:
@@ -2788,12 +2795,13 @@ static func _cave_table(table: Array, along: float) -> float:
 ## cave. The ground it is cut from is asked of `height_at`, which knows nothing
 ## of the cave: no loop.
 func cave_path() -> Dictionary:
-	if not cave_enabled:
+	if not cave_enabled or _cave_busy:
 		return {}
 	if not _cave.is_empty():
 		return _cave
 	if not _ready:
 		prepare()
+	_cave_busy = true
 	var ahead := Vector2.from_angle(deg_to_rad(cave_heading_deg))
 	var right := Vector2(-ahead.y, ahead.x)
 	var h0 := height_at(cave_at.x, cave_at.y, 0.0)
@@ -2802,6 +2810,7 @@ func cave_path() -> Dictionary:
 	var wide := PackedFloat32Array()
 	var tall := PackedFloat32Array()
 	var along := PackedFloat32Array()
+	var ground := PackedFloat32Array()      # the uncut ground over each step
 	var lo := 1e9
 	var box := Rect2(cave_at, Vector2.ZERO)
 	var pts := CAVE_COURSE
@@ -2835,13 +2844,14 @@ func cave_path() -> Dictionary:
 		# eases down into the trench from there: so its edge covers where the
 		# ground is cut, and the way in is a step onto it, not a ragged drop.
 		if d < 6.0:
-			var lip := height_at(w.x, w.y, h0) + 0.06
+			var lip := height_at(w.x, w.y, h0)
 			floor_y = lip if d <= 1.0 else lerpf(lip, minf(floor_y, lip), smoothstep(1.0, 6.0, d))
 		at.append(Vector3(w.x, floor_y, w.y))
 		along.append(d)
 		wide.append(_cave_table(CAVE_BORE, d))
 		tall.append(_cave_table(CAVE_TALL, d))
 		lo = minf(lo, floor_y)
+		ground.append(height_at(w.x, w.y, h0))
 		box = box.expand(w)
 	# Its way at each step, and the end closed off round (a dome as wide as it is).
 	var n := at.size()
@@ -2856,8 +2866,67 @@ func cave_path() -> Dictionary:
 			var u := sqrt(maxf(1.0 - pow(1.0 - left / r, 2.0), 0.0))
 			wide[i] = r * u
 			tall[i] = tall[i] * maxf(u, 0.0)
-	_cave = {"at": at, "ahead": way, "wide": wide, "tall": tall, "along": along, "box": box.grow(10.0), "floor": lo, "mouth": h0}
+	# Where its roof first goes under the (uncut) ground: the hollow's headwall.
+	var under := end
+	for i in n:
+		if along[i] > 1.0 and at[i].y + tall[i] < ground[i] - 0.4:
+			under = along[i]
+			break
+	_cave = {"at": at, "ahead": way, "wide": wide, "tall": tall, "along": along, "ground": ground, "under": under,
+			"box": box.grow(16.0), "floor": lo, "mouth": h0}
+	_cave_busy = false
 	return _cave
+
+
+## THE HOLLOW THE WAY IN LIES IN. The ground itself goes down to the cave's
+## floor on the way to its mouth: a ramp as wide as the tunnel, banks either
+## side that widen with its depth, and a headwall where the tunnel goes under
+## (the ground standing back up to itself over `CAVE_HEADWALL` metres). A height
+## field can hold all of that, so the only thing cut out of it is the mouth in
+## the headwall (`cave_hole`). Vector3(lift (down: negative), wear 0..1 (bare
+## earth: no turf), rock 0..1 (its steep faces)) for the ground `h` at a point.
+func cave_dell(x: float, z: float, h: float) -> Vector3:
+	if not cave_enabled or _cave_busy:
+		return Vector3.ZERO
+	var w := cave_where(x, z)
+	if w.y < 0.0:
+		return Vector3.ZERO
+	var c := _cave
+	var i := mini(int(w.y), (c["at"] as PackedVector3Array).size() - 2)
+	var t := w.y - float(i)
+	var along := lerpf((c["along"] as PackedFloat32Array)[i], (c["along"] as PackedFloat32Array)[i + 1], t)
+	var under: float = c["under"]
+	if along >= under:
+		return Vector3.ZERO
+	var floor_y := lerpf((c["at"] as PackedVector3Array)[i].y, (c["at"] as PackedVector3Array)[i + 1].y, t)
+	var half := lerpf((c["wide"] as PackedFloat32Array)[i], (c["wide"] as PackedFloat32Array)[i + 1], t)
+	var deep := maxf(lerpf((c["ground"] as PackedFloat32Array)[i], (c["ground"] as PackedFloat32Array)[i + 1], t) - floor_y, 0.0)
+	# (Its edge is not a ruled line: the banks wander in and out a little.)
+	var side := w.x + (sin(x * 0.83 + z * 0.37) + sin(z * 1.21 - x * 0.29)) * 0.45 * smoothstep(half * 0.8, half + 2.0, w.x)
+	var bank := CAVE_BANK.x + CAVE_BANK.y * deep
+	var wl := 1.0 - smoothstep(half * 0.85, half * 0.85 + bank, side)
+	var wa := 1.0 - smoothstep(under - CAVE_HEADWALL, under, along)
+	var k := wl * wa
+	if k <= 0.0:
+		return Vector3.ZERO
+	var cut := maxf(h - floor_y, 0.0)
+	# Wear: bare where it is cut at all deep, turf where it only dips. Rock: its
+	# steep faces (the middle of a bank, the headwall), by how much they drop.
+	var steep := cut * 4.0 * k * (1.0 - k)
+	return Vector3(-cut * k, smoothstep(0.03, 0.5, k) * smoothstep(0.1, 0.9, cut),
+			smoothstep(1.0, 2.6, steep) * 0.85)
+
+
+## The ground's make-up (`splat_weights`) with the hollow's wear on it.
+func cave_ground(w: Color, dell: Vector3) -> Color:
+	if dell.y <= 0.0:
+		return w
+	var out := w
+	out.r = lerpf(w.r, 0.0, dell.y)
+	out.g = lerpf(w.g, 1.0 - dell.z, dell.y)
+	out.b = lerpf(w.b, dell.z, dell.y)
+	out.a = lerpf(w.a, 0.0, dell.y)
+	return out
 
 
 ## Where a point is against the cave's course: [lateral metres from its middle,
@@ -2882,11 +2951,11 @@ func cave_where(x: float, z: float) -> Vector2:
 	return Vector2(best, where)
 
 
-## THE HOLE IN THE GROUND over the cave's trench: a point (`x`, `z`, the ground
-## `h` there) is cut away where it is within the hole's share of the cave's
-## width and the cave's roof stands above it (a little under the ground: the
-## roof is not drawn through it). Past the trench, where the roof is under the
-## ground, the ground runs on over the tunnel.
+## THE HOLE IN THE GROUND: the cave's mouth, in the hollow's headwall. A point
+## (`x`, `z`, the ground `h` there, hollow and all: a cell's lowest corner) is cut away where it is
+## within the hole's share of the cave's width, from where the headwall starts
+## to stand up to a little past where the tunnel is under, and the cave's roof
+## stands above it. Past that the ground runs on over the tunnel.
 func cave_hole(x: float, z: float, h: float) -> bool:
 	var w := cave_where(x, z)
 	if w.y < 0.0:
@@ -2895,7 +2964,8 @@ func cave_hole(x: float, z: float, h: float) -> bool:
 	var i := mini(int(w.y), (c["at"] as PackedVector3Array).size() - 2)
 	var t := w.y - float(i)
 	var along := lerpf((c["along"] as PackedFloat32Array)[i], (c["along"] as PackedFloat32Array)[i + 1], t)
-	if along < 0.5:
+	var under: float = c["under"]
+	if along < under - CAVE_HEADWALL - 1.0 or along > under + 4.0:
 		return false
 	var half := lerpf((c["wide"] as PackedFloat32Array)[i], (c["wide"] as PackedFloat32Array)[i + 1], t)
 	if w.x > half * CAVE_HOLE_SHARE:
@@ -7356,8 +7426,10 @@ func sample(x: float, z: float) -> Dictionary:
 	var cr := crater_at(x, z, mask, crater, h)
 	var divot := divot_for(owner)
 	var dv := divot_at(x, z, mask, divot, h)
-	var w := splat_weights(base_slope, convexity, sand, mask, flat, kind, forest,
-			cr.y, dv.y, ruin_wear(x, z, ru.y))
+	var dell := cave_dell(x, z, h)
+	dv.x += dell.x
+	var w := cave_ground(splat_weights(base_slope, convexity, sand, mask, flat, kind, forest,
+			cr.y, dv.y, ruin_wear(x, z, ru.y)), dell)
 	# The flows: a river's ground (`FlowTerrain.info`), and a cone's own ground.
 	var flows := flows_for(owner)
 	var lv: Array = [0.0, 0.0, 0.0, 0.0]
@@ -7381,7 +7453,7 @@ func sample(x: float, z: float) -> Dictionary:
 	# hillside's slope, the bank would be a wall you can see and roll straight up.
 	var slope := base_slope
 	if sand_possible(flat, kind) or crater_near(x, z, crater, d) \
-			or divot_near(x, z, divot, d):
+			or divot_near(x, z, divot, d) or dell.x < 0.0 or cave_near(x, z, 12.0):
 		var sx0 := _sand_surface(x - d, z, islands, owner, zones, base_slope, crater, divot,
 				ruin)
 		var sx1 := _sand_surface(x + d, z, islands, owner, zones, base_slope, crater, divot,
@@ -7478,7 +7550,7 @@ func _sand_surface(x: float, z: float, islands: Array, owner: Island,
 	# The landform first, exactly as `sample` builds its centre — see there.
 	h += ruin_at(x, z, m, ruin, h).x
 	return surface_height(h, sand_at(x, z, m, slope, flat, zi[0], zi[3]),
-			crater_at(x, z, m, crater).x, divot_at(x, z, m, divot).x)
+			crater_at(x, z, m, crater).x, divot_at(x, z, m, divot).x + cave_dell(x, z, h).x)
 
 
 ## Convenience: surface height at a point, or `fallback` over the void.

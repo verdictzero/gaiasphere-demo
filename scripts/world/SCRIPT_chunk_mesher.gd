@@ -356,6 +356,9 @@ static func build(field: IslandField, isl: IslandField.Island, base_x: float,
 			# see `IslandField.divot_at` for why it is a Vector3 anyway.
 			var dv := field.divot_at(wx, wz, m, divot, h) if divot != null \
 					else Vector3.ZERO
+			# And the hollow the cave's way in lies in (IslandField.cave_dell).
+			var dell := field.cave_dell(wx, wz, h) if field.cave_enabled else Vector3.ZERO
+			dv.x += dell.x
 
 			gheight[k] = field.surface_height(h, sand, cr.x, dv.x)
 
@@ -413,7 +416,7 @@ static func build(field: IslandField, isl: IslandField.Island, base_x: float,
 			# flat, its bank is a 2.9 m face with no shading on it at the one
 			# range it is ever looked at from.
 			var do_divot := divot != null and field.divot_near(wx, wz, divot, d)
-			if do_sand or do_crater or do_divot:
+			if do_sand or do_crater or do_divot or (field.cave_enabled and field.cave_near(wx, wz, 12.0 + d)):
 				var sx0 := _feature_height(field, hx0, gx[gi - r], wz, gmask[kx0],
 						slope, gflat[kx0], gkind[kx0], gend[kx0], crater, divot, do_sand)
 				var sx1 := _feature_height(field, hx1, gx[gi + r], wz, gmask[kx1],
@@ -430,8 +433,8 @@ static func build(field: IslandField, isl: IslandField.Island, base_x: float,
 			var rw := 0.0
 			if not gruin.is_empty():
 				rw = field.ruin_wear(wx, wz, gruin[k])
-			gcolor[k] = field.splat_weights(slope, conv, sand, m, flat, kind, forest,
-					cr.y, dv.y, rw)
+			gcolor[k] = field.cave_ground(field.splat_weights(slope, conv, sand, m, flat, kind, forest,
+					cr.y, dv.y, rw), dell)
 			if flows != null:
 				gcolor[k] = flows.splat(gcolor[k], slope, glcone[k], glband[k], glalong[k])
 				gcolor[k] = flows.crash_splat(wx, wz, gcolor[k])
@@ -587,14 +590,16 @@ static func build(field: IslandField, isl: IslandField.Island, base_x: float,
 			var k00 := (lj + r) * g + (li + r)
 			var corners := [k00, k00 + 1, k00 + 1 + g, k00 + g]
 			if caved:
-				var mid_h := 0.0
+				# (Its LOWEST corner: a cell left in has every corner over the cave's
+				# roof, so none of the ground hangs down into the mouth.)
+				var low_h := 1e9
 				var land := 0
 				for k: int in corners:
 					if gmask[k] > 0.0:
-						mid_h += gheight[k]
+						low_h = minf(low_h, gheight[k])
 						land += 1
 				if land == 4 and field.cave_hole((gx[k00 % g] + gx[(k00 + 1) % g]) * 0.5,
-						(gz[k00 / g] + gz[(k00 + g) / g]) * 0.5, mid_h * 0.25):
+						(gz[k00 / g] + gz[(k00 + g) / g]) * 0.5, low_h):
 					continue
 
 			poly_p.clear()
@@ -726,7 +731,7 @@ static func _feature_height(field: IslandField, base_h: float, x: float, z: floa
 	var sand := field.sand_at(x, z, mask, slope, flat, kind, end_d) if do_sand else 0.0
 	return field.surface_height(base_h, sand,
 			field.crater_at(x, z, mask, crater, base_h).x,
-			field.divot_at(x, z, mask, divot, base_h).x)
+			field.divot_at(x, z, mask, divot, base_h).x + field.cave_dell(x, z, base_h).x)
 
 
 # Pre-sand terrain height at an arbitrary point — the off-grid neighbour lookup
