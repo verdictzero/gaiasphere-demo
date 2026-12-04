@@ -15,7 +15,8 @@ the article share their plates' pictures.
 AND THE NEW EQUIPMENT on the same plates (the pump unit, the battery unit and
 the junction box, the water tank: univ_pump.glb, univ_battery.glb,
 univ_junction.glb, univ_tank.glb; the fusion reactor, univ_reactor.glb; and the
-magic reactor with its lightning globe, univ_magic.glb). These
+magic reactor with its lightning globe, univ_magic.glb; the cooling unit,
+univ_cooler.glb). These
 keep THE STAND each is modelled on (textured, this time), and are moved so that
 each stands about its own middle (the battery was made at one corner of its
 four stands, the junction box seven metres off). As handed over each was over
@@ -59,9 +60,14 @@ FILES = {
                             + ["univ_reactor_frame_normal", "univ_reactor_frame_basecolor", "univ_reactor_frame_orm"] + PLATES
                             + ["univ_reactor_core_basecolor", "univ_reactor_core_orm", "univ_reactor_ring_basecolor",
                                "univ_reactor_ring_orm", "univ_reactor_coil_basecolor", "univ_reactor_coil_orm"]),
+    # THE COOLING UNIT (the user: "steam goes to this, and water is returned
+    # from this"): radiator panels, a blower on top, a valve body, on two stands.
+    "univ_cooling_unit": ("univ_cooler", ["univ_radiator_normal", "univ_radiator_basecolor", "univ_radiator_orm", "univ_blower_normal",
+                                          "univ_blower_basecolor", "univ_blower_orm", "univ_valve_normal", "univ_valve_basecolor",
+                                          "univ_valve_orm", "univ_cube_normal", "univ_cube_basecolor", "univ_cube_orm"] + PLATES + STAND),
 }
 # The new equipment: it keeps its stand, and is moved by this much to stand about its own middle.
-MOVED = {"univ_magic": (0.0, 0.0, 0.0), "univ_reactor": (0.0, 0.0, 0.0), "univ_pump": (0.0, 0.0, 0.0), "univ_tank": (0.0, 0.0, 0.0), "univ_battery": (-1.0, 0.0, 1.0), "univ_junction": (0.0, 0.0, -7.0)}
+MOVED = {"univ_magic": (0.0, 0.0, 0.0), "univ_reactor": (0.0, 0.0, 0.0), "univ_pump": (0.0, 0.0, 0.0), "univ_tank": (0.0, 0.0, 0.0), "univ_battery": (-1.0, 0.0, 1.0), "univ_junction": (0.0, 0.0, -7.0), "univ_cooler": (-1.0, 0.0, 0.0)}
 QUALITY = 84
 
 

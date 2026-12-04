@@ -43,6 +43,7 @@ const ITEMS := {
 	"univ_pump": {"name": "Pump Unit", "icon": "res://assets/ui/item_univ_pump.png"},
 	"univ_battery": {"name": "Battery Unit", "icon": "res://assets/ui/item_univ_battery.png"},
 	"univ_tank": {"name": "Tank Unit", "icon": "res://assets/ui/item_univ_tank.png"},
+	"univ_cooler": {"name": "Cooling Unit", "icon": "res://assets/ui/item_univ_cooler.png"},
 	"univ_junction": {"name": "Junction Unit", "icon": "res://assets/ui/item_univ_junction.png"},
 	"uc_power": {"name": "Power Line", "icon": "res://assets/ui/item_uc_power.png"},
 	"uc_steam": {"name": "Steam Line", "icon": "res://assets/ui/item_uc_steam.png"},
@@ -67,6 +68,7 @@ const RECIPES := [
 	# old system of pumps wires etc now" and "re-populate the powerwater etc
 	# with the new pieces"). The first kit and the laser turret are gone.
 	{"makes": "univ_reactor", "tab": 1, "needs": {"log": 10, "stone": 30}},
+	{"makes": "univ_cooler", "tab": 1, "needs": {"log": 6, "stone": 18}},
 	{"makes": "univ_battery", "tab": 1, "needs": {"log": 6, "stone": 16}},
 	{"makes": "univ_junction", "tab": 1, "needs": {"log": 2, "stone": 6}},
 	{"makes": "uc_power", "tab": 1, "needs": {"log": 1, "stone": 1}},

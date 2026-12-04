@@ -68,6 +68,18 @@ extends Node3D
 @export var fusion_coolant := 4.0       # litres a second a running fusion reactor wants
 @export var battery_kw := 5.0           # what a battery unit gives, and takes charging
 @export var tank_gives := 6.0           # litres a second a tank unit gives, emptying
+## THE COOLING UNIT (the user: "steam goes to this, and water is returned from
+## this, you have to hook one of these up to a reactor to actually have it cool,
+## it uses water up, only returns a small amount, you can chain them together to
+## increase cooling efficiency"). Each one condensing gives back `cooler_returns`
+## litres a second of the reactor's `fusion_coolant` (so it still needs water
+## from outside), takes `cooler_takes` of steam, and each in a reactor's steam
+## line brings what it runs at down by `cooler_keeps` of what is left above
+## `reactor_runs_at`: one alone runs it hot (`reactor_one_cooler`), more cooler.
+@export var cooler_returns := 0.6
+@export var cooler_takes := 4.0
+@export var cooler_keeps := 0.55
+@export var reactor_one_cooler := 1200.0
 const UNITS := {"u_power": "kW", "u_water": "L/s", "u_steam": "kg/s", "u_waste": "kg/s"}
 
 
@@ -99,6 +111,12 @@ func budget(key: String, parts: Array = []) -> Vector2:
 						supply += battery_kw
 					if dev.fill < 1.0:
 						demand += battery_kw
+			"univ_cooler":
+				if dev.state == "condensing":
+					if key == "u_water":
+						supply += cooler_returns
+					if key == "u_steam":
+						demand += cooler_takes
 			"univ_tank":
 				if key == "u_water":
 					if dev.state == "draining":
@@ -204,6 +222,14 @@ const KINDS := {
 			[Vector3(2.0, 2.506, 3.25), Vector3(0, 0, 1), "in"], [Vector3(-2.0, 2.506, -3.25), Vector3(0, 0, -1), "in"],
 			[Vector3(-3.25, 2.506, -2.0), Vector3(-1, 0, 0), "out"], [Vector3(3.25, 2.506, 2.0), Vector3(1, 0, 0), "out"],
 			[Vector3(-2.0, 2.506, 3.25), Vector3(0, 0, 1), "out"], [Vector3(2.0, 2.506, -3.25), Vector3(0, 0, -1), "out"]]},
+	#   THE COOLING UNIT  STEAM reaching its input is condensed: it gives back a
+	#                     little WATER from its output (`cooler_returns`), and
+	#                     passes the steam on, so a second one after it in the
+	#                     steam line cools as well. A FUSION REACTOR IS ONLY
+	#                     COOLED when its steam reaches at least one (`_coolers_of`);
+	#                     each more in the line cools it further.
+	"univ_cooler": {"name": "COOLING UNIT", "stand": 0.0, "box": [Vector3(2.0, 3.0, 3.0), Vector3(0, 1.5, 0)],
+		"plates": [[Vector3(-2.25, 3.006, 0), Vector3(-1, 0, 0), "in"], [Vector3(2.25, 3.006, 0), Vector3(1, 0, 0), "out"]]},
 	"univ_junction": {"name": "JUNCTION UNIT", "stand": 0.0, "box": [Vector3(1.25, 2.5, 1.25), Vector3(0, 1.25, 0)],
 		"plates": [[Vector3(0, 3.006, 1.25), Vector3(0, 0, 1), "in"], [Vector3(-1.25, 3.006, 0), Vector3(-1, 0, 0), "out"],
 			[Vector3(0, 3.006, -1.25), Vector3(0, 0, -1), "out"], [Vector3(1.25, 3.006, 0), Vector3(1, 0, 0), "out"]]},
@@ -230,6 +256,8 @@ class Dev extends RefCounted:
 	var temp := 20.0              # the fusion reactor: its temperature, degrees
 	var steam: Array = []         # ... the jets of steam it lets off, near its limit
 	var hot: Array = []           # ... its meshes, that glow with its heat
+	var cooling := 0              # ... the cooling units its steam reaches
+	var vapor: Node3D             # a cooling unit: the vapour off its top, condensing
 
 
 ## A line: its two ends (each {"dev", "socket"}, or {"hand"}, or {"at"} lying
@@ -752,16 +780,19 @@ func _univ(dt: float) -> void:
 		var reaching := "nothing reaching it" if passing.is_empty() else "passing " + ", ".join(passing).to_lower()
 		match dev.kind:
 			"univ_reactor":
-				var cooled := dev.has.has("u_water")
+				# (Cooled only with water reaching it AND a cooling unit taking its steam.)
+				dev.cooling = _coolers_of(dev) if dev.has.has("u_water") else 0
+				var cooled := dev.cooling > 0
 				if dev.on:
-					var target := reactor_runs_at if cooled else reactor_melts_at * 1.25
+					var target := reactor_runs_at + (reactor_one_cooler - reactor_runs_at) * pow(cooler_keeps, dev.cooling - 1) if cooled else reactor_melts_at * 1.25
 					dev.temp = move_toward(dev.temp, target, (reactor_heats if target > dev.temp else reactor_cools) * dt)
 				else:
 					dev.temp = move_toward(dev.temp, 20.0, reactor_cools * 0.4 * dt)
 				dev.state = "off" if not dev.on else ("running" if cooled else ("about to go" if dev.temp > reactor_melts_at * 0.75 else "overheating"))
 				dev.note = {"off": "off" if dev.temp < 60.0 else "off   ·   cooling down, %d°" % int(dev.temp),
 					"running": "giving power, steam and waste   ·   %d°" % int(dev.temp),
-					"overheating": "OVERHEATING: %d°, no coolant water" % int(dev.temp),
+					"overheating": ("OVERHEATING: %d°, no coolant water" if not dev.has.has("u_water")
+						else "OVERHEATING: %d°, no cooling unit on its steam") % int(dev.temp),
 					"about to go": "ABOUT TO GO: %d°" % int(dev.temp)}[dev.state]
 				if dev.temp >= reactor_melts_at:
 					gone_up.append(dev)
@@ -790,6 +821,9 @@ func _univ(dt: float) -> void:
 			"univ_junction":
 				dev.state = "on"
 				dev.note = reaching
+			"univ_cooler":
+				dev.state = "condensing" if dev.has.has("u_steam") else "idle"
+				dev.note = "condensing steam   ·   giving back %.1f L/s of water" % cooler_returns if dev.state == "condensing" else "no steam reaching it"
 			"univ_magic":
 				dev.note = "a source of power, steam, waste and water"
 				dev.state = "on"
@@ -815,7 +849,33 @@ func _univ_makes(dev: Dev, reaching: Dictionary) -> Dictionary:
 		"univ_tank":
 			if dev.fill > 0.0:
 				return {"u_water": true}
+		"univ_cooler":
+			if reaching.has("u_steam"):
+				return {"u_water": true}
 	return {}
+
+
+## How many cooling units a fusion reactor's steam reaches: along steam lines
+## from its outputs, into parts by their inputs and on out of theirs (a chain of
+## them, or through junctions), each counted once.
+func _coolers_of(reactor: Dev) -> int:
+	var seen := {reactor: true}
+	var edge: Array = [reactor]
+	var n := 0
+	while not edge.is_empty():
+		var from: Dev = edge.pop_back()
+		for socket: Dictionary in from.sockets:
+			var line: Variant = socket["cable"]
+			if line == null or String(socket.get("role", "")) != "out" or String(socket["medium"]) != "u_steam":
+				continue
+			for end: Dictionary in (line as Line).ends:
+				var to: Variant = end.get("dev")
+				if to == null or seen.has(to) or String((to as Dev).sockets[int(end["socket"])].get("role", "")) != "in":
+					continue
+				seen[to] = true
+				edge.append(to)
+				n += 1 if (to as Dev).kind == "univ_cooler" else 0
+	return n
 
 
 ## Is there a `key` line on one of the part's outputs that goes into another part?
@@ -869,6 +929,15 @@ func _univ_show(delta: float) -> void:
 	for dev: Dev in devices:
 		if dev.kind == "univ_reactor":
 			_strain(dev)
+			continue
+		if dev.kind == "univ_cooler":
+			# (Vapour off its top while it condenses; let die away, not cut, when it stops.)
+			var on := dev.state == "condensing"
+			if on and not is_instance_valid(dev.vapor):
+				dev.vapor = Fx.spawn(dev.node, "steam_vent", Vector3(0, 3.1, 0), 1.2)
+			elif not on and is_instance_valid(dev.vapor):
+				Fx.stop(dev.vapor)
+				dev.vapor = null
 			continue
 		if dev.kind == "univ_magic":
 			# (The globe's light flickers with the lightning in it.)
@@ -2599,6 +2668,11 @@ func _draw_meters() -> void:
 		"univ_tank":
 			rows.append(["WATER", "%d%%   ·   %d of %d L   %s" % [int(round(dev.fill * 100.0)), int(dev.fill * tank_litres), int(tank_litres), dev.state.to_upper()], dev.fill, blue])
 			rows.append(["WATER IN", "REACHING IT" if dev.has.has("u_water") else "NONE", -1.0, blue if dev.has.has("u_water") else Color(1, 1, 1, 0.4)])
+		"univ_cooler":
+			var on := dev.state == "condensing"
+			rows.append(["STATE", dev.state.to_upper(), -1.0, green if on else amber])
+			rows.append(["STEAM IN", "%.1f kg/s" % cooler_takes if on else "NONE", 1.0 if on else 0.0, Color(0.9, 0.9, 0.88)])
+			rows.append(["WATER BACK", "%.1f L/s" % (cooler_returns if on else 0.0), cooler_returns / fusion_coolant if on else 0.0, blue])
 		"univ_junction":
 			rows.append(["PORTS", "%d of %d in use" % [_in_use(dev), dev.sockets.size()], float(_in_use(dev)) / float(dev.sockets.size()), blue])
 			for key: String in UNIV:
@@ -2653,6 +2727,10 @@ func _draw_meters() -> void:
 			if pumps > 0:
 				rows.append(["PUMPS", "%d OF %d PUMPING" % [pumping, pumps], float(pumping) / float(pumps), blue])
 			rows.append(["COOLANT", "WATER REACHING IT" if dev.has.has("u_water") else "NONE", -1.0, blue if dev.has.has("u_water") else red])
+			var cools := _coolers_of(dev)
+			rows.append(["COOLING", ("%d UNIT%s   ·   RUNS AT %d°" % [cools, "" if cools == 1 else "S",
+					int(reactor_runs_at + (reactor_one_cooler - reactor_runs_at) * pow(cooler_keeps, cools - 1))]) if cools > 0 else "NO COOLING UNIT",
+					-1.0, blue if cools > 0 else red])
 			rows.append(["GIVING", ("POWER  STEAM  WASTE" if dev.has.has("u_water") else "POWER") if dev.on else "NOTHING", -1.0, green])
 	var row_h := 40.0 * k
 	var tall := (58.0 + float(rows.size()) * 40.0 + 14.0) * k

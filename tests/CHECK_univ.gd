@@ -137,7 +137,7 @@ func _reactor() -> void:
 	var r := _power.set_down("univ_reactor", Transform3D(Basis(), Vector3(-112, 0, 0)))
 	var cell := _power.set_down("univ_battery", Transform3D(Basis(), Vector3(-112, 0, 8)))
 	var store := _power.set_down("univ_tank", Transform3D(Basis(), Vector3(-112, 0, -8)))
-	var vent := _power.set_down("univ_tank", Transform3D(Basis(), Vector3(-118, 0, 0)))
+	var vent := _power.set_down("univ_cooler", Transform3D(Basis(), Vector3(-118, 0, 0)))
 	_power.set_process(false)
 	var outs := 0
 	for sock: Dictionary in r.sockets:
@@ -162,10 +162,11 @@ func _reactor() -> void:
 	_line("u_water", box, store)
 	_line("u_water", store, r)
 	_run(2.0)
-	_check("with water reaching it (through a tank), steam as well", r.state == "running" and vent.has.has("u_steam"), "(%s)" % r.note)
+	_check("with water reaching it (through a tank), steam as well, into a cooling unit: it runs", r.state == "running" and vent.has.has("u_steam")
+			and vent.state == "condensing" and r.cooling == 1, "(%s)" % r.note)
 	# OVERHEATING: with its coolant cut off it heats, and goes up.
-	_run(20.0)
-	_check("cooled, it runs at its working heat", r.state == "running" and is_equal_approx(r.temp, _power.reactor_runs_at), "(%d°)" % int(r.temp))
+	_run(30.0)
+	_check("cooled by one unit, it runs hot", r.state == "running" and is_equal_approx(r.temp, _power.reactor_one_cooler), "(%d°)" % int(r.temp))
 	for sock: Dictionary in r.sockets:
 		if sock["cable"] != null and (sock["cable"] as Power.Line).kind == "u_water":
 			_power.coil(sock["cable"])
