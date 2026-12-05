@@ -398,7 +398,7 @@ func _walls_in(made: Array, pieces: Array, origin: Vector3, took: int) -> void:
 			mmi.material_override = mat
 			mmi.position = origin + (piece[0] as Vector3)
 			# (Its last level is whichever is the last it has.)
-			var last := level == 2 or piece[2 + level] == mesh
+			var last: bool = level == 2 or piece[2 + level] == mesh
 			mmi.visibility_range_begin = LOD_AT[level]
 			mmi.visibility_range_end = LOD_AT[3] if last else LOD_AT[level + 1]
 			mmi.visibility_range_begin_margin = 0.0 if level == 0 else LOD_MARGIN
