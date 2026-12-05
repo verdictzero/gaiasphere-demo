@@ -16,7 +16,8 @@ AND THE NEW EQUIPMENT on the same plates (the pump unit, the battery unit and
 the junction box, the water tank: univ_pump.glb, univ_battery.glb,
 univ_junction.glb, univ_tank.glb; the fusion reactor, univ_reactor.glb; and the
 magic reactor with its lightning globe, univ_magic.glb; the cooling unit,
-univ_cooler.glb; the multi cooker, univ_cooker.glb). These
+univ_cooler.glb; the multi cooker, univ_cooker.glb; the CIWS turret,
+univ_ciws.glb). These
 keep THE STAND each is modelled on (textured, this time), and are moved so that
 each stands about its own middle (the battery was made at one corner of its
 four stands, the junction box seven metres off). As handed over each was over
@@ -68,9 +69,16 @@ FILES = {
     # THE MULTI COOKER (the user: "make this a thing, takes power as an input,
     # cooks food"): a box of an oven on one stand, one plate in on its side.
     "univ_multi_cooker": ("univ_cooker", PLATES[:2] + ["univ_cooker_normal", "univ_cooker_basecolor", "univ_cooker_orm"] + STAND),
+    # THE CIWS TURRET, level 1 (the user: "import it, we'll make it function
+    # later"): on one stand, a plate in and out, a platform, and over it the
+    # turret (the user: "the floating sphere is the turret, the purple lens is
+    # the emitter"): the node `ciws_turret`, a ball about its own middle.
+    "univ_ciws_turret_lvl1": ("univ_ciws", ["univ_ciws_platform_normal", "univ_ciws_platform_basecolor", "univ_ciws_platform_orm",
+                                            "univ_ciws_turret_normal", "univ_ciws_turret_basecolor", "univ_ciws_turret_orm",
+                                            "univ_cube_normal", "univ_cube_basecolor", "univ_cube_orm"] + PLATES + STAND),
 }
 # The new equipment: it keeps its stand, and is moved by this much to stand about its own middle.
-MOVED = {"univ_magic": (0.0, 0.0, 0.0), "univ_reactor": (0.0, 0.0, 0.0), "univ_pump": (0.0, 0.0, 0.0), "univ_tank": (0.0, 0.0, 0.0), "univ_battery": (-1.0, 0.0, 1.0), "univ_junction": (0.0, 0.0, -7.0), "univ_cooler": (-1.0, 0.0, 0.0), "univ_cooker": (0.0, 0.0, 0.0)}
+MOVED = {"univ_magic": (0.0, 0.0, 0.0), "univ_reactor": (0.0, 0.0, 0.0), "univ_pump": (0.0, 0.0, 0.0), "univ_tank": (0.0, 0.0, 0.0), "univ_battery": (-1.0, 0.0, 1.0), "univ_junction": (0.0, 0.0, -7.0), "univ_cooler": (-1.0, 0.0, 0.0), "univ_cooker": (0.0, 0.0, 0.0), "univ_ciws": (0.0, 0.0, 0.0)}
 QUALITY = 84
 
 
