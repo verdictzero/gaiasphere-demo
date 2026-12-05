@@ -69,6 +69,15 @@ var _covered_from := 0.0     # how far in the roof first goes under the ground
 var _thread: Thread
 ## Its walls are in (they are made on a thread: some seconds the first time).
 var built := false
+## THE SURFACE, NOT DRAWN FROM DEEP IN. Its rocks and plants reach down through
+## the terrain's occluder, so nothing hid them from below (1.9 of the 2.5 million
+## faces drawn in the Great Cavern, and as many again in the sun's shadows).
+## More than `deep_under` metres below the mouth, in the cave, they are hidden.
+## The ground itself stays: it is what keeps the sun out.
+@export var surface_paths: Array[NodePath] = [^"../CliffRocks", ^"../Flora", ^"../Understory", ^"../BerryBushes"]
+@export var deep_under := 13.0
+var deep := false
+var _tick := 0
 var _box := AABB()           # the cliff block's
 var _blocks: Array = []      # [Transform3D (world), ground kind, solid]
 
@@ -191,7 +200,15 @@ static func _walls(field: IslandField, origin: Vector3, cell: float, roughness: 
 	var vert_of := {}
 	var vals := PackedFloat32Array()
 	vals.resize(8)
+	# (Every cell that touches a point of air: the lattice is only filled a
+	# little way past the air, so a cell of the wall can have its own corner
+	# outside it. Left out, such cells were holes in the wall.)
+	var cells := {}
 	for key: int in grid:
+		if float(grid[key]) < 0.0:
+			for c in 8:
+				cells[key - int(corner[c])] = true
+	for key: int in cells:
 		var air := 0
 		for c in 8:
 			var v := float(grid.get(key + int(corner[c]), 9.0))
@@ -215,8 +232,18 @@ static func _walls(field: IslandField, origin: Vector3, cell: float, roughness: 
 	# that edge, turned to face the air.
 	var idx := PackedInt32Array()
 	var axes := [[KX, KY, KZ, Vector3(1, 0, 0)], [KY, KZ, KX, Vector3(0, 1, 0)], [KZ, KX, KY, Vector3(0, 0, 1)]]
+	# (From every point of the lattice, and from the unfilled points just before a
+	# point of air.)
+	var froms := {}
+	var turned := 0
 	for key: int in grid:
-		var va := float(grid[key])
+		froms[key] = true
+		if float(grid[key]) < 0.0:
+			froms[key - KX] = true
+			froms[key - KY] = true
+			froms[key - KZ] = true
+	for key: int in froms:
+		var va := float(grid.get(key, 9.0))
 		for ax: Array in axes:
 			var vb := float(grid.get(key + int(ax[0]), 9.0))
 			if (va < 0.0) == (vb < 0.0):
@@ -230,14 +257,20 @@ static func _walls(field: IslandField, origin: Vector3, cell: float, roughness: 
 			var i1: int = vert_of[q[1]]
 			var i2: int = vert_of[q[2]]
 			var i3: int = vert_of[q[3]]
-			var nrm := (verts[i1] - verts[i0]).cross(verts[i2] - verts[i0])
 			var to_air: Vector3 = (ax[3] as Vector3) * (1.0 if vb < 0.0 else -1.0)
+			# (The whole quad's way, by its diagonals: one corner of it can be
+			# nearly flat on another, and its faces then faced the rock: holes.)
+			var nrm := (verts[i2] - verts[i0]).cross(verts[i3] - verts[i1])
+			if ((verts[i1] - verts[i0]).cross(verts[i2] - verts[i0]).dot(to_air) < 0.0) != (nrm.dot(to_air) < 0.0):
+				turned += 1
 			# (Godot's front face is clockwise: the normal of (a, b, c) counted
 			# anticlockwise points AWAY from the side it is seen from.)
 			if nrm.dot(to_air) < 0.0:
 				idx.append_array([i0, i1, i2, i0, i2, i3])
 			else:
 				idx.append_array([i0, i2, i1, i0, i3, i2])
+	if turned > 0:
+		print("[cave] %d faces of its walls turned to face the air" % turned)
 	# ROUGH WALLS: every point moved along the wall's own way by 3D noise, the
 	# floors hardly. (The wall's way: the mean of its faces'.)
 	var nrms: Array[Vector3] = []
@@ -291,7 +324,7 @@ static func _walls(field: IslandField, origin: Vector3, cell: float, roughness: 
 ## system and how they are meshed), made and kept if not.
 static func _walls_kept(field: IslandField, origin: Vector3, cell: float, roughness: float) -> Array:
 	var key := var_to_str([field.cave_at, field.cave_heading_deg, field.world_seed, IslandField.CAVE_COURSE, IslandField.CAVE_BORE,
-			IslandField.CAVE_TALL, IslandField.CAVE_SYSTEM, IslandField.CAVE_PILLARS, cell, roughness, origin, LOW_FROM, LOW_FULL, 5]).md5_text()
+			IslandField.CAVE_TALL, IslandField.CAVE_SYSTEM, IslandField.CAVE_PILLARS, cell, roughness, origin, LOW_FROM, LOW_FULL, 6]).md5_text()
 	var file := "user://cave_%s.bin" % key
 	if FileAccess.file_exists(file):
 		var f := FileAccess.open(file, FileAccess.READ)
@@ -381,6 +414,28 @@ func _wall_material() -> Material:
 			if v != null:
 				mat.set_shader_parameter(p, v)
 	return mat
+
+
+func _process(_dt: float) -> void:
+	_tick += 1
+	if _tick % 10 != 0 or _field == null:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var p := cam.global_position - global_position
+	var path := _field.cave_path()
+	var now := false
+	if not path.is_empty() and p.y < (path["at"] as PackedVector3Array)[0].y - deep_under:
+		var floor_y := _field.cave_under(p.x, p.z, 2.0)
+		now = p.y > floor_y - 2.0 and p.y < floor_y + 14.0
+	if now == deep:
+		return
+	deep = now
+	for np in surface_paths:
+		var n := get_node_or_null(np) as Node3D
+		if n != null:
+			n.visible = not deep
 
 
 func _build_walls(field: IslandField, origin: Vector3) -> void:
