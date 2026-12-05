@@ -50,6 +50,11 @@ extends Node3D
 @export_range(0.0, 1.0) var darkness := 0.62
 
 const PIECE := 14.0
+## Where a piece of the walls goes from one level of detail to the next, metres
+## from its middle; past the last it is not drawn at all (it is underground: it
+## is only ever seen from in the cave). And the overlap either side of each.
+const LOD_AT := [0.0, 42.0, 95.0, 240.0]
+const LOD_MARGIN := 4.0
 const BLOCK := "res://assets/cliff_block/cliff_block.glb"
 const KIT := "res://assets/cliff/%s/%s_lod%d.gltf"
 
@@ -296,18 +301,14 @@ static func _walls_kept(field: IslandField, origin: Vector3, cell: float, roughn
 	return made
 
 
-func _build_walls(field: IslandField, origin: Vector3) -> void:
-	var t0 := Time.get_ticks_msec()
-	var made := _walls_kept(field, origin, cell_size, roughness)
-	_walls_in.call_deferred(made, origin, Time.get_ticks_msec() - t0)
-
-
-## The walls made: drawn and solid, in pieces `PIECE` metres a side (a light
-## reaches the pieces near it: the renderer lights a mesh with only so many).
-func _walls_in(made: Array, origin: Vector3, took: int) -> void:
-	if _thread != null:
-		_thread.wait_to_finish()
-		_thread = null
+## THE WALLS IN PIECES, each at three levels of detail (the user: "make sure
+## cave sections have LODs"): [[middle (relative to `origin`), full mesh, a
+## quarter of its faces, a fourteenth], ...]. A piece is what of the surface
+## lies in a cube `PIECE` metres a side (so a light reaches the pieces near it:
+## the renderer lights a mesh with only so many, and what is behind the camera
+## or the rock is not drawn). The simplifier does not move a piece's border, so
+## two pieces at different levels still meet.
+static func _pieces(made: Array) -> Array:
 	var verts: PackedVector3Array = made[0]
 	var idx: PackedInt32Array = made[1]
 	var cols: PackedColorArray = made[2]
@@ -328,15 +329,10 @@ func _walls_in(made: Array, origin: Vector3, took: int) -> void:
 		if not pieces.has(pk):
 			pieces[pk] = []
 		(pieces[pk] as Array).append_array([idx[t], idx[t + 1], idx[t + 2]])
-	var mat := _rock_mat.duplicate() as Material
-	if mat is ShaderMaterial:
-		(mat as ShaderMaterial).set_shader_parameter(&"cave_dark", darkness)
-	var faces := PackedVector3Array()
-	faces.resize(idx.size())
-	for i in idx.size():
-		faces[i] = verts[idx[i]]
+	var out: Array = []
 	for pk: Vector3i in pieces:
 		var pidx: Array = pieces[pk]
+		var middle := (Vector3(pk) + Vector3.ONE * 0.5) * PIECE
 		var remap := {}
 		var pv := PackedVector3Array()
 		var pn := PackedVector3Array()
@@ -345,7 +341,7 @@ func _walls_in(made: Array, origin: Vector3, took: int) -> void:
 		for i: int in pidx:
 			if not remap.has(i):
 				remap[i] = pv.size()
-				pv.append(verts[i])
+				pv.append(verts[i] - middle)
 				pn.append(nrms[i].normalized())
 				pc.append(cols[i])
 			pi.append(remap[i])
@@ -357,22 +353,63 @@ func _walls_in(made: Array, origin: Vector3, took: int) -> void:
 		arrays[Mesh.ARRAY_INDEX] = pi
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		# One instance in a MultiMesh: the rock material reads what ground is on
-		# its tops from the instance's custom data. The floor is earth.
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_custom_data = true
-		mm.mesh = mesh
-		mm.instance_count = 1
-		mm.set_instance_transform(0, Transform3D.IDENTITY)
-		mm.set_instance_custom_data(0, Color(0.0, 0.0, 1.0, 0.0))
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = "Walls_%d_%d_%d" % [pk.x, pk.y, pk.z]
-		mmi.multimesh = mm
-		mmi.material_override = mat
-		mmi.position = origin
-		add_child(mmi)
+		var faces := pi.size() / 3
+		out.append([middle, mesh, MeshLods.reduced(mesh, maxi(faces / 4, 12)), MeshLods.reduced(mesh, maxi(faces / 14, 8))])
+	return out
+
+
+func _build_walls(field: IslandField, origin: Vector3) -> void:
+	var t0 := Time.get_ticks_msec()
+	var made := _walls_kept(field, origin, cell_size, roughness)
+	var pieces := _pieces(made)
+	_walls_in.call_deferred(made, pieces, origin, Time.get_ticks_msec() - t0)
+
+
+## The walls made: drawn (each piece's three levels, handed over by distance,
+## and none at all from far off) and solid.
+func _walls_in(made: Array, pieces: Array, origin: Vector3, took: int) -> void:
+	if _thread != null:
+		_thread.wait_to_finish()
+		_thread = null
+	var verts: PackedVector3Array = made[0]
+	var idx: PackedInt32Array = made[1]
+	var mat := _rock_mat.duplicate() as Material
+	if mat is ShaderMaterial:
+		(mat as ShaderMaterial).set_shader_parameter(&"cave_dark", darkness)
+	var drawn := [0, 0, 0]
+	for piece: Array in pieces:
+		for level in 3:
+			var mesh: ArrayMesh = piece[1 + level]
+			if level > 0 and mesh == piece[level]:
+				continue           # (too few faces to take any out: the level before serves)
+			drawn[level] += mesh.surface_get_array_index_len(0) / 3
+			# One instance in a MultiMesh: the rock material reads what ground is
+			# on its tops from the instance's custom data. The floor is earth.
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_custom_data = true
+			mm.mesh = mesh
+			mm.instance_count = 1
+			mm.set_instance_transform(0, Transform3D.IDENTITY)
+			mm.set_instance_custom_data(0, Color(0.0, 0.0, 1.0, 0.0))
+			var mmi := MultiMeshInstance3D.new()
+			mmi.name = "Walls_%d_%d" % [get_child_count(), level]
+			mmi.multimesh = mm
+			mmi.material_override = mat
+			mmi.position = origin + (piece[0] as Vector3)
+			# (Its last level is whichever is the last it has.)
+			var last := level == 2 or piece[2 + level] == mesh
+			mmi.visibility_range_begin = LOD_AT[level]
+			mmi.visibility_range_end = LOD_AT[3] if last else LOD_AT[level + 1]
+			mmi.visibility_range_begin_margin = 0.0 if level == 0 else LOD_MARGIN
+			mmi.visibility_range_end_margin = LOD_MARGIN
+			mmi.set_meta(&"cave_level", level)
+			add_child(mmi)
 	# SOLID: its own faces, both sides (nothing falls out through a back face).
+	var faces := PackedVector3Array()
+	faces.resize(idx.size())
+	for i in idx.size():
+		faces[i] = verts[idx[i]]
 	var shape := ConcavePolygonShape3D.new()
 	shape.set_faces(faces)
 	shape.backface_collision = true
@@ -384,7 +421,7 @@ func _walls_in(made: Array, origin: Vector3, took: int) -> void:
 	body.position = origin
 	add_child(body)
 	built = true
-	print("[cave] its walls: %d points, %d faces, in %d pieces (%d ms)" % [verts.size(), idx.size() / 3, pieces.size(), took])
+	print("[cave] its walls: %d faces in %d pieces (%d and %d at the further levels), %d ms" % [drawn[0], pieces.size(), drawn[1], drawn[2], took])
 
 
 func _exit_tree() -> void:
@@ -618,6 +655,9 @@ func _lamps(path: Dictionary) -> void:
 		lamp.light_energy = float(spot[1])
 		lamp.omni_range = float(spot[2])
 		lamp.shadow_enabled = false
+		lamp.distance_fade_enabled = true
+		lamp.distance_fade_begin = 120.0
+		lamp.distance_fade_length = 30.0
 		lamp.position = at[i] + Vector3.UP * tall[i] * 0.7
 		add_child(lamp)
 	for spot: Array in IslandField.CAVE_LAMPS:
@@ -626,6 +666,9 @@ func _lamps(path: Dictionary) -> void:
 		lamp.light_energy = float(spot[4])
 		lamp.omni_range = float(spot[5])
 		lamp.shadow_enabled = false
+		lamp.distance_fade_enabled = true
+		lamp.distance_fade_begin = 120.0
+		lamp.distance_fade_length = 30.0
 		lamp.position = _field.cave_point(spot[0], spot[1], spot[2]) + Vector3.UP * float(spot[3])
 		add_child(lamp)
 

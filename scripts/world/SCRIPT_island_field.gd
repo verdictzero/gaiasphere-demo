@@ -2977,17 +2977,24 @@ func cave_system() -> Array:
 	return _cave_sys
 
 
-## The lowest cave floor within `spare` metres (XZ) of a point, any passage; INF with none.
-func cave_under(x: float, z: float, spare: float) -> float:
+## The lowest cave floor within `spare` metres (XZ) of a point, any passage; INF
+## with none. With `shallow`, only of the way in where its roof is within that
+## many metres of the (uncut) ground: where the cave is NEAR THE SURFACE.
+func cave_under(x: float, z: float, spare: float, shallow := -1.0) -> float:
 	var lo := INF
 	var p := Vector2(x, z)
 	var sys := cave_system()
 	if sys.is_empty() or not _cave_sys_box.grow(spare).has_point(p):
 		return lo
+	var uncut: PackedFloat32Array = _cave["ground"]
 	for pas: Dictionary in sys:
 		var at: PackedVector3Array = pas["at"]
 		var wide: PackedFloat32Array = pas["wide"]
+		if shallow >= 0.0 and pas != sys[0]:
+			break          # (past the way in it is all deep: CHECK_cave holds it to that)
 		for i in at.size():
+			if shallow >= 0.0 and at[i].y + (pas["tall"] as PackedFloat32Array)[i] < uncut[i] - shallow:
+				continue
 			var r := wide[i] + spare
 			if absf(at[i].x - x) < r and absf(at[i].z - z) < r and Vector2(at[i].x, at[i].z).distance_squared_to(p) < r * r:
 				lo = minf(lo, at[i].y)

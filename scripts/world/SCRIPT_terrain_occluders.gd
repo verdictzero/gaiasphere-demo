@@ -14,6 +14,8 @@ extends Node3D
 @export var sink := 1.5
 
 const PATCH := 8
+## The cave is near the surface where its roof is within this of the ground.
+const CAVE_SHALLOW := 9.0
 
 
 func _ready() -> void:
@@ -27,6 +29,26 @@ func _ready() -> void:
 	thread.start(_build.bind(field.clone(), thread))
 
 
+## How high the occluder is at a point of its grid: the lowest ground near it
+## and a little lower. THE CAVE (the user: "make sure ... occluded terrain is
+## culled"): where its way in is near the surface the occluder goes down under
+## its floor, so it does not cut through the tunnel; over all the rest of the
+## cave, which is deep, the occluder stays up under the ground. So from the
+## surface the cave is behind it and is not drawn, and FROM IN THE CAVE THE
+## GROUND, AND EVERYTHING ON IT, IS BEHIND IT AND IS NOT DRAWN (an occluder
+## hides from both its sides), but for what is seen out through the mouth.
+static func point_height(field: IslandField, wx: float, wz: float, grid: float, sink: float) -> float:
+	var low := 1e9
+	for o in [Vector2.ZERO, Vector2(grid, 0) * 0.5, Vector2(-grid, 0) * 0.5, Vector2(0, grid) * 0.5, Vector2(0, -grid) * 0.5]:
+		low = minf(low, field.height_at(wx + o.x, wz + o.y, -1e9))
+	var h := low - sink
+	if field.cave_enabled:
+		var cave_lo := field.cave_under(wx, wz, grid * 1.5, CAVE_SHALLOW)
+		if cave_lo < INF:
+			h = minf(h, cave_lo - 3.0)
+	return h
+
+
 func _build(field: IslandField, thread: Thread) -> void:
 	var isl: Variant = field.island_in_cell(field.hub_cell())
 	var extent := float(field.island_extent(isl))
@@ -37,15 +59,7 @@ func _build(field: IslandField, thread: Thread) -> void:
 		for x in n:
 			var wx := float(x) * grid - extent
 			var wz := float(z) * grid - extent
-			var low := 1e9
-			for o in [Vector2.ZERO, Vector2(grid, 0) * 0.5, Vector2(-grid, 0) * 0.5, Vector2(0, grid) * 0.5, Vector2(0, -grid) * 0.5]:
-				low = minf(low, field.height_at(wx + o.x, wz + o.y, -1e9))
-			h[z * n + x] = low - sink
-			# (Under the cave, below its floors: it is not to cut through a passage.)
-			if field.cave_enabled:
-				var cave_lo := field.cave_under(wx, wz, grid * 1.5)
-				if cave_lo < INF:
-					h[z * n + x] = minf(h[z * n + x], cave_lo - 3.0)
+			h[z * n + x] = point_height(field, wx, wz, grid, sink)
 	var patches: Array = []
 	for pz in range(0, n - 1, PATCH):
 		for px in range(0, n - 1, PATCH):
