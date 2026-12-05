@@ -15,7 +15,7 @@ extends Node3D
 
 const PATCH := 8
 ## The cave is near the surface where its roof is within this of the ground.
-const CAVE_SHALLOW := 9.0
+const CAVE_SHALLOW := 14.0
 
 
 func _ready() -> void:
@@ -30,23 +30,24 @@ func _ready() -> void:
 
 
 ## How high the occluder is at a point of its grid: the lowest ground near it
-## and a little lower. THE CAVE (the user: "make sure ... occluded terrain is
-## culled"): where its way in is near the surface the occluder goes down under
-## its floor, so it does not cut through the tunnel; over all the rest of the
-## cave, which is deep, the occluder stays up under the ground. So from the
-## surface the cave is behind it and is not drawn, and FROM IN THE CAVE THE
-## GROUND, AND EVERYTHING ON IT, IS BEHIND IT AND IS NOT DRAWN (an occluder
-## hides from both its sides), but for what is seen out through the mouth.
+## and a little lower.
 static func point_height(field: IslandField, wx: float, wz: float, grid: float, sink: float) -> float:
 	var low := 1e9
 	for o in [Vector2.ZERO, Vector2(grid, 0) * 0.5, Vector2(-grid, 0) * 0.5, Vector2(0, grid) * 0.5, Vector2(0, -grid) * 0.5]:
 		low = minf(low, field.height_at(wx + o.x, wz + o.y, -1e9))
-	var h := low - sink
-	if field.cave_enabled:
-		var cave_lo := field.cave_under(wx, wz, grid * 1.5, CAVE_SHALLOW)
-		if cave_lo < INF:
-			h = minf(h, cave_lo - 3.0)
-	return h
+	return low - sink
+
+
+## THE CAVE (the user: "make sure ... occluded terrain is culled"). Is the
+## square of the occluder with its corner at (x0, z0) LEFT OUT: where the cave's
+## way in is near the surface, the occluder would cut through the tunnel, so
+## there is a hole in it there. Over all the rest of the cave, which is deep,
+## the occluder is whole, up under the ground: from the surface the cave is
+## behind it and is not drawn, and FROM IN THE CAVE THE GROUND, AND EVERYTHING
+## ON IT, IS BEHIND IT AND IS NOT DRAWN (an occluder hides from both its sides),
+## but for what is seen out through that hole, over the mouth.
+static func left_out(field: IslandField, x0: float, z0: float, grid: float) -> bool:
+	return field.cave_enabled and field.cave_shallow_in(Rect2(x0, z0, grid, grid), 6.0, CAVE_SHALLOW)
 
 
 func _build(field: IslandField, thread: Thread) -> void:
@@ -69,7 +70,7 @@ func _build(field: IslandField, thread: Thread) -> void:
 			for z in range(pz, mini(pz + PATCH, n - 1)):
 				for x in range(px, mini(px + PATCH, n - 1)):
 					var corners := [Vector2i(x, z), Vector2i(x + 1, z), Vector2i(x + 1, z + 1), Vector2i(x, z + 1)]
-					var ok := true
+					var ok := not left_out(field, float(x) * grid - extent, float(z) * grid - extent, grid)
 					for c in corners:
 						if h[c.y * n + c.x] < -1e8:
 							ok = false         # off the island: no occluder here

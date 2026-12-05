@@ -140,27 +140,32 @@ func _initialize() -> void:
 			"(%d pieces)" % pieces.size())
 	_check("each piece at three levels of detail, fewer faces each", count[1] < count[0] * 0.45 and count[2] < count[1] * 0.6,
 			"(%d, %d and %d faces)" % count)
-	# THE OCCLUDER (the coarse ground under the ground): over every deep passage
-	# it is ABOVE the roof (from in there the surface is behind it, and from the
-	# surface the cave is), and where the way in is near the surface it is BELOW
-	# the floor (it does not cut through the tunnel).
+	# THE OCCLUDER (the coarse ground under the ground). Every step of every
+	# passage is under a square of it that is either LEFT OUT (the way in, near
+	# the surface: it would cut through the tunnel) or wholly OVER the roof (from
+	# in there the surface is behind it, and from the surface the cave is). The
+	# mouth is under a hole; the deep rooms are all under whole squares.
 	var occ_grid := 32.0
+	var extent_o := float(field.island_extent(isl))
 	var over_least := 1e9
-	for pi in range(1, sys.size()):
+	var holes := {}
+	var deep_in_hole := 0
+	for pi in sys.size():
 		var pat: PackedVector3Array = sys[pi]["at"]
 		var ptall: PackedFloat32Array = sys[pi]["tall"]
-		for i in range(0, pat.size(), 3):
-			var gx := floorf(pat[i].x / occ_grid) * occ_grid
-			var gz := floorf(pat[i].z / occ_grid) * occ_grid
+		for i in range(0, pat.size(), 2):
+			var gx := floorf((pat[i].x + extent_o) / occ_grid) * occ_grid - extent_o
+			var gz := floorf((pat[i].z + extent_o) / occ_grid) * occ_grid - extent_o
+			if TerrainOccluders.left_out(field, gx, gz, occ_grid):
+				holes[Vector2(gx, gz)] = true
+				deep_in_hole += 1 if pi > 0 else 0
+				continue
 			for c: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]:
 				over_least = minf(over_least, TerrainOccluders.point_height(field, gx + c.x * occ_grid, gz + c.y * occ_grid, occ_grid, 1.5) - pat[i].y - ptall[i])
-	_check("the occluder is over every deep passage's roof", over_least > 1.0, "(%.1f m over it at least)" % over_least)
-	var m := at[covered]
-	var under_most := -1e9
-	var mgx := floorf(m.x / occ_grid) * occ_grid
-	var mgz := floorf(m.z / occ_grid) * occ_grid
-	for c: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]:
-		under_most = maxf(under_most, TerrainOccluders.point_height(field, mgx + c.x * occ_grid, mgz + c.y * occ_grid, occ_grid, 1.5) - m.y)
-	_check("... and under the way in's floor at the mouth", under_most < -1.0, "(%.1f m)" % under_most)
+	_check("the occluder is whole over the roof of all the cave but its way in", over_least > 1.0, "(%.1f m over a roof at least)" % over_least)
+	var mgx := floorf((at[covered].x + extent_o) / occ_grid) * occ_grid - extent_o
+	var mgz := floorf((at[covered].z + extent_o) / occ_grid) * occ_grid - extent_o
+	_check("... with a hole in it over the mouth, a few squares", TerrainOccluders.left_out(field, mgx, mgz, occ_grid) and holes.size() <= 9,
+			"(%d squares left out; %d steps of the deep passages under them)" % [holes.size(), deep_in_hole])
 	print("cave: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
 	quit()

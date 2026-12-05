@@ -354,7 +354,11 @@ static func _pieces(made: Array) -> Array:
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		var faces := pi.size() / 3
-		out.append([middle, mesh, MeshLods.reduced(mesh, maxi(faces / 4, 12)), MeshLods.reduced(mesh, maxi(faces / 14, 8))])
+		# (A piece of a few faces, a corner of a cube the surface only clips, is
+		# left as it is: there is nothing in it to take out.)
+		var mid_mesh: ArrayMesh = MeshLods.reduced(mesh, faces / 4) if faces >= 96 else mesh
+		var far_mesh: ArrayMesh = MeshLods.reduced(mesh, faces / 14) if faces >= 96 else mesh
+		out.append([middle, mesh, mid_mesh, far_mesh])
 	return out
 
 
