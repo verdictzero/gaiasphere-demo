@@ -42,13 +42,14 @@ extends Node3D
 
 @export var world_path: NodePath
 @export var rocks_path: NodePath
-## Points round each ring of the tube.
-@export_range(8, 48) var ring_points := 22
+## The grid its walls are meshed on, metres a cell.
+@export_range(0.3, 1.5) var cell_size := 0.6
 ## How far its walls are pushed in and out, metres.
 @export var roughness := 0.55
 ## How dark the rock deep in is drawn (0: as outside).
 @export_range(0.0, 1.0) var darkness := 0.62
 
+const PIECE := 14.0
 const BLOCK := "res://assets/cliff_block/cliff_block.glb"
 const KIT := "res://assets/cliff/%s/%s_lod%d.gltf"
 
@@ -57,6 +58,9 @@ var _field: IslandField
 var _rock_mat: Material
 var _hulls := {}             # mesh -> ConvexPolygonShape3D
 var _covered_from := 0.0     # how far in the roof first goes under the ground
+var _thread: Thread
+## Its walls are in (they are made on a thread: some seconds the first time).
+var built := false
 var _box := AABB()           # the cliff block's
 var _blocks: Array = []      # [Transform3D (world), ground kind, solid]
 
@@ -79,141 +83,311 @@ func _ready() -> void:
 		var plain := StandardMaterial3D.new()
 		plain.albedo_color = Color(0.45, 0.43, 0.4)
 		_rock_mat = plain
-	_tube(path)
+	_covered_from = float(path["under"])
+	_field.cave_system()
+	_thread = Thread.new()
+	_thread.start(_build_walls.bind(_field.clone(), (path["at"] as PackedVector3Array)[0]))
 	_dress(path)
 	_lamps(path)
 
 
-# ------------------------------------------------------------------ the tube
+# ------------------------------------------------------------------ the rock it is in
 
-## A point of the ring `j` of `count`, in the ring's own frame (x to the right,
-## y up from the floor), for a bore `half` wide and `tall` high; and whether it
-## is on the floor.
-static func _ring(j: int, count: int, half: float, tall: float) -> Array:
-	# An ellipse standing a little into the floor, its foot cut flat: the floor.
-	var a := TAU * float(j) / float(count) - PI * 0.5
-	var cy := tall * 0.45
-	var p := Vector2(cos(a) * half, cy + sin(a) * tall * 0.55)
-	var on_floor := p.y <= 0.0
-	if on_floor:
-		p.y = 0.0
-	return [p, on_floor]
+const KX := 1
+const KY := 1 << 21
+const KZ := 1 << 42
+const KOFF := 1 << 20
 
 
-func _tube(path: Dictionary) -> void:
-	var at: PackedVector3Array = path["at"]
-	var way: PackedVector2Array = path["ahead"]
-	var wide: PackedFloat32Array = path["wide"]
-	var tall: PackedFloat32Array = path["tall"]
-	var along: PackedFloat32Array = path["along"]
+## THE CAVE'S WALLS, all its passages as ONE surface. Every passage is a volume
+## (an arch on a flat floor, swept along its course); the air is all of them
+## together, less the pillars; and the surface between air and rock is meshed
+## from that (surface nets: a point in every cell of a grid the surface passes
+## through, a quad across every grid edge that crosses it). So where passages
+## meet, or a passage opens into a room, there is no join to make: it is one
+## space. Returns [verts (relative to `origin`), indices, colours]. Slow (some
+## seconds): run on a thread, and kept on disk after (`_walls_kept`).
+static func _walls(field: IslandField, origin: Vector3, cell: float, roughness: float) -> Array:
+	var sys := field.cave_system()
+	var way_in: Dictionary = field.cave_path()
+	var grid := {}                 # lattice point -> distance to the surface (under 0: air)
+	var inv := 1.0 / cell
+	var reach := cell * 2.5 + roughness
+	for pas: Dictionary in sys:
+		var at: PackedVector3Array = pas["at"]
+		var wide: PackedFloat32Array = pas["wide"]
+		var tall: PackedFloat32Array = pas["tall"]
+		var i := 0
+		while i < at.size() - 1:
+			# (Two metres a piece in the wide rooms: their pieces lie over each other.)
+			var j := mini(i + (2 if wide[i] > 4.0 else 1), at.size() - 1)
+			var a := at[i] - origin
+			var b := at[j] - origin
+			var ab := b - a
+			var ab2 := maxf(ab.length_squared(), 1e-6)
+			var hw := maxf(wide[i], wide[j])
+			var ht := maxf(tall[i], tall[j])
+			var x0 := int(floor((minf(a.x, b.x) - hw - reach) * inv))
+			var x1 := int(ceil((maxf(a.x, b.x) + hw + reach) * inv))
+			var y0 := int(floor((minf(a.y, b.y) - reach) * inv))
+			var y1 := int(ceil((maxf(a.y, b.y) + ht + reach) * inv))
+			var z0 := int(floor((minf(a.z, b.z) - hw - reach) * inv))
+			var z1 := int(ceil((maxf(a.z, b.z) + hw + reach) * inv))
+			for iz in range(z0, z1 + 1):
+				var pz := float(iz) * cell
+				for ix in range(x0, x1 + 1):
+					var px := float(ix) * cell
+					# (Where it is along this piece: by XZ and the floor's own slope.)
+					var t := clampf(((px - a.x) * ab.x + (pz - a.z) * ab.z) / maxf(ab.x * ab.x + ab.z * ab.z, 1e-6), 0.0, 1.0)
+					var cx := a.x + ab.x * t
+					var cz := a.z + ab.z * t
+					var cy := a.y + ab.y * t
+					var half := lerpf(wide[i], wide[j], t)
+					var high := lerpf(tall[i], tall[j], t)
+					var dh2 := (px - cx) * (px - cx) + (pz - cz) * (pz - cz)
+					if dh2 > (half + reach) * (half + reach):
+						continue
+					var ry := high * 0.55
+					var mid := cy + high * 0.45
+					var small := minf(half, ry)
+					var kxz := (KOFF + ix) + (KOFF + iz) * KZ
+					for iy in range(y0, y1 + 1):
+						var py := float(iy) * cell
+						var dy := (py - mid) / ry
+						var d := maxf((sqrt(dh2 / (half * half) + dy * dy) - 1.0) * small, cy - py)
+						var key := kxz + (KOFF + iy) * KY
+						if d < float(grid.get(key, 9.0)):
+							grid[key] = d
+			i = j
+	# THE PILLARS, left standing: rock again within their girth (it waists a little).
+	for pil: Array in IslandField.CAVE_PILLARS:
+		var c := field.cave_point(pil[0], pil[1], 0.0) - origin
+		var r := float(pil[2]) + reach
+		for iz in range(int(floor((c.z - r) * inv)), int(ceil((c.z + r) * inv)) + 1):
+			for ix in range(int(floor((c.x - r) * inv)), int(ceil((c.x + r) * inv)) + 1):
+				var dist := Vector2(float(ix) * cell - c.x, float(iz) * cell - c.z).length()
+				if dist > r:
+					continue
+				var kxz := (KOFF + ix) + (KOFF + iz) * KZ
+				for iy in range(int(floor((c.y - 60.0) * inv)), int(ceil(c.y * inv))):
+					var key := kxz + (KOFF + iy) * KY
+					if grid.has(key):
+						var girth := float(pil[2]) * (1.0 + 0.25 * sin(float(iy) * cell * 0.9 + float(pil[0])))
+						grid[key] = maxf(float(grid[key]), girth - dist)
+	# A POINT IN EVERY CELL THE SURFACE PASSES THROUGH: the mean of where it
+	# crosses the cell's edges.
+	var corner := [0, KX, KY, KX + KY, KZ, KX + KZ, KY + KZ, KX + KY + KZ]
+	var cpos := [Vector3(0, 0, 0), Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(1, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 1), Vector3(0, 1, 1), Vector3(1, 1, 1)]
+	var edges := [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]
+	var verts := PackedVector3Array()
+	var vert_of := {}
+	var vals := PackedFloat32Array()
+	vals.resize(8)
+	for key: int in grid:
+		var air := 0
+		for c in 8:
+			var v := float(grid.get(key + int(corner[c]), 9.0))
+			vals[c] = v
+			if v < 0.0:
+				air += 1
+		if air == 0 or air == 8:
+			continue
+		var sum := Vector3.ZERO
+		var count := 0
+		for e: Array in edges:
+			var va := vals[e[0]]
+			var vb := vals[e[1]]
+			if (va < 0.0) != (vb < 0.0):
+				sum += (cpos[e[0]] as Vector3).lerp(cpos[e[1]], va / (va - vb))
+				count += 1
+		var base := Vector3(float((key & (KY - 1)) - KOFF), float(((key >> 21) & (KY - 1)) - KOFF), float((key >> 42) - KOFF))
+		vert_of[key] = verts.size()
+		verts.append((base + sum / float(count)) * cell)
+	# A QUAD ACROSS EVERY GRID EDGE THAT CROSSES IT, between the four cells round
+	# that edge, turned to face the air.
+	var idx := PackedInt32Array()
+	var axes := [[KX, KY, KZ, Vector3(1, 0, 0)], [KY, KZ, KX, Vector3(0, 1, 0)], [KZ, KX, KY, Vector3(0, 0, 1)]]
+	for key: int in grid:
+		var va := float(grid[key])
+		for ax: Array in axes:
+			var vb := float(grid.get(key + int(ax[0]), 9.0))
+			if (va < 0.0) == (vb < 0.0):
+				continue
+			var u: int = ax[1]
+			var w: int = ax[2]
+			var q := [key - u - w, key - w, key, key - u]
+			if not (vert_of.has(q[0]) and vert_of.has(q[1]) and vert_of.has(q[2]) and vert_of.has(q[3])):
+				continue
+			var i0: int = vert_of[q[0]]
+			var i1: int = vert_of[q[1]]
+			var i2: int = vert_of[q[2]]
+			var i3: int = vert_of[q[3]]
+			var nrm := (verts[i1] - verts[i0]).cross(verts[i2] - verts[i0])
+			var to_air: Vector3 = (ax[3] as Vector3) * (1.0 if vb < 0.0 else -1.0)
+			# (Godot's front face is clockwise: the normal of (a, b, c) counted
+			# anticlockwise points AWAY from the side it is seen from.)
+			if nrm.dot(to_air) < 0.0:
+				idx.append_array([i0, i1, i2, i0, i2, i3])
+			else:
+				idx.append_array([i0, i2, i1, i0, i3, i2])
+	# ROUGH WALLS: every point moved along the wall's own way by 3D noise, the
+	# floors hardly. (The wall's way: the mean of its faces'.)
+	var nrms: Array[Vector3] = []
+	nrms.resize(verts.size())
+	nrms.fill(Vector3.ZERO)
+	for t in range(0, idx.size(), 3):
+		var n := (verts[idx[t + 2]] - verts[idx[t]]).cross(verts[idx[t + 1]] - verts[idx[t]])
+		nrms[idx[t]] += n
+		nrms[idx[t + 1]] += n
+		nrms[idx[t + 2]] += n
 	var noise := FastNoiseLite.new()
-	noise.seed = _field.world_seed ^ 0xCA7E
+	noise.seed = field.world_seed ^ 0xCA7E
 	noise.frequency = 1.0 / 3.2
 	noise.fractal_octaves = 3
-	var n := at.size()
-	var k := ring_points
-	# Where the roof first goes under the ground (darkness is measured from it).
-	_covered_from = float(path["under"])
-	# It starts a little before the headwall; up to the headwall only what of it
-	# is in the ground is kept (its floor, lying on the ramp's), from there all.
-	var wall_from := _covered_from - IslandField.CAVE_HEADWALL
-	var first := maxi(_step_at(along, wall_from - 4.0) - 1, 0)
-	var verts := PackedVector3Array()
 	var cols := PackedColorArray()
-	var above := PackedByteArray()      # 1: this point stands over the ground
-	for i in n:
-		var right := Vector3(-way[i].y, 0.0, way[i].x)
-		var dark := smoothstep(-1.0, 9.0, along[i] - _covered_from)
-		for j in k:
-			var r: Array = _ring(j, k, maxf(wide[i], 0.05), maxf(tall[i], 0.05))
-			var p: Vector2 = r[0]
-			var w := at[i] + right * p.x + Vector3.UP * p.y
-			var bump := noise.get_noise_3dv(w)
-			if bool(r[1]):
-				w.y += bump * 0.12 + 0.03
-			else:
-				var out := (right * p.x + Vector3.UP * (p.y - tall[i] * 0.45)).normalized()
-				w += out * bump * roughness * clampf(wide[i] / 2.0, 0.0, 1.0)
-			verts.append(w)
-			# r: no wear; g: the sky it sees (less on the roof, deep in); b: how far in.
-			cols.append(Color(1.0, 1.0 - dark * 0.25, dark, 1.0))
-			above.append(1 if i < first or (along[i] < wall_from and w.y > _field.height_at(w.x, w.z, -1e9) + 0.3) else 0)
-	var idx := PackedInt32Array()
-	for i in n - 1:
-		for j in k:
-			var a := i * k + j
-			var b := i * k + (j + 1) % k
-			var c := (i + 1) * k + (j + 1) % k
-			var d := (i + 1) * k + j
-			for tri: Array in [[a, b, c], [a, c, d]]:
-				if above[tri[0]] == 1 and above[tri[1]] == 1 and above[tri[2]] == 1:
-					continue
-				# (Wound to face IN: the inside is what is seen.)
-				idx.append_array([tri[0], tri[2], tri[1]])
-	# A FLANGE round it just inside the mouth, standing out into the ground: what
-	# is seen through any slit between the cut ground's edge and the tube is
-	# rock in shadow, never the sky. (Both faces.)
-	var fl := mini(_step_at(along, _covered_from + 1.0), n - 2)
-	var fright := Vector3(-way[fl].y, 0.0, way[fl].x)
-	for face in 2:
-		var base := verts.size()
-		for j in k:
-			var v := verts[fl * k + j]
-			var r: Array = _ring(j, k, maxf(wide[fl], 0.05), maxf(tall[fl], 0.05))
-			var out := (fright * (r[0] as Vector2).x + Vector3.UP * ((r[0] as Vector2).y - tall[fl] * 0.45)).normalized()
-			verts.append(v)
-			# (Kept UNDER the ground: stood through it, its edge was a row of dark
-			# teeth behind the lintel, seen from above.)
-			var tip := v + out * (0.0 if bool(r[1]) else 3.5)
-			tip.y = maxf(minf(tip.y, _field.height_at(tip.x, tip.z, tip.y) - 0.35), v.y - 3.5)
-			verts.append(tip)
-			cols.append(Color(1.0, 0.8, 0.75, 1.0))
-			cols.append(Color(1.0, 0.8, 0.75, 1.0))
-		for j in k:
-			var a := base + j * 2
-			var b := base + ((j + 1) % k) * 2
-			idx.append_array([a, a + 1, b + 1, a, b + 1, b] if face == 0 else [a, b + 1, a + 1, a, b, b + 1])
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	cols.resize(verts.size())
+	var under := float(way_in["under"])
+	var wall_from := under - IslandField.CAVE_HEADWALL
+	var mouth := (way_in["at"] as PackedVector3Array)[IslandField.cave_step(way_in["along"], under)] - origin
+	var keep := PackedByteArray()
+	keep.resize(verts.size())
 	for v in verts.size():
-		st.set_color(cols[v])
-		st.add_vertex(verts[v] - at[0])
-	for i in idx:
-		st.add_index(i)
-	st.generate_normals()
-	var mesh := st.commit()
-	# One instance in a MultiMesh: the rock material reads what ground is on its
-	# tops from the instance's custom data. The floor is earth.
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_custom_data = true
-	mm.mesh = mesh
-	mm.instance_count = 1
-	mm.set_instance_transform(0, Transform3D.IDENTITY)
-	mm.set_instance_custom_data(0, Color(0.0, 0.0, 1.0, 0.0))
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = "Tube"
-	mmi.multimesh = mm
+		var n := nrms[v].normalized()
+		var world := verts[v] + origin
+		var flat := smoothstep(0.55, 0.9, n.y)
+		verts[v] += n * noise.get_noise_3dv(world) * lerpf(roughness, 0.1, flat)
+		# HOW FAR IN (the dark: 0 at the mouth, 1 from 9 m under on), and at the
+		# mouth, what of it stands out in the open before the headwall: left out.
+		var dark := 1.0
+		keep[v] = 1
+		if Vector2(verts[v].x - mouth.x, verts[v].z - mouth.z).length_squared() < 30.0 * 30.0 and verts[v].y > mouth.y - 6.0:
+			var w := field.cave_where(world.x, world.z)
+			if w.y >= 0.0:
+				var al: PackedFloat32Array = way_in["along"]
+				var si := mini(int(w.y), al.size() - 2)
+				var along := lerpf(al[si], al[si + 1], w.y - float(si))
+				dark = smoothstep(-1.0, 9.0, along - under)
+				if along < wall_from - 4.0 or (along < wall_from and world.y > field.height_at(world.x, world.z, -1e9) + 0.3):
+					keep[v] = 0
+		# r: no wear; g: the sky it sees; b: how far in.
+		cols[v] = Color(1.0, 1.0 - dark * 0.25, dark, 1.0)
+	var kept := PackedInt32Array()
+	for t in range(0, idx.size(), 3):
+		if keep[idx[t]] == 1 or keep[idx[t + 1]] == 1 or keep[idx[t + 2]] == 1:
+			kept.append_array([idx[t], idx[t + 1], idx[t + 2]])
+	return [verts, kept, cols]
+
+
+## The walls, from disk if these very ones were made before (by the course, the
+## system and how they are meshed), made and kept if not.
+static func _walls_kept(field: IslandField, origin: Vector3, cell: float, roughness: float) -> Array:
+	var key := var_to_str([field.cave_at, field.cave_heading_deg, field.world_seed, IslandField.CAVE_COURSE, IslandField.CAVE_BORE,
+			IslandField.CAVE_TALL, IslandField.CAVE_SYSTEM, IslandField.CAVE_PILLARS, cell, roughness, origin, 3]).md5_text()
+	var file := "user://cave_%s.bin" % key
+	if FileAccess.file_exists(file):
+		var f := FileAccess.open(file, FileAccess.READ)
+		var got: Variant = f.get_var() if f != null else null
+		if got is Array and (got as Array).size() == 3:
+			return got
+	var made := _walls(field, origin, cell, roughness)
+	var out := FileAccess.open(file, FileAccess.WRITE)
+	if out != null:
+		out.store_var(made)
+	return made
+
+
+func _build_walls(field: IslandField, origin: Vector3) -> void:
+	var t0 := Time.get_ticks_msec()
+	var made := _walls_kept(field, origin, cell_size, roughness)
+	_walls_in.call_deferred(made, origin, Time.get_ticks_msec() - t0)
+
+
+## The walls made: drawn and solid, in pieces `PIECE` metres a side (a light
+## reaches the pieces near it: the renderer lights a mesh with only so many).
+func _walls_in(made: Array, origin: Vector3, took: int) -> void:
+	if _thread != null:
+		_thread.wait_to_finish()
+		_thread = null
+	var verts: PackedVector3Array = made[0]
+	var idx: PackedInt32Array = made[1]
+	var cols: PackedColorArray = made[2]
+	var nrms := PackedVector3Array()
+	nrms.resize(verts.size())
+	for t in range(0, idx.size(), 3):
+		var n := (verts[idx[t + 2]] - verts[idx[t]]).cross(verts[idx[t + 1]] - verts[idx[t]])
+		nrms[idx[t]] += n
+		nrms[idx[t + 1]] += n
+		nrms[idx[t + 2]] += n
+	var pieces := {}               # Vector3i -> PackedInt32Array
+	for t in range(0, idx.size(), 3):
+		var mid := (verts[idx[t]] + verts[idx[t + 1]] + verts[idx[t + 2]]) / 3.0
+		var pk := Vector3i((mid / PIECE).floor())
+		if not pieces.has(pk):
+			pieces[pk] = PackedInt32Array()
+		(pieces[pk] as PackedInt32Array).append_array([idx[t], idx[t + 1], idx[t + 2]])
 	var mat := _rock_mat.duplicate() as Material
 	if mat is ShaderMaterial:
 		(mat as ShaderMaterial).set_shader_parameter(&"cave_dark", darkness)
-	mmi.material_override = mat
-	mmi.position = at[0]
-	add_child(mmi)
-	# SOLID: its own faces, both sides (nothing falls out through a back face).
 	var faces := PackedVector3Array()
-	for i in idx:
-		faces.append(verts[i] - at[0])
+	faces.resize(idx.size())
+	for i in idx.size():
+		faces[i] = verts[idx[i]]
+	for pk: Vector3i in pieces:
+		var pidx: PackedInt32Array = pieces[pk]
+		var remap := {}
+		var pv := PackedVector3Array()
+		var pn := PackedVector3Array()
+		var pc := PackedColorArray()
+		var pi := PackedInt32Array()
+		for i in pidx:
+			if not remap.has(i):
+				remap[i] = pv.size()
+				pv.append(verts[i])
+				pn.append(nrms[i].normalized())
+				pc.append(cols[i])
+			pi.append(remap[i])
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = pv
+		arrays[Mesh.ARRAY_NORMAL] = pn
+		arrays[Mesh.ARRAY_COLOR] = pc
+		arrays[Mesh.ARRAY_INDEX] = pi
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		# One instance in a MultiMesh: the rock material reads what ground is on
+		# its tops from the instance's custom data. The floor is earth.
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = mesh
+		mm.instance_count = 1
+		mm.set_instance_transform(0, Transform3D.IDENTITY)
+		mm.set_instance_custom_data(0, Color(0.0, 0.0, 1.0, 0.0))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "Walls_%d_%d_%d" % [pk.x, pk.y, pk.z]
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		mmi.position = origin
+		add_child(mmi)
+	# SOLID: its own faces, both sides (nothing falls out through a back face).
 	var shape := ConcavePolygonShape3D.new()
 	shape.set_faces(faces)
 	shape.backface_collision = true
 	var body := StaticBody3D.new()
-	body.name = "TubeSolid"
+	body.name = "WallsSolid"
 	var cs := CollisionShape3D.new()
 	cs.shape = shape
 	body.add_child(cs)
-	body.position = at[0]
+	body.position = origin
 	add_child(body)
+	built = true
+	print("[cave] its walls: %d points, %d faces, in %d pieces (%d ms)" % [verts.size(), idx.size() / 3, pieces.size(), took])
+
+
+func _exit_tree() -> void:
+	if _thread != null:
+		_thread.wait_to_finish()
+		_thread = null
 
 
 # ------------------------------------------------------------------ the rock
@@ -442,6 +616,14 @@ func _lamps(path: Dictionary) -> void:
 		lamp.omni_range = float(spot[2])
 		lamp.shadow_enabled = false
 		lamp.position = at[i] + Vector3.UP * tall[i] * 0.7
+		add_child(lamp)
+	for spot: Array in IslandField.CAVE_LAMPS:
+		var lamp := OmniLight3D.new()
+		lamp.light_color = spot[6]
+		lamp.light_energy = float(spot[4])
+		lamp.omni_range = float(spot[5])
+		lamp.shadow_enabled = false
+		lamp.position = _field.cave_point(spot[0], spot[1], spot[2]) + Vector3.UP * float(spot[3])
 		add_child(lamp)
 
 

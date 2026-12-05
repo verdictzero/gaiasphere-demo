@@ -41,9 +41,11 @@ func _build(field: IslandField, thread: Thread) -> void:
 			for o in [Vector2.ZERO, Vector2(grid, 0) * 0.5, Vector2(-grid, 0) * 0.5, Vector2(0, grid) * 0.5, Vector2(0, -grid) * 0.5]:
 				low = minf(low, field.height_at(wx + o.x, wz + o.y, -1e9))
 			h[z * n + x] = low - sink
-			# (Under the cave, below its floor: it is not to cut through the tunnel.)
-			if field.cave_near(wx, wz, grid * 1.5):
-				h[z * n + x] = minf(h[z * n + x], float(field.cave_path()["floor"]) - 3.0)
+			# (Under the cave, below its floors: it is not to cut through a passage.)
+			if field.cave_enabled:
+				var cave_lo := field.cave_under(wx, wz, grid * 1.5)
+				if cave_lo < INF:
+					h[z * n + x] = minf(h[z * n + x], cave_lo - 3.0)
 	var patches: Array = []
 	for pz in range(0, n - 1, PATCH):
 		for px in range(0, n - 1, PATCH):

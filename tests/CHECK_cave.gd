@@ -94,5 +94,36 @@ func _initialize() -> void:
 		var uj := int(floor((under.z - bz) / 128.0))
 		var res_u: Dictionary = res if ui == ci and uj == cj else ChunkMesher.build(field, isl, bx, bz, ui, uj, 128.0, cells, pivot)
 		_check("%d cells: ground over the tunnel past where it goes under" % cells, _covered(res_u["top"], pivot, under.x, under.z))
+	# THE SYSTEM past the way in: every passage's roof well under the ground,
+	# every one of them met by another (no room nothing leads to), and its walls
+	# meshed as one closed surface with faces enough.
+	var sys := field.cave_system()
+	_check("the cave is a system of passages", sys.size() >= 5, "(%d)" % sys.size())
+	var total := 0.0
+	for pi in range(1, sys.size()):
+		var pas: Dictionary = sys[pi]
+		var pat: PackedVector3Array = pas["at"]
+		var ptall: PackedFloat32Array = pas["tall"]
+		var least := 1e9
+		for i in pat.size():
+			least = minf(least, field.height_at(pat[i].x, pat[i].z, -1e9) - pat[i].y - ptall[i])
+			if i > 0:
+				total += pat[i].distance_to(pat[i - 1])
+		var met := false
+		for pj in sys.size():
+			if pj == pi:
+				continue
+			var oat: PackedVector3Array = sys[pj]["at"]
+			var ow: PackedFloat32Array = sys[pj]["wide"]
+			for k in oat.size():
+				if oat[k].distance_to(pat[0]) < ow[k] + 2.0:
+					met = true
+					break
+		_check("the %s: under the ground all its way, and it starts in another passage" % pas["name"], least > 3.0 and met,
+				"(%.1f m of ground over it at least)" % least)
+	var t0 := Time.get_ticks_msec()
+	var walls: Array = Cave._walls(field, at[0], 0.6, 0.55)
+	_check("its walls are meshed", (walls[0] as PackedVector3Array).size() > 5000 and (walls[1] as PackedInt32Array).size() > 30000,
+			"(%d points, %d faces, %.0f m of passage past the way in, %d ms)" % [(walls[0] as PackedVector3Array).size(), (walls[1] as PackedInt32Array).size() / 3, total, Time.get_ticks_msec() - t0])
 	print("cave: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
 	quit()

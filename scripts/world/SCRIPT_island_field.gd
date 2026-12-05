@@ -2766,6 +2766,43 @@ const CAVE_TALL := [Vector2(-5, 5.0), Vector2(0, 5.0), Vector2(8, 4.2), Vector2(
 ## How much of its half width the hole in the ground takes (the rest of the
 ## ground runs on over the tunnel's wall: no gap, under the rocks).
 const CAVE_HOLE_SHARE := 0.8
+## THE SYSTEM past the way in (the user: "where does the cave go, can we have a
+## complex cave system", "with like branches, big caverns? eventually we'll
+## expand into other entrances etc"). Each passage a run of [along, aside, drop
+## below the mouth's ground, half width, height] in the cave's own frame, a
+## curve run through them; where two meet or cross they are one space (the
+## cave's mesh is of them all together: SCRIPT_cave.gd). The way in
+## (`CAVE_COURSE`) is passage 0, and ends in the Hall these start from.
+##   gallery: Hall -> the GREAT CAVERN (two wide points: 20 m across, 12 high)
+##   crawl:   Hall -> round the other side, low and narrow -> the Great Cavern
+##            (so there is a loop)
+##   deep:    Great Cavern -> down to the SUMP, the lowest room
+##   nook:    off the gallery, a dead end with a small room
+##   upper:   Great Cavern -> up and back to a room of its own
+## (Another way in to it is another course like `CAVE_COURSE`, with its own
+## hollow: the hollow and the hole are by the course, not by the system.)
+const CAVE_SYSTEM := {
+	"gallery": [[54, 18, 10.6, 3.0, 4.5], [66, 24, 11.5, 2.6, 4.0], [78, 27, 13.5, 2.4, 3.8], [90, 26, 16.5, 2.6, 4.2],
+			[102, 20, 20.0, 3.0, 5.0], [112, 12, 22.5, 5.0, 7.0], [120, 4, 24.0, 11.0, 12.0], [128, -2, 24.5, 10.0, 11.0], [134, -6, 24.5, 6.0, 7.0]],
+	"crawl": [[50, 15, 10.6, 2.0, 2.6], [50, 5, 11.5, 1.5, 2.3], [56, -6, 13.0, 1.4, 2.2], [68, -13, 15.5, 1.5, 2.4],
+			[82, -13, 18.5, 1.4, 2.2], [96, -8, 21.5, 1.6, 2.6], [108, -3, 23.5, 2.2, 3.5], [116, 0, 24.0, 4.0, 5.0]],
+	"deep": [[130, 0, 24.5, 4.0, 5.0], [140, 8, 27.0, 2.6, 4.0], [150, 10, 30.0, 2.4, 3.8], [158, 4, 33.0, 2.8, 4.5],
+			[164, -6, 35.5, 6.0, 7.0], [168, -12, 36.0, 7.0, 8.0], [172, -16, 36.0, 4.0, 5.0]],
+	"nook": [[80, 27, 13.8, 2.0, 3.0], [84, 35, 13.5, 1.8, 2.8], [90, 42, 12.5, 3.5, 4.5], [94, 46, 12.3, 4.0, 5.0]],
+	"upper": [[118, -4, 24.0, 3.0, 4.0], [112, -16, 21.0, 2.2, 3.4], [102, -26, 18.0, 2.2, 3.4], [90, -32, 16.5, 3.0, 4.5],
+			[80, -34, 16.0, 5.0, 6.5], [74, -34, 16.0, 4.0, 5.0]],
+}
+## Pillars left standing in the big rooms: [along, aside, radius].
+const CAVE_PILLARS := [[118, 8, 1.6], [126, -1, 2.1], [121, -5, 1.3], [166, -9, 1.2]]
+## Lamps: [along, aside, drop to the floor there, up from it, energy, range, colour].
+const CAVE_LAMPS := [
+	[123, 1, 24.3, 8.0, 7.0, 32.0, Color(0.55, 0.85, 1.0)], [84, 27, 15.0, 2.6, 1.6, 12.0, Color(0.62, 0.78, 1.0)],
+	[68, -13, 15.5, 1.6, 1.2, 9.0, Color(0.62, 0.78, 1.0)], [96, -8, 21.5, 1.8, 1.2, 9.0, Color(0.62, 0.78, 1.0)],
+	[150, 10, 30.0, 2.6, 1.6, 12.0, Color(0.5, 0.9, 0.85)], [167, -10, 36.0, 5.0, 4.5, 20.0, Color(0.35, 1.0, 0.8)],
+	[91, 43, 12.4, 3.0, 2.5, 12.0, Color(1.0, 0.72, 0.4)], [106, -22, 19.0, 2.4, 1.4, 11.0, Color(0.7, 0.7, 1.0)],
+	[80, -34, 16.0, 4.5, 3.5, 16.0, Color(0.8, 0.6, 1.0)]]
+var _cave_sys: Array = []
+var _cave_sys_box := Rect2()
 var _cave: Dictionary = {}
 var _cave_busy := false      # its course is being laid: the ground is asked for uncut
 ## THE HOLLOW the way in lies in (the user: "make cave entrances natural subtle
@@ -2876,6 +2913,85 @@ func cave_path() -> Dictionary:
 			"box": box.grow(16.0), "floor": lo, "mouth": h0}
 	_cave_busy = false
 	return _cave
+
+
+## The step of a course `d` metres in.
+static func cave_step(along: PackedFloat32Array, d: float) -> int:
+	var i := 0
+	while i < along.size() - 1 and along[i] < d:
+		i += 1
+	return i
+
+
+## A point of the cave's own frame (along, aside, drop below the mouth's ground) in the world.
+func cave_point(along: float, aside: float, drop: float) -> Vector3:
+	var c := cave_path()
+	if c.is_empty():
+		return Vector3.ZERO
+	var ahead := Vector2.from_angle(deg_to_rad(cave_heading_deg))
+	var w := cave_at + ahead * along + Vector2(-ahead.y, ahead.x) * aside
+	return Vector3(w.x, float(c["mouth"]) - drop, w.y)
+
+
+## EVERY PASSAGE of the cave, the way in first: [{"name", "at" (floor's middle,
+## world, a point every metre or so), "wide" (half), "tall", "along" (metres in,
+## for the way in; -1 past it)}]. Empty with no cave.
+func cave_system() -> Array:
+	var c := cave_path()
+	if c.is_empty():
+		return []
+	if not _cave_sys.is_empty():
+		return _cave_sys
+	var out: Array = [{"name": "way in", "at": c["at"], "wide": c["wide"], "tall": c["tall"], "along": c["along"]}]
+	for name: String in CAVE_SYSTEM:
+		var pts: Array = CAVE_SYSTEM[name]
+		var at := PackedVector3Array()
+		var wide := PackedFloat32Array()
+		var tall := PackedFloat32Array()
+		var along := PackedFloat32Array()
+		for i in range(pts.size() - 1):
+			var q: Array = [pts[maxi(i - 1, 0)], pts[i], pts[i + 1], pts[mini(i + 2, pts.size() - 1)]]
+			var span := Vector3(q[2][0] - q[1][0], q[2][1] - q[1][1], q[2][2] - q[1][2]).length()
+			var steps := maxi(int(ceil(span)), 1)
+			for k in (steps + 1 if i == pts.size() - 2 else steps):
+				var t := float(k) / float(steps)
+				var t2 := t * t
+				var t3 := t2 * t
+				var v: Array = []
+				for e in 5:
+					v.append(0.5 * (2.0 * q[1][e] + (-q[0][e] + q[2][e]) * t + (2.0 * q[0][e] - 5.0 * q[1][e] + 4.0 * q[2][e] - q[3][e]) * t2
+							+ (-q[0][e] + 3.0 * q[1][e] - 3.0 * q[2][e] + q[3][e]) * t3))
+				at.append(cave_point(v[0], v[1], v[2]))
+				wide.append(maxf(v[3], 1.0))
+				tall.append(maxf(v[4], 1.8))
+				along.append(-1.0)
+		out.append({"name": name, "at": at, "wide": wide, "tall": tall, "along": along})
+	var box := Rect2(cave_at, Vector2.ZERO)
+	for pas: Dictionary in out:
+		var pat: PackedVector3Array = pas["at"]
+		var pw: PackedFloat32Array = pas["wide"]
+		for i in pat.size():
+			box = box.merge(Rect2(pat[i].x - pw[i], pat[i].z - pw[i], pw[i] * 2.0, pw[i] * 2.0))
+	_cave_sys_box = box
+	_cave_sys = out
+	return _cave_sys
+
+
+## The lowest cave floor within `spare` metres (XZ) of a point, any passage; INF with none.
+func cave_under(x: float, z: float, spare: float) -> float:
+	var lo := INF
+	var p := Vector2(x, z)
+	var sys := cave_system()
+	if sys.is_empty() or not _cave_sys_box.grow(spare).has_point(p):
+		return lo
+	for pas: Dictionary in sys:
+		var at: PackedVector3Array = pas["at"]
+		var wide: PackedFloat32Array = pas["wide"]
+		for i in at.size():
+			var r := wide[i] + spare
+			if absf(at[i].x - x) < r and absf(at[i].z - z) < r and Vector2(at[i].x, at[i].z).distance_squared_to(p) < r * r:
+				lo = minf(lo, at[i].y)
+	return lo
 
 
 ## THE HOLLOW THE WAY IN LIES IN. The ground itself goes down to the cave's
@@ -3045,6 +3161,7 @@ func prepare() -> void:
 	# config is cached on the island beside them, the stale par markers too.
 	_cells.clear()
 	_cave = {}
+	_cave_sys = []
 	_ready = true
 
 
