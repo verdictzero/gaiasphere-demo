@@ -55,6 +55,9 @@ const PIECE := 14.0
 ## is only ever seen from in the cave). And the overlap either side of each.
 const LOD_AT := [0.0, 42.0, 95.0, 240.0]
 const LOD_MARGIN := 4.0
+## How far below the mouth's ground a floor begins to be wet gravel, and is all of it.
+const LOW_FROM := 27.0
+const LOW_FULL := 34.0
 const BLOCK := "res://assets/cliff_block/cliff_block.glb"
 const KIT := "res://assets/cliff/%s/%s_lod%d.gltf"
 
@@ -274,8 +277,9 @@ static func _walls(field: IslandField, origin: Vector3, cell: float, roughness: 
 				dark = smoothstep(-1.0, 9.0, along - under)
 				if along < wall_from - 4.0 or (along < wall_from and world.y > field.height_at(world.x, world.z, -1e9) + 0.3):
 					keep[v] = 0
-		# r: no wear; g: the sky it sees; b: how far in.
-		cols[v] = Color(1.0, 1.0 - dark * 0.25, dark, 1.0)
+		# (SHADER_cave's: g how LOW it is, the low rooms wet and gravelled; b how far in.)
+		var low := smoothstep(LOW_FROM, LOW_FULL, float(way_in["mouth"]) - world.y)
+		cols[v] = Color(1.0, low, dark, 1.0)
 	var kept := PackedInt32Array()
 	for t in range(0, idx.size(), 3):
 		if keep[idx[t]] == 1 or keep[idx[t + 1]] == 1 or keep[idx[t + 2]] == 1:
@@ -287,7 +291,7 @@ static func _walls(field: IslandField, origin: Vector3, cell: float, roughness: 
 ## system and how they are meshed), made and kept if not.
 static func _walls_kept(field: IslandField, origin: Vector3, cell: float, roughness: float) -> Array:
 	var key := var_to_str([field.cave_at, field.cave_heading_deg, field.world_seed, IslandField.CAVE_COURSE, IslandField.CAVE_BORE,
-			IslandField.CAVE_TALL, IslandField.CAVE_SYSTEM, IslandField.CAVE_PILLARS, cell, roughness, origin, 4]).md5_text()
+			IslandField.CAVE_TALL, IslandField.CAVE_SYSTEM, IslandField.CAVE_PILLARS, cell, roughness, origin, LOW_FROM, LOW_FULL, 5]).md5_text()
 	var file := "user://cave_%s.bin" % key
 	if FileAccess.file_exists(file):
 		var f := FileAccess.open(file, FileAccess.READ)
@@ -362,6 +366,23 @@ static func _pieces(made: Array) -> Array:
 	return out
 
 
+## THE WALLS' MATERIAL: SHADER_cave (six surfaces from Poly Haven, laid on in
+## world space and blended), with the cliff rocks' own large noise and
+## brightness so it sits with the rock round the mouth.
+func _wall_material() -> Material:
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/SHADER_cave.gdshader")
+	mat.set_shader_parameter(&"cave_albedo", load("res://textures/cave/cave_albedo.jpg"))
+	mat.set_shader_parameter(&"cave_normal", load("res://textures/cave/cave_normal.jpg"))
+	mat.set_shader_parameter(&"cave_dark", darkness)
+	if _rock_mat is ShaderMaterial:
+		for p in ["macro_noise", "brightness", "rock_tint", "rock_size", "triplanar_sharpness"]:
+			var v: Variant = (_rock_mat as ShaderMaterial).get_shader_parameter(p)
+			if v != null:
+				mat.set_shader_parameter(p, v)
+	return mat
+
+
 func _build_walls(field: IslandField, origin: Vector3) -> void:
 	var t0 := Time.get_ticks_msec()
 	var made := _walls_kept(field, origin, cell_size, roughness)
@@ -377,9 +398,7 @@ func _walls_in(made: Array, pieces: Array, origin: Vector3, took: int) -> void:
 		_thread = null
 	var verts: PackedVector3Array = made[0]
 	var idx: PackedInt32Array = made[1]
-	var mat := _rock_mat.duplicate() as Material
-	if mat is ShaderMaterial:
-		(mat as ShaderMaterial).set_shader_parameter(&"cave_dark", darkness)
+	var mat := _wall_material()
 	var drawn := [0, 0, 0]
 	for piece: Array in pieces:
 		for level in 3:
@@ -387,18 +406,9 @@ func _walls_in(made: Array, pieces: Array, origin: Vector3, took: int) -> void:
 			if level > 0 and mesh == piece[level]:
 				continue           # (too few faces to take any out: the level before serves)
 			drawn[level] += mesh.surface_get_array_index_len(0) / 3
-			# One instance in a MultiMesh: the rock material reads what ground is
-			# on its tops from the instance's custom data. The floor is earth.
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.use_custom_data = true
-			mm.mesh = mesh
-			mm.instance_count = 1
-			mm.set_instance_transform(0, Transform3D.IDENTITY)
-			mm.set_instance_custom_data(0, Color(0.0, 0.0, 1.0, 0.0))
-			var mmi := MultiMeshInstance3D.new()
+			var mmi := MeshInstance3D.new()
 			mmi.name = "Walls_%d_%d" % [get_child_count(), level]
-			mmi.multimesh = mm
+			mmi.mesh = mesh
 			mmi.material_override = mat
 			mmi.position = origin + (piece[0] as Vector3)
 			# (Its last level is whichever is the last it has.)
