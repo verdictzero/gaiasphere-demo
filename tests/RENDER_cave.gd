@@ -188,7 +188,7 @@ func _process(_dt: float) -> bool:
 			elif k == TOUR.size() + 1:
 				var y: float = explorer.global_position.y
 				_check("in the Great Cavern, the player stands on its floor", absf(y - _from.y) < 0.8, "(%.2f over the floor)" % (y - _from.y))
-				_from = _sys([167, -10, 36.0, 0.0])
+				_from = _sys([164, -5, 35.4, 0.0])
 				explorer.global_position = _from + Vector3.UP * 1.0
 				explorer.velocity = Vector3.ZERO
 				_wait = 150

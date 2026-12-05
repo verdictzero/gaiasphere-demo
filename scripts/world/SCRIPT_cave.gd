@@ -282,7 +282,7 @@ static func _walls(field: IslandField, origin: Vector3, cell: float, roughness: 
 ## system and how they are meshed), made and kept if not.
 static func _walls_kept(field: IslandField, origin: Vector3, cell: float, roughness: float) -> Array:
 	var key := var_to_str([field.cave_at, field.cave_heading_deg, field.world_seed, IslandField.CAVE_COURSE, IslandField.CAVE_BORE,
-			IslandField.CAVE_TALL, IslandField.CAVE_SYSTEM, IslandField.CAVE_PILLARS, cell, roughness, origin, 3]).md5_text()
+			IslandField.CAVE_TALL, IslandField.CAVE_SYSTEM, IslandField.CAVE_PILLARS, cell, roughness, origin, 4]).md5_text()
 	var file := "user://cave_%s.bin" % key
 	if FileAccess.file_exists(file):
 		var f := FileAccess.open(file, FileAccess.READ)
@@ -318,13 +318,16 @@ func _walls_in(made: Array, origin: Vector3, took: int) -> void:
 		nrms[idx[t]] += n
 		nrms[idx[t + 1]] += n
 		nrms[idx[t + 2]] += n
-	var pieces := {}               # Vector3i -> PackedInt32Array
+	# (Plain arrays: a packed one taken out of a dictionary is a copy, and what
+	# was added to it was lost: the first time, every piece was empty and the
+	# cave had no walls to see, only to stand on.)
+	var pieces := {}               # Vector3i -> Array of int
 	for t in range(0, idx.size(), 3):
 		var mid := (verts[idx[t]] + verts[idx[t + 1]] + verts[idx[t + 2]]) / 3.0
 		var pk := Vector3i((mid / PIECE).floor())
 		if not pieces.has(pk):
-			pieces[pk] = PackedInt32Array()
-		(pieces[pk] as PackedInt32Array).append_array([idx[t], idx[t + 1], idx[t + 2]])
+			pieces[pk] = []
+		(pieces[pk] as Array).append_array([idx[t], idx[t + 1], idx[t + 2]])
 	var mat := _rock_mat.duplicate() as Material
 	if mat is ShaderMaterial:
 		(mat as ShaderMaterial).set_shader_parameter(&"cave_dark", darkness)
@@ -333,13 +336,13 @@ func _walls_in(made: Array, origin: Vector3, took: int) -> void:
 	for i in idx.size():
 		faces[i] = verts[idx[i]]
 	for pk: Vector3i in pieces:
-		var pidx: PackedInt32Array = pieces[pk]
+		var pidx: Array = pieces[pk]
 		var remap := {}
 		var pv := PackedVector3Array()
 		var pn := PackedVector3Array()
 		var pc := PackedColorArray()
 		var pi := PackedInt32Array()
-		for i in pidx:
+		for i: int in pidx:
 			if not remap.has(i):
 				remap[i] = pv.size()
 				pv.append(verts[i])
