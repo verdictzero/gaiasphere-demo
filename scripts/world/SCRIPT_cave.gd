@@ -75,7 +75,7 @@ var built := false
 ## More than `deep_under` metres below the mouth, in the cave, they are hidden.
 ## The ground itself stays: it is what keeps the sun out.
 @export var surface_paths: Array[NodePath] = [^"../CliffRocks", ^"../Flora", ^"../Understory", ^"../BerryBushes"]
-@export var deep_under := 13.0
+@export var deep_under := 11.5
 var deep := false
 var _tick := 0
 var _box := AABB()           # the cliff block's
@@ -426,7 +426,7 @@ func _process(_dt: float) -> void:
 	var p := cam.global_position - global_position
 	var path := _field.cave_path()
 	var now := false
-	if not path.is_empty() and p.y < (path["at"] as PackedVector3Array)[0].y - deep_under:
+	if not path.is_empty() and p.y < _field.cave_point(0.0, 0.0, 0.0).y - deep_under:
 		var floor_y := _field.cave_under(p.x, p.z, 2.0)
 		now = p.y > floor_y - 2.0 and p.y < floor_y + 14.0
 	if now == deep:
