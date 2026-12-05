@@ -16,6 +16,7 @@ var _fails := 0
 var _path: Dictionary
 var _off := Vector3.ZERO
 var _from := Vector3.ZERO
+var _drawn := {}             # shot -> faces drawn in its frame
 
 
 func _initialize() -> void:
@@ -77,7 +78,12 @@ func _view(from: Vector3, to: Vector3) -> void:
 
 func _shot(name: String) -> void:
 	root.get_texture().get_image().save_png(_out.path_join("cave_" + name + ".png"))
-	print("cave: ", name)
+	# (What the frame cost: the things and the faces drawn. Down in the cave the
+	# surface is behind the terrain's occluder and is not drawn.)
+	var things := int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME))
+	var prims := int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+	_drawn[name] = prims
+	print("cave: %s   (%d things, %d thousand faces drawn)" % [name, things, prims / 1000])
 
 
 func _process(_dt: float) -> bool:
@@ -195,6 +201,10 @@ func _process(_dt: float) -> bool:
 			else:
 				var y: float = explorer.global_position.y
 				_check("in the Sump, the player stands on its floor", absf(y - _from.y) < 0.8, "(%.2f over the floor)" % (y - _from.y))
+				_check("deep in the cave far less is drawn than out at its mouth (the surface is culled)",
+						int(_drawn.get("10_great_cavern", 1 << 40)) < int(_drawn.get("1_quarter", 0)) / 4 and int(_drawn.get("14_sump", 1 << 40)) < int(_drawn.get("1_quarter", 0)) / 4,
+						"(%d thousand faces at the mouth, %d in the Great Cavern, %d in the Sump)" % [int(_drawn.get("1_quarter", 0)) / 1000,
+						int(_drawn.get("10_great_cavern", 0)) / 1000, int(_drawn.get("14_sump", 0)) / 1000])
 				print("cave: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
 				return true
 	_step += 1
