@@ -47,7 +47,7 @@ extends Node3D
 ## How far its walls are pushed in and out, metres.
 @export var roughness := 0.55
 ## How dark the rock deep in is drawn (0: as outside).
-@export_range(0.0, 1.0) var darkness := 0.62
+@export_range(0.0, 1.0) var darkness := 0.4
 
 const PIECE := 14.0
 ## Where a piece of the walls goes from one level of detail to the next, metres

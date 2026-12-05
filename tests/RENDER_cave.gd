@@ -80,8 +80,9 @@ func _shot(name: String) -> void:
 	root.get_texture().get_image().save_png(_out.path_join("cave_" + name + ".png"))
 	# (What the frame cost: the things and the faces drawn. Down in the cave the
 	# surface is behind the terrain's occluder and is not drawn.)
-	var things := int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME))
-	var prims := int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+	# (Of the view itself: the sun's shadow passes are not behind any occluder.)
+	var things := int(root.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_OBJECTS_IN_FRAME))
+	var prims := int(root.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME))
 	_drawn[name] = prims
 	print("cave: %s   (%d things, %d thousand faces drawn)" % [name, things, prims / 1000])
 

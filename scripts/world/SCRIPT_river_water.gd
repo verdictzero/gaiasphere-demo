@@ -144,6 +144,7 @@ func _ready() -> void:
 		push_warning("river_water: no GaiaSphere (set world_path)")
 		return
 	var field: IslandField = _world.call(&"get_field")
+	_cave_field = field
 	if field == null:
 		return
 	if not field._ready:
@@ -313,6 +314,12 @@ func lagoon_level() -> float:
 ## along the spline, out to its shore (and on under its banks by `under_bank`,
 ## where the surface runs on); the lagoon's is flat, out to `LAGOON_UNDER` past
 ## its shores. What the eye asks to know whether it is under (`UnderwaterView`).
+## The field, for where the cave runs under a river; and how far over a cave's
+## floor is still in its room (the tallest is 12 m).
+var _cave_field: IslandField = null
+const CAVE_ROOM := 13.0
+
+
 func level_at(x: float, z: float) -> float:
 	var q := Vector2(x, z)
 	var best := INF
@@ -346,6 +353,12 @@ func level_at(x: float, z: float) -> float:
 func world_level_at(p: Vector3) -> float:
 	var o := global_position
 	var y := level_at(p.x - o.x, p.z - o.z)
+	# (A river runs over the cave: down in a room of it, under that river, there
+	# is no water. Else the player swam up to the roof and the lens went under.)
+	if not is_nan(y) and _cave_field != null and _cave_field.cave_enabled:
+		var floor_y := _cave_field.cave_under(p.x - o.x, p.z - o.z, 1.0)
+		if y > floor_y + CAVE_ROOM and p.y - o.y < floor_y + CAVE_ROOM and p.y - o.y > floor_y - 3.0:
+			return NAN
 	return y + o.y if not is_nan(y) else NAN
 
 

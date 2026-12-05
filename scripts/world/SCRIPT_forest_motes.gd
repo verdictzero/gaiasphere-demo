@@ -145,7 +145,8 @@ func _process(_dt: float) -> void:
 	var ground := at.y - 1.6
 	if _world != null:
 		ground = float(_world.call(&"height_at", at, at.y - 1.6))
-	var here: bool = not _enviro.submerged and at.y - ground < 40.0
+	# (Not down in a cave, under the ground.)
+	var here: bool = not _enviro.submerged and at.y - ground < 40.0 and at.y - ground > -3.0
 	# The wind carries the pollen: a drift in a breeze, a streaming in a gale.
 	var blow := _enviro.wind_vector()
 	(_pollen.process_material as ParticleProcessMaterial).gravity = Vector3(blow.x * 0.6, -0.012, blow.z * 0.6)
