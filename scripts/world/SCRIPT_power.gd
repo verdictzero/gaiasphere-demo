@@ -77,6 +77,16 @@ extends Node3D
 ## line brings what it runs at down by `cooler_keeps` of what is left above
 ## `reactor_runs_at`: one alone runs it hot (`reactor_one_cooler`), more cooler.
 @export var cooler_returns := 0.6
+## THE MULTI COOKER (the user: "make this a thing, takes power as an input, cooks
+## food"). Looked at and used, the raw beef in the bag goes into it (up to
+## `cooker_holds` cuts); with POWER reaching it, it cooks one every
+## `cooker_seconds`, drawing `cooker_kw`; used again, what is cooked is taken
+## out. What is in it stays in it without power, and over a save.
+@export var cooker_holds := 6
+@export var cooker_seconds := 5.0
+@export var cooker_kw := 8.0
+## What it cooks: raw -> cooked.
+const COOKS := {"beef": "steak"}
 @export var cooler_takes := 4.0
 @export var cooler_keeps := 0.55
 @export var reactor_one_cooler := 1200.0
@@ -111,6 +121,9 @@ func budget(key: String, parts: Array = []) -> Vector2:
 						supply += battery_kw
 					if dev.fill < 1.0:
 						demand += battery_kw
+			"univ_cooker":
+				if key == "u_power" and dev.state == "cooking":
+					demand += cooker_kw
 			"univ_cooler":
 				if dev.state == "condensing":
 					if key == "u_water":
@@ -230,6 +243,10 @@ const KINDS := {
 	#                     each more in the line cools it further.
 	"univ_cooler": {"name": "COOLING UNIT", "stand": 0.0, "box": [Vector3(2.0, 3.0, 3.0), Vector3(0, 1.5, 0)],
 		"plates": [[Vector3(-2.25, 3.006, 0), Vector3(-1, 0, 0), "in"], [Vector3(2.25, 3.006, 0), Vector3(1, 0, 0), "out"]]},
+	#   THE MULTI COOKER  raw food put in it (looked at and used) is cooked, a
+	#                     cut at a time, while POWER reaches its one input.
+	"univ_cooker": {"name": "MULTI COOKER", "stand": 0.0, "box": [Vector3(1.0, 2.0, 1.0), Vector3(0, 2.0, 0)],
+		"plates": [[Vector3(0, 3.006, -1.3), Vector3(0, 0, -1), "in"]]},
 	"univ_junction": {"name": "JUNCTION UNIT", "stand": 0.0, "box": [Vector3(1.25, 2.5, 1.25), Vector3(0, 1.25, 0)],
 		"plates": [[Vector3(0, 3.006, 1.25), Vector3(0, 0, 1), "in"], [Vector3(-1.25, 3.006, 0), Vector3(-1, 0, 0), "out"],
 			[Vector3(0, 3.006, -1.25), Vector3(0, 0, -1), "out"], [Vector3(1.25, 3.006, 0), Vector3(1, 0, 0), "out"]]},
@@ -257,6 +274,9 @@ class Dev extends RefCounted:
 	var steam: Array = []         # ... the jets of steam it lets off, near its limit
 	var hot: Array = []           # ... its meshes, that glow with its heat
 	var cooling := 0              # ... the cooling units its steam reaches
+	var raw := 0                  # a multi cooker: the raw cuts in it,
+	var ready := 0                # ... the cooked ones waiting to be taken out,
+	var cook := 0.0               # ... and how far the one cooking is (0..1)
 	var vapor: Node3D             # a cooling unit: the vapour off its top, condensing
 
 
@@ -821,6 +841,20 @@ func _univ(dt: float) -> void:
 			"univ_junction":
 				dev.state = "on"
 				dev.note = reaching
+			"univ_cooker":
+				var powered := dev.has.has("u_power")
+				if dev.raw > 0 and powered:
+					dev.cook += dt / maxf(cooker_seconds, 0.1)
+					while dev.cook >= 1.0 and dev.raw > 0:
+						dev.cook -= 1.0
+						dev.raw -= 1
+						dev.ready += 1
+					if dev.raw == 0:
+						dev.cook = 0.0
+				dev.state = ("cooking" if powered else "no power") if dev.raw > 0 else ("ready" if dev.ready > 0 else ("idle" if powered else "no power"))
+				dev.note = {"cooking": "cooking   ·   %d raw in it, %d cooked" % [dev.raw, dev.ready],
+					"no power": "no power reaching it" + ("   ·   %d raw in it waiting" % dev.raw if dev.raw > 0 else ""),
+					"ready": "%d cooked, ready to take out" % dev.ready, "idle": "powered   ·   nothing in it"}[dev.state]
 			"univ_cooler":
 				dev.state = "condensing" if dev.has.has("u_steam") else "idle"
 				dev.note = "condensing steam   ·   giving back %.1f L/s of water" % cooler_returns if dev.state == "condensing" else "no steam reaching it"
@@ -929,6 +963,15 @@ func _univ_show(delta: float) -> void:
 	for dev: Dev in devices:
 		if dev.kind == "univ_reactor":
 			_strain(dev)
+			continue
+		if dev.kind == "univ_cooker":
+			# (Steam off its top while it cooks.)
+			var cooking := dev.state == "cooking"
+			if cooking and not is_instance_valid(dev.vapor):
+				dev.vapor = Fx.spawn(dev.node, "steam_vent", Vector3(0, 4.05, 0), 0.6)
+			elif not cooking and is_instance_valid(dev.vapor):
+				Fx.stop(dev.vapor)
+				dev.vapor = null
 			continue
 		if dev.kind == "univ_cooler":
 			# (Vapour off its top while it condenses; let die away, not cut, when it stops.)
@@ -1493,6 +1536,10 @@ func _aim(from: Vector3, dir: Vector3) -> Dictionary:
 		return {"do": "drop", "hit": hit}
 	if socket >= 0 and _holding_cable():
 		return {"do": "start", "dev": dev, "socket": socket}
+	# THE MULTI COOKER, with nothing in hand to plumb with: what is cooked comes
+	# out of it, what is raw in the bag goes in.
+	if dev != null and dev.kind == "univ_cooker" and not _holding_cable() and (dev.ready > 0 or _cooker_takes(dev) > 0):
+		return {"do": "cook", "dev": dev}
 	# A part with a switch, and nothing in hand to plumb or build with: its switch.
 	if dev != null and SWITCHED.has(dev.kind) and holding() == "" and not _holding_cable():
 		return {"do": "switch", "dev": dev}
@@ -1511,6 +1558,30 @@ func _aim(from: Vector3, dir: Vector3) -> Dictionary:
 				best_dot = maxf(d, best_dot)
 				best = {"do": "take", "cable": cable, "end": e}
 	return best
+
+
+## How many raw cuts from the bag a multi cooker would take now.
+func _cooker_takes(dev: Dev) -> int:
+	if _bag == null:
+		return 0
+	var room := cooker_holds - dev.raw - dev.ready
+	var have := 0
+	for id: String in COOKS:
+		have += _bag.count_of(id)
+	return clampi(have, 0, maxi(room, 0))
+
+
+## A MULTI COOKER USED: what is cooked in it goes to the bag (what the bag has
+## no room for stays in it), then the raw cuts in the bag go into it.
+func cooker_use(dev: Dev) -> void:
+	if _bag == null:
+		return
+	if dev.ready > 0:
+		dev.ready = int(_bag.add("steak", dev.ready))
+	var takes := _cooker_takes(dev)
+	if takes > 0 and _bag.take("beef", takes):
+		dev.raw += takes
+	_tick = 0.0
 
 
 func can_use(from: Vector3, dir: Vector3) -> bool:
@@ -1533,6 +1604,9 @@ func use_label() -> String:
 		"switch":
 			var looked := _metered()
 			return "SWITCH OFF" if looked != null and looked.on else "SWITCH ON"
+		"cook":
+			var cooker := _metered()
+			return "TAKE FOOD" if cooker != null and cooker.ready > 0 else "COOK"
 	return "USE"
 
 
@@ -1563,6 +1637,9 @@ func try_use(from: Vector3, dir: Vector3) -> bool:
 		"switch":
 			(plan["dev"] as Dev).on = not (plan["dev"] as Dev).on
 			_tick = 0.0
+			return true
+		"cook":
+			cooker_use(plan["dev"] as Dev)
 			return true
 		"set_moved":
 			# (Taken even where it cannot go, so the press is not a swing as well.)
@@ -2513,6 +2590,14 @@ func _say() -> void:
 				text = ("MOVING THE %s   ·   " % name + keys) if _moving_ok else "THE %s CAN'T GO HERE: %s" % [name, _moving_why]
 			"start", "plug":
 				text = "PLUG INTO THE %s" % String(KINDS[plan["dev"]["kind"]]["name"])
+			"cook":
+				var cooker := plan["dev"] as Dev
+				var parts: Array = []
+				if cooker.ready > 0:
+					parts.append("TAKE OUT %d COOKED" % cooker.ready)
+				if _cooker_takes(cooker) > 0:
+					parts.append("PUT IN %d RAW BEEF" % _cooker_takes(cooker))
+				text = "   ·   ".join(parts)
 			"switch":
 				text = "SWITCH THE %s %s" % [String(KINDS[(plan["dev"] as Dev).kind]["name"]), "OFF" if (plan["dev"] as Dev).on else "ON"]
 			"take":
@@ -2668,6 +2753,13 @@ func _draw_meters() -> void:
 		"univ_tank":
 			rows.append(["WATER", "%d%%   ·   %d of %d L   %s" % [int(round(dev.fill * 100.0)), int(dev.fill * tank_litres), int(tank_litres), dev.state.to_upper()], dev.fill, blue])
 			rows.append(["WATER IN", "REACHING IT" if dev.has.has("u_water") else "NONE", -1.0, blue if dev.has.has("u_water") else Color(1, 1, 1, 0.4)])
+		"univ_cooker":
+			var cooking := dev.state == "cooking"
+			rows.append(["STATE", dev.state.to_upper(), -1.0, green if cooking or dev.state == "ready" else (red if dev.state == "no power" else amber)])
+			rows.append(["POWER", "%.0f kW" % cooker_kw if cooking else ("REACHING IT" if dev.has.has("u_power") else "NONE"), 1.0 if dev.has.has("u_power") else 0.0, amber])
+			rows.append(["RAW IN IT", "%d OF %d" % [dev.raw, cooker_holds], float(dev.raw) / float(maxi(cooker_holds, 1)), red])
+			rows.append(["COOKING", "%d%%" % int(dev.cook * 100.0) if dev.raw > 0 else "NOTHING", dev.cook if dev.raw > 0 else 0.0, amber])
+			rows.append(["COOKED", "%d   ·   USE TO TAKE OUT" % dev.ready if dev.ready > 0 else "NONE YET", -1.0, green if dev.ready > 0 else Color(0.6, 0.63, 0.67)])
 		"univ_cooler":
 			var on := dev.state == "condensing"
 			rows.append(["STATE", dev.state.to_upper(), -1.0, green if on else amber])
@@ -2825,7 +2917,8 @@ func _draw_switch() -> void:
 func saved() -> Dictionary:
 	var parts: Array = []
 	for dev: Dev in devices:
-		parts.append({"kind": dev["kind"], "at": _moving_from if dev == _moving else (dev["node"] as Node3D).global_transform, "on": dev.on, "fill": dev.fill, "temp": dev.temp, "pumped": dev.pumped})
+		parts.append({"kind": dev["kind"], "at": _moving_from if dev == _moving else (dev["node"] as Node3D).global_transform, "on": dev.on, "fill": dev.fill, "temp": dev.temp, "pumped": dev.pumped,
+				"raw": dev.raw, "ready": dev.ready, "cook": dev.cook})
 	var lines: Array = []
 	for cable: Line in cables:
 		var ends: Array = []
@@ -2864,6 +2957,9 @@ func restore(data: Dictionary) -> void:
 		put.fill = float(p.get("fill", 0.0))
 		put.temp = float(p.get("temp", 20.0))
 		put.pumped = float(p.get("pumped", 0.0))
+		put.raw = int(p.get("raw", 0))
+		put.ready = int(p.get("ready", 0))
+		put.cook = float(p.get("cook", 0.0))
 		by_index.append(put)
 	for line: Dictionary in data.get("cables", []):
 		if not UNIV.has(String(line.get("kind", ""))):
