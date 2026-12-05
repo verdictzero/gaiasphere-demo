@@ -83,6 +83,32 @@ extends Node3D
 ## `cooker_seconds`, drawing `cooker_kw`; used again, what is cooked is taken
 ## out. What is in it stays in it without power, and over a save.
 @export var cooker_holds := 6
+## THE CIWS TURRET (the user: "it'll do a power gather particle effect then shoot
+## a beam at nearby obelisk enemies, which will make them disappear"; "takes
+## power and water as coolant, and outputs steam, needs cooling otherwise it'll
+## explode during use"; "not immediately though, it'll explode after multiple
+## volleys and heat builds up"; "same heat build effect as reactor, but
+## dependent on firing time and frequency"). With POWER reaching it, it turns
+## its ball to a Watcher within `ciws_range`, GATHERS for `ciws_gathers` seconds
+## (motes drawn in to its lens), FIRES for `ciws_fires` (the beam held on it,
+## and at the end of that the Watcher is driven off: SCRIPT_watcher.gd's
+## `scare`), RESTS `ciws_rests`, and again when there is anything there. HEAT: it
+## heats by `ciws_heats` degrees a second firing (a third of that gathering);
+## with WATER reaching it it sheds `ciws_cools` a second and gives STEAM while
+## it is hot, with none only `ciws_cools_dry`; it glows as the fusion reactor
+## does, and at the reactor's `reactor_melts_at` IT BLOWS UP.
+@export var ciws_range := 170.0
+@export var ciws_gathers := 2.2
+@export var ciws_fires := 1.6
+@export var ciws_rests := 1.2
+@export var ciws_turns := 2.2            # radians a second its ball turns
+@export var ciws_kw := 30.0             # gathering and firing
+@export var ciws_idle_kw := 1.0         # watching
+@export var ciws_coolant := 2.0         # litres a second, while it is hot
+@export var ciws_steam := 3.0
+@export var ciws_heats := 230.0
+@export var ciws_cools := 140.0
+@export var ciws_cools_dry := 1.5
 @export var cooker_seconds := 5.0
 @export var cooker_kw := 8.0
 ## What it cooks: raw -> cooked.
@@ -124,6 +150,14 @@ func budget(key: String, parts: Array = []) -> Vector2:
 			"univ_cooker":
 				if key == "u_power" and dev.state == "cooking":
 					demand += cooker_kw
+			"univ_ciws":
+				if key == "u_power" and dev.has.has("u_power"):
+					demand += ciws_kw if dev.state == "gathering" or dev.state == "firing" else ciws_idle_kw
+				if dev.temp > CIWS_STEAMS_AT and dev.has.has("u_water"):
+					if key == "u_water":
+						demand += ciws_coolant
+					if key == "u_steam":
+						supply += ciws_steam
 			"univ_cooler":
 				if dev.state == "condensing":
 					if key == "u_water":
@@ -247,6 +281,10 @@ const KINDS := {
 	#                     cut at a time, while POWER reaches its one input.
 	"univ_cooker": {"name": "MULTI COOKER", "stand": 0.0, "box": [Vector3(1.0, 2.0, 1.0), Vector3(0, 2.0, 0)],
 		"plates": [[Vector3(0, 3.006, -1.3), Vector3(0, 0, -1), "in"]]},
+	#   THE CIWS TURRET   POWER in, and WATER to cool it; STEAM out while it is
+	#                     hot. It shoots Watchers (see `ciws_range`).
+	"univ_ciws": {"name": "CIWS TURRET", "stand": 0.0, "box": [Vector3(2.5, 8.6, 2.5), Vector3(0, 4.3, 0)],
+		"plates": [[Vector3(0, 3.006, -1.3), Vector3(0, 0, -1), "in"], [Vector3(0, 3.006, 1.3), Vector3(0, 0, 1), "out"]]},
 	"univ_junction": {"name": "JUNCTION UNIT", "stand": 0.0, "box": [Vector3(1.25, 2.5, 1.25), Vector3(0, 1.25, 0)],
 		"plates": [[Vector3(0, 3.006, 1.25), Vector3(0, 0, 1), "in"], [Vector3(-1.25, 3.006, 0), Vector3(-1, 0, 0), "out"],
 			[Vector3(0, 3.006, -1.25), Vector3(0, 0, -1), "out"], [Vector3(1.25, 3.006, 0), Vector3(1, 0, 0), "out"]]},
@@ -254,6 +292,10 @@ const KINDS := {
 ## THE PARTS WITH A SWITCH: looked at and used (with nothing in hand to plumb
 ## with), each is switched off or on, and its switch is shown at the left of the
 ## screen. All but the fusion reactor are ON when set down.
+## THE CIWS TURRET: over this it gives steam (cooled) and wants its water; where
+## its lens is on its ball (the ball's own frame: it looks along +Z).
+const CIWS_STEAMS_AT := 100.0
+const CIWS_LENS := Vector3(0, 0, 1.12)
 const SWITCHED := ["univ_pump", "univ_battery", "univ_reactor"]
 
 ## A part standing in the world.
@@ -278,6 +320,7 @@ class Dev extends RefCounted:
 	var ready := 0                # ... the cooked ones waiting to be taken out,
 	var cook := 0.0               # ... and how far the one cooking is (0..1)
 	var vapor: Node3D             # a cooling unit: the vapour off its top, condensing
+	var gun := {}                 # a CIWS turret: its ball, motes, beam and lights, and its timers
 
 
 ## A line: its two ends (each {"dev", "socket"}, or {"hand"}, or {"at"} lying
@@ -689,7 +732,9 @@ func set_down(kind: String, at: Transform3D) -> Dev:
 	if kind == "univ_pump":
 		dev.wet = _half_under(at.origin, kind)
 		dev.depth = _water_depth(at.origin)
-	if kind == "univ_reactor":
+	if kind == "univ_ciws":
+		_ciws_fit(dev)
+	if kind == "univ_reactor" or kind == "univ_ciws":
 		# THE GLOW OF ITS HEAT laid over every part of it, from its foot up.
 		if _heat_mat == null:
 			_heat_mat = ShaderMaterial.new()
@@ -855,6 +900,10 @@ func _univ(dt: float) -> void:
 				dev.note = {"cooking": "cooking   ·   %d raw in it, %d cooked" % [dev.raw, dev.ready],
 					"no power": "no power reaching it" + ("   ·   %d raw in it waiting" % dev.raw if dev.raw > 0 else ""),
 					"ready": "%d cooked, ready to take out" % dev.ready, "idle": "powered   ·   nothing in it"}[dev.state]
+			"univ_ciws":
+				# (Its state is its own business, every frame: `_ciws`.)
+				if dev.temp >= reactor_melts_at:
+					gone_up.append(dev)
 			"univ_cooler":
 				dev.state = "condensing" if dev.has.has("u_steam") else "idle"
 				dev.note = "condensing steam   ·   giving back %.1f L/s of water" % cooler_returns if dev.state == "condensing" else "no steam reaching it"
@@ -862,7 +911,12 @@ func _univ(dt: float) -> void:
 				dev.note = "a source of power, steam, waste and water"
 				dev.state = "on"
 	for dev: Dev in gone_up:
-		detonate(dev)
+		if dev.kind == "univ_ciws":
+			# (A turret is not a reactor: it blows itself up, and that is all.)
+			Fx.spawn(self, "explosion_large", dev.node.global_position + Vector3(0, 5.0, 0), 1.6)
+			_destroy(dev, true)
+		else:
+			detonate(dev)
 
 
 ## What a universal part makes itself, given what is `reaching` its input.
@@ -886,6 +940,9 @@ func _univ_makes(dev: Dev, reaching: Dictionary) -> Dictionary:
 		"univ_cooler":
 			if reaching.has("u_steam"):
 				return {"u_water": true}
+		"univ_ciws":
+			if reaching.has("u_water") and dev.temp > CIWS_STEAMS_AT:
+				return {"u_steam": true}
 	return {}
 
 
@@ -962,6 +1019,10 @@ func _flare_for(dev: Dev, delta: float) -> void:
 func _univ_show(delta: float) -> void:
 	for dev: Dev in devices:
 		if dev.kind == "univ_reactor":
+			_strain(dev)
+			continue
+		if dev.kind == "univ_ciws":
+			_ciws(dev, delta)
 			_strain(dev)
 			continue
 		if dev.kind == "univ_cooker":
@@ -1074,6 +1135,221 @@ func _strain(dev: Dev) -> void:
 	for jet: Node3D in dev.steam:
 		if is_instance_valid(jet):
 			jet.scale = Vector3.ONE * lerpf(0.8, 1.8, danger)
+
+
+# ------------------------------------------------------------ the CIWS turret
+
+static var _ciws_dot: Texture2D
+
+
+## A soft round dot, for the motes.
+static func _soft_dot() -> Texture2D:
+	if _ciws_dot == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(1.0, 0.5)
+		t.width = 32
+		t.height = 32
+		_ciws_dot = t
+	return _ciws_dot
+
+
+## A rod of light (a cylinder a metre long, stretched between two points).
+func _ciws_rod(colour: Color, energy: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 1.0
+	cyl.bottom_radius = 1.0
+	cyl.height = 1.0
+	cyl.radial_segments = 10
+	cyl.rings = 1
+	cyl.cap_top = false
+	cyl.cap_bottom = false
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color(colour.r * energy, colour.g * energy, colour.b * energy, colour.a)
+	mat.disable_fog = true
+	cyl.material = mat
+	mi.mesh = cyl
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.top_level = true
+	mi.visible = false
+	return mi
+
+
+## What a turret has besides its model: its ball found, the motes that gather at
+## its lens ("purple/white particles gather at aperture before firing like a
+## charging sequence"), the light there, and THE BEAM ("make the beam purple
+## with a white core"): a white rod in a wider violet one.
+func _ciws_fit(dev: Dev) -> void:
+	var ball := dev.node.find_child("ciws_turret", true, false) as Node3D
+	if ball == null:
+		return
+	var motes := GPUParticles3D.new()
+	motes.name = "Gather"
+	motes.amount = 140
+	motes.lifetime = 0.75
+	motes.emitting = false
+	motes.local_coords = true
+	motes.position = CIWS_LENS
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE_SURFACE
+	pm.emission_sphere_radius = 1.7
+	pm.gravity = Vector3.ZERO
+	pm.radial_velocity_min = -2.4
+	pm.radial_velocity_max = -2.1
+	pm.scale_min = 0.6
+	pm.scale_max = 1.5
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.5, 0.1, 1.0))
+	ramp.add_point(0.65, Color(0.72, 0.3, 1.0))
+	ramp.set_color(2, Color(1.0, 0.95, 1.0))
+	var ramp_tex := GradientTexture1D.new()
+	ramp_tex.gradient = ramp
+	pm.color_initial_ramp = ramp_tex
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 0))
+	fade.add_point(0.35, Color(1, 1, 1, 1))
+	fade.set_color(2, Color(1, 1, 1, 1))
+	var fade_tex := GradientTexture1D.new()
+	fade_tex.gradient = fade
+	pm.color_ramp = fade_tex
+	motes.process_material = pm
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.2, 0.2)
+	var qm := StandardMaterial3D.new()
+	qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	qm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	qm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	qm.vertex_color_use_as_albedo = true
+	qm.albedo_texture = _soft_dot()
+	qm.albedo_color = Color(1.5, 1.5, 1.5, 1.0)
+	qm.disable_fog = true
+	quad.material = qm
+	motes.draw_pass_1 = quad
+	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ball.add_child(motes)
+	var lamp := OmniLight3D.new()
+	lamp.name = "LensLight"
+	lamp.light_color = Color(0.7, 0.35, 1.0)
+	lamp.light_energy = 0.0
+	lamp.omni_range = 12.0
+	lamp.position = CIWS_LENS + Vector3(0, 0, 0.5)
+	ball.add_child(lamp)
+	var core := _ciws_rod(Color(1.0, 1.0, 1.0, 1.0), 3.0)
+	core.name = "BeamCore"
+	var sheath := _ciws_rod(Color(0.6, 0.15, 1.0, 0.55), 2.2)
+	sheath.name = "BeamSheath"
+	var struck := OmniLight3D.new()
+	struck.name = "BeamEnd"
+	struck.light_color = Color(0.75, 0.45, 1.0)
+	struck.omni_range = 16.0
+	struck.top_level = true
+	struck.visible = false
+	for n: Node in [core, sheath, struck]:
+		dev.node.add_child(n)
+	dev.gun = {"ball": ball, "motes": motes, "lamp": lamp, "core": core, "sheath": sheath, "struck": struck,
+		"gather": 0.0, "fire": 0.0, "rest": 0.0, "aimed": false, "volleys": 0}
+
+
+## What a turret would shoot at now: the Watcher, there and near enough. Null if nothing.
+func _ciws_target(dev: Dev) -> Node3D:
+	var watcher := get_node_or_null(^"../Watcher") as Node3D
+	if watcher == null or float(watcher.get("presence")) < 0.6 or not watcher.has_method(&"eye_at"):
+		return null
+	var eye: Vector3 = watcher.call(&"eye_at")
+	return watcher if eye.distance_to(dev.node.global_position) <= ciws_range else null
+
+
+## A turret, every frame: it turns to what it shoots at, gathers, fires, rests;
+## it heats doing it, and cools (see `ciws_range` above).
+func _ciws(dev: Dev, delta: float) -> void:
+	var gun := dev.gun
+	if gun.is_empty() or not is_instance_valid(gun["ball"]):
+		return
+	var ball: Node3D = gun["ball"]
+	var powered := dev.has.has("u_power")
+	var cooled := dev.has.has("u_water")
+	var target: Node3D = _ciws_target(dev) if powered else null
+	var lens := ball.global_transform * CIWS_LENS
+	var at := Vector3.ZERO
+	gun["aimed"] = false
+	if target != null:
+		at = target.call(&"eye_at")
+		var want := Basis.looking_at(at - ball.global_position, Vector3.UP, true)
+		var now := ball.global_basis.orthonormalized()
+		var off := now.z.angle_to(want.z)
+		ball.global_basis = now.slerp(want, minf(ciws_turns * delta / maxf(off, 0.001), 1.0))
+		gun["aimed"] = off < 0.06
+	var firing := float(gun["fire"]) > 0.0
+	if target == null:
+		# (Nothing there, or no power: what it had gathered is let go.)
+		gun["gather"] = 0.0
+		gun["fire"] = 0.0
+		firing = false
+	elif firing:
+		gun["fire"] = float(gun["fire"]) - delta
+		target.call(&"shot", delta)
+		if float(gun["fire"]) <= 0.0:
+			gun["rest"] = ciws_rests
+			# (A whole volley on it and it is gone, whatever it had had before.)
+			if target.has_method(&"scare"):
+				target.call(&"scare")
+	elif float(gun["rest"]) > 0.0:
+		gun["rest"] = float(gun["rest"]) - delta
+	elif bool(gun["aimed"]):
+		gun["gather"] = float(gun["gather"]) + delta
+		if float(gun["gather"]) >= ciws_gathers:
+			gun["gather"] = 0.0
+			gun["fire"] = ciws_fires
+			gun["volleys"] = int(gun["volleys"]) + 1
+			firing = true
+	var gathering := float(gun["gather"]) > 0.0
+	# HEAT: by how long it fires and how often; shed to its water, or hardly.
+	if firing:
+		dev.temp += ciws_heats * delta
+	elif gathering:
+		dev.temp += ciws_heats * 0.33 * delta
+	dev.temp = maxf(dev.temp - (ciws_cools if cooled else ciws_cools_dry) * delta, 20.0)
+	dev.state = "no power" if not powered else ("firing" if firing else ("gathering" if gathering else ("tracking" if target != null else "watching")))
+	var heat := "   ·   %d°%s" % [int(dev.temp), "" if cooled else ", NO COOLANT WATER"] if dev.temp > 60.0 or not cooled else ""
+	dev.note = {"no power": "no power reaching it", "firing": "FIRING", "gathering": "gathering to fire", "tracking": "turning to it",
+		"watching": "armed   ·   watching"}[dev.state] + heat
+	# What shows of it.
+	var motes: GPUParticles3D = gun["motes"]
+	var share := clampf(float(gun["gather"]) / maxf(ciws_gathers, 0.01), 0.0, 1.0)
+	motes.emitting = gathering
+	motes.amount_ratio = clampf(0.2 + share * 0.8, 0.0, 1.0)
+	motes.speed_scale = 0.8 + share * 1.2
+	var lamp: OmniLight3D = gun["lamp"]
+	lamp.light_energy = move_toward(lamp.light_energy, 9.0 if firing else share * share * 5.0, delta * 30.0)
+	var core: MeshInstance3D = gun["core"]
+	var sheath: MeshInstance3D = gun["sheath"]
+	var struck: OmniLight3D = gun["struck"]
+	core.visible = firing
+	sheath.visible = firing
+	struck.visible = firing
+	if firing:
+		var along := at - lens
+		var length := along.length()
+		if length > 0.01:
+			var up := along / length
+			var side := up.cross(Vector3.RIGHT if absf(up.y) > 0.9 else Vector3.UP).normalized()
+			var turn := Basis(side, up, side.cross(up))
+			var beat := 1.0 + 0.18 * sin(Time.get_ticks_msec() * 0.06) + randf_range(-0.08, 0.08)
+			core.global_transform = Transform3D(turn * Basis.from_scale(Vector3(0.07 * beat, length, 0.07 * beat)), lens + along * 0.5)
+			sheath.global_transform = Transform3D(turn * Basis.from_scale(Vector3(0.3 * beat, length, 0.3 * beat)), lens + along * 0.5)
+		struck.global_position = at
+		struck.light_energy = randf_range(5.0, 9.0)
 
 
 ## A FUSION REACTOR GOES UP: the blast and its mushroom cloud (Blast), and IT
@@ -2760,6 +3036,15 @@ func _draw_meters() -> void:
 			rows.append(["RAW IN IT", "%d OF %d" % [dev.raw, cooker_holds], float(dev.raw) / float(maxi(cooker_holds, 1)), red])
 			rows.append(["COOKING", "%d%%" % int(dev.cook * 100.0) if dev.raw > 0 else "NOTHING", dev.cook if dev.raw > 0 else 0.0, amber])
 			rows.append(["COOKED", "%d   ·   USE TO TAKE OUT" % dev.ready if dev.ready > 0 else "NONE YET", -1.0, green if dev.ready > 0 else Color(0.6, 0.63, 0.67)])
+		"univ_ciws":
+			var busy := dev.state == "firing" or dev.state == "gathering"
+			var cooled := dev.has.has("u_water")
+			var share := clampf(dev.temp / reactor_melts_at, 0.0, 1.0)
+			rows.append(["STATE", dev.state.to_upper(), -1.0, red if dev.state == "no power" else (amber if busy else green)])
+			rows.append(["POWER", "%.0f kW" % (ciws_kw if busy else ciws_idle_kw) if dev.has.has("u_power") else "NONE", 1.0 if dev.has.has("u_power") else 0.0, amber])
+			rows.append(["COOLANT", "WATER REACHING IT" if cooled else "NONE: IT WILL OVERHEAT", 1.0 if cooled else 0.0, blue if cooled else red])
+			rows.append(["HEAT", "%d° OF %d°" % [int(dev.temp), int(reactor_melts_at)], share, red if share > 0.6 else (amber if share > 0.25 else green)])
+			rows.append(["VOLLEYS", "%d FIRED" % int(dev.gun.get("volleys", 0)), -1.0, Color(0.6, 0.63, 0.67)])
 		"univ_cooler":
 			var on := dev.state == "condensing"
 			rows.append(["STATE", dev.state.to_upper(), -1.0, green if on else amber])

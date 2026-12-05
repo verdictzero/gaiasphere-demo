@@ -26,7 +26,7 @@ const PANEL := Color(0.06, 0.07, 0.085, 0.94)
 const INK := Color(0.93, 0.95, 0.97)
 const DIM := Color(0.93, 0.95, 0.97, 0.45)
 const SHORT := {"univ_reactor": "FUSION", "univ_magic": "MAGIC", "univ_pump": "PUMP", "univ_battery": "BATTERY",
-	"univ_tank": "TANK", "univ_junction": "JUNCTION", "univ_cooler": "COOLER", "univ_cooker": "COOKER"}
+	"univ_tank": "TANK", "univ_junction": "JUNCTION", "univ_cooler": "COOLER", "univ_cooker": "COOKER", "univ_ciws": "CIWS"}
 
 var power: Power
 var _view: Control
@@ -353,7 +353,7 @@ func _live(line: Power.Line) -> bool:
 
 func _state_colour(dev: Power.Dev) -> Color:
 	match dev.state:
-		"running", "condensing", "cooking", "ready", "pumping", "charging", "filling", "full", "on", "giving":
+		"running", "condensing", "cooking", "ready", "watching", "tracking", "gathering", "firing", "pumping", "charging", "filling", "full", "on", "giving":
 			return Color(0.45, 0.85, 0.5)
 		"off", "empty":
 			return Color(0.6, 0.62, 0.66)

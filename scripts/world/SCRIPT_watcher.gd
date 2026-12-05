@@ -475,6 +475,127 @@ func scare() -> void:
 	if presence > 0.2:
 		Fx.spawn(get_parent(), "explosion_sparks", eye_at(), 3.0)
 		Fx.spawn(get_parent(), "smoke_puff", global_position + Vector3(0, tall * 0.5, 0), 3.0)
+		_leave_behind()
+
+
+## WHAT IT LEAVES WHERE IT STOOD (the user: "when obelisks disappear i want a
+## flash and a lingering floating particle field that remains behind and
+## dissipates"): A FLASH, a light that is gone in half a second, and A FIELD OF
+## MOTES the shape of it, pale and violet, hanging in the air, drifting up and
+## apart, the last of them gone in `lingers` seconds.
+@export var lingers := 9.0
+static var _mote_dot: Texture2D
+
+
+func _leave_behind() -> void:
+	var stage := get_parent()
+	if stage == null:
+		return
+	var mid := global_position + Vector3(0, tall * 0.5, 0)
+	var flash := OmniLight3D.new()
+	flash.light_color = Color(0.86, 0.72, 1.0)
+	flash.light_energy = 90.0
+	flash.omni_range = 80.0
+	flash.omni_attenuation = 1.2
+	stage.add_child(flash)
+	flash.global_position = mid
+	var out := flash.create_tween()
+	out.tween_property(flash, "light_energy", 0.0, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	out.tween_callback(flash.queue_free)
+	# (And the flash itself, seen: a ball of light that swells and is gone.)
+	var ball := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
+	sphere.radial_segments = 16
+	sphere.rings = 8
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	glow.albedo_color = Color(4.0, 3.4, 5.0, 1.0)
+	glow.disable_fog = true
+	sphere.material = glow
+	ball.mesh = sphere
+	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	stage.add_child(ball)
+	ball.global_position = mid
+	ball.scale = Vector3(wide * 0.6, tall * 0.55, wide * 0.6)
+	var swell := ball.create_tween()
+	swell.tween_property(ball, "scale", Vector3(wide * 2.6, tall * 0.9, wide * 2.6), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	swell.parallel().tween_property(glow, "albedo_color", Color(4.0, 3.4, 5.0, 0.0), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	swell.tween_callback(ball.queue_free)
+	if _mote_dot == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(1.0, 0.5)
+		t.width = 32
+		t.height = 32
+		_mote_dot = t
+	var field := GPUParticles3D.new()
+	field.name = "WatcherMotes"
+	field.amount = 420
+	field.lifetime = lingers
+	field.one_shot = true
+	field.explosiveness = 1.0
+	field.randomness = 0.6
+	field.visibility_aabb = AABB(Vector3(-20, -6, -20), Vector3(40, tall + 30.0, 40))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(wide * 0.5, tall * 0.5, deep * 0.5 + 0.3)
+	pm.direction = Vector3(0, 1, 0)
+	pm.spread = 180.0
+	pm.initial_velocity_min = 0.2
+	pm.initial_velocity_max = 1.6
+	pm.gravity = Vector3(0, 0.08, 0)
+	pm.damping_min = 0.25
+	pm.damping_max = 0.6
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 0.6
+	pm.turbulence_noise_scale = 3.0
+	pm.turbulence_influence_min = 0.05
+	pm.turbulence_influence_max = 0.2
+	pm.lifetime_randomness = 0.55
+	pm.scale_min = 0.5
+	pm.scale_max = 1.6
+	var tint := Gradient.new()
+	tint.set_color(0, Color(0.5, 0.15, 1.0))
+	tint.add_point(0.7, Color(0.72, 0.4, 1.0))
+	tint.set_color(2, Color(1.0, 0.97, 1.0))
+	var tint_tex := GradientTexture1D.new()
+	tint_tex.gradient = tint
+	pm.color_initial_ramp = tint_tex
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 1))
+	fade.add_point(0.5, Color(1, 1, 1, 0.7))
+	fade.set_color(2, Color(1, 1, 1, 0))
+	var fade_tex := GradientTexture1D.new()
+	fade_tex.gradient = fade
+	pm.color_ramp = fade_tex
+	field.process_material = pm
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.24, 0.24)
+	var qm := StandardMaterial3D.new()
+	qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	qm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	qm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	qm.vertex_color_use_as_albedo = true
+	qm.albedo_texture = _mote_dot
+	qm.albedo_color = Color(1.25, 1.25, 1.25, 1.0)
+	qm.disable_fog = true
+	quad.material = qm
+	field.draw_pass_1 = quad
+	field.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	stage.add_child(field)
+	field.global_transform = Transform3D(Basis(Vector3.UP, _yaw), mid)
+	field.emitting = true
+	get_tree().create_timer(lingers + 1.0).timeout.connect(field.queue_free)
 
 
 ## AN IDEA KEPT FOR LATER (the user: "player has a chance of suddenly dying from

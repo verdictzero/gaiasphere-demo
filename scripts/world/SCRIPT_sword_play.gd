@@ -35,6 +35,10 @@ extends Node3D
 @export var reach := 3.4
 ## Seconds of holding before a swing throws a crescent.
 @export var charge_time := 0.7
+## THE CHARGED SHOT IS OUT OF THE GAME FOR NOW (the user: "remove the charged
+## sword shot from the game for now"): nothing charges, every swing is a plain
+## cut. All of it is still here: set this true and it is back.
+@export var charged_shot := false
 @export var blast_speed := 42.0
 @export var blast_life := 2.4
 @export var blast_color := Color(0.55, 0.85, 1.0)
@@ -261,14 +265,14 @@ func _process(delta: float) -> void:
 		if tool == "driver" and Input.is_action_just_pressed(&"wv_attack") and _mouse_ready() and not _swinging():
 			_drive()
 		return
-	var hold := Input.is_action_pressed(&"wv_charge") and _bladed()
+	var hold := charged_shot and Input.is_action_pressed(&"wv_charge") and _bladed()
 	if not _swinging() and not _charging:
 		# (A right click that has just taken a cable up is not a blow begun.)
 		if hold and Input.is_action_just_pressed(&"wv_charge") and Engine.get_process_frames() - Power.alt_frame > 2:
 			_charging = true
 			_charge = 0.0
 		elif Input.is_action_just_pressed(&"wv_attack") and _mouse_ready():
-			if tool == "hammer" or (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not DisplayServer.is_touchscreen_available()):
+			if not charged_shot or tool == "hammer" or (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not DisplayServer.is_touchscreen_available()):
 				_cut(false)          # the mouse has a button of its own for charging
 			else:
 				_charging = true
