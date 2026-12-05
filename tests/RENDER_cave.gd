@@ -107,7 +107,7 @@ func _process(_dt: float) -> bool:
 			_wait = 60
 		5:
 			_shot("5_looking_out")
-			_view(_at(8, 22.0) - _way(8) * 16.0, _at(10, 0.0))
+			_view(_at(8, 15.0) - _way(8) * 9.0, _at(11, 3.0))
 			_wait = 60
 		6:
 			_shot("6_above")

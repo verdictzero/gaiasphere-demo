@@ -336,6 +336,13 @@ func _dress(path: Dictionary) -> void:
 		_block(w, floor_u - 1.0, sc, across + rng.randf_range(-0.35, 0.35) + (PI if side > 0.0 else 0.0), lean.call(0.07), true, true)
 	var lsc := Vector3(rng.randf_range(1.15, 1.3), rng.randf_range(0.3, 0.36), rng.randf_range(0.55, 0.65))
 	_block(at[u] - ahead * 0.9 + right * rng.randf_range(-0.4, 0.4), roof - 0.45, lsc, across + rng.randf_range(-0.12, 0.12), lean.call(0.05), true, true)
+	# And a CAP behind the lintel, lying in the headwall over the far edge of the
+	# cut: that edge runs cell by cell, askew to the way in, and from above its
+	# steps were a row of dark teeth between the lintel and the crown.
+	for k in 2:
+		var csc := Vector3(rng.randf_range(1.0, 1.15), rng.randf_range(0.3, 0.36), rng.randf_range(0.5, 0.6))
+		_block(at[u] + ahead * (1.0 + 1.5 * float(k)) + right * rng.randf_range(-0.5, 0.5), roof - 0.1 + 1.1 * float(k), csc,
+				across + rng.randf_range(-0.2, 0.2), lean.call(0.06), true, true)
 	# THE CROWN: bigger blocks over and behind the lintel, sat into the ground
 	# over the roof, and shoulders out to either side on the headwall.
 	for s: float in [-1.1, 0.05, 1.2]:
