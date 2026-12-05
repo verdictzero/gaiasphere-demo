@@ -38,6 +38,25 @@ func _at(i: int, up := 0.0) -> Vector3:
 	return at[clampi(i, 0, at.size() - 1)] + _off + Vector3.UP * up
 
 
+const TOUR := [
+	["8_hall_branches", [46, 14, 10.6, 2.2], [60, 20, 11.0, 1.5]],
+	["9_gallery", [70, 25.5, 12.2, 1.7], [90, 26, 16.5, 1.5]],
+	["10_great_cavern", [109, 14, 22.0, 3.0], [126, -1, 24.3, 4.0]],
+	["11_great_cavern_back", [132, -5, 24.5, 2.0], [116, 8, 24.0, 6.0]],
+	["12_crawl", [58, -8, 13.4, 1.3], [80, -13, 18.0, 1.0]],
+	["13_deep", [140, 8, 27.0, 1.7], [156, 6, 32.5, 1.5]],
+	["14_sump", [160, -1, 34.0, 2.5], [168, -12, 36.0, 2.5]],
+	["15_nook", [84, 34, 13.5, 1.6], [92, 44, 12.4, 1.8]],
+	["16_upper_room", [96, -29, 17.2, 1.7], [79, -34, 16.0, 2.5]],
+]
+
+
+## A point of the cave's own frame ([along, aside, drop, up]) in render space.
+func _sys(p: Array) -> Vector3:
+	var field: IslandField = _scene.get_node("GaiaSphere").call(&"get_field")
+	return field.cave_point(p[0], p[1], p[2]) + _off + Vector3.UP * float(p[3])
+
+
 func _way(i: int) -> Vector3:
 	var way: PackedVector2Array = _path["ahead"]
 	var w := way[clampi(i, 0, way.size() - 1)]
@@ -64,7 +83,7 @@ func _shot(name: String) -> void:
 func _process(_dt: float) -> bool:
 	var explorer := _scene.get_node("Explorer")
 	if _step < 0:
-		if explorer.arrived and not _scene.has_node("LoadingCover"):
+		if explorer.arrived and not _scene.has_node("LoadingCover") and (_scene.get_node("Cave") as Cave).built:
 			var enviro := _scene.get_node("Enviro")
 			enviro.advance = false
 			enviro.hour = 10.5
@@ -149,7 +168,34 @@ func _process(_dt: float) -> bool:
 			_check("walked in from the ramp, the player is through the mouth and under the ground",
 					got > float(_path["under"]) + 3.0 and over > 2.0, "(%.0f m in, %.1f m of ground overhead)" % [got, over])
 			_shot("7_walked_in")
-			print("cave: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
-			return true
+			explorer.flying = true
+		_:
+			# THE SYSTEM: a look at each of its rooms and ways (from, to: along,
+			# aside, drop, up), and stood in two of them.
+			var k := _step - 10
+			if k >= 0 and k < TOUR.size():
+				_shot(TOUR[k][0])
+			k += 1
+			if k < TOUR.size():
+				_view(_sys(TOUR[k][1]), _sys(TOUR[k][2]))
+				_wait = 50
+			elif k == TOUR.size():
+				explorer.flying = false
+				_from = _sys([124, 3, 24.3, 0.0])
+				explorer.global_position = _from + Vector3.UP * 1.0
+				explorer.velocity = Vector3.ZERO
+				_wait = 150
+			elif k == TOUR.size() + 1:
+				var y: float = explorer.global_position.y
+				_check("in the Great Cavern, the player stands on its floor", absf(y - _from.y) < 0.8, "(%.2f over the floor)" % (y - _from.y))
+				_from = _sys([167, -10, 36.0, 0.0])
+				explorer.global_position = _from + Vector3.UP * 1.0
+				explorer.velocity = Vector3.ZERO
+				_wait = 150
+			else:
+				var y: float = explorer.global_position.y
+				_check("in the Sump, the player stands on its floor", absf(y - _from.y) < 0.8, "(%.2f over the floor)" % (y - _from.y))
+				print("cave: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
+				return true
 	_step += 1
 	return false
