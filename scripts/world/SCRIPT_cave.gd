@@ -969,6 +969,19 @@ func _furnish() -> void:
 					drips += 1
 					if up > 0.55:
 						stumps.append([Vector3(p.x, span.x + up * 0.35, p.z), fat * 0.6, up * 0.7])
+	# (Nothing that is not a place: said, and left out.)
+	for key: Array in batches.keys():
+		var whole: Array = []
+		for e: Array in batches[key]:
+			if (e[0] as Transform3D).is_finite():
+				whole.append(e)
+			else:
+				print("[cave] a thing of kind %d in passage %d has no place (%s): left out" % [key[0], key[1], e[0]])
+		if whole.is_empty():
+			batches.erase(key)
+		else:
+			batches[key] = whole
+	solid = solid.filter(func(e: Array) -> bool: return (e[1] as Transform3D).is_finite())
 	# DRAWN, a batch at a time.
 	var mat := _wall_material() as ShaderMaterial
 	mat.set_shader_parameter(&"placed", true)

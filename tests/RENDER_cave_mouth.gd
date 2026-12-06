@@ -21,6 +21,7 @@ var _pink := false
 var _env: Environment
 var _sky_mode := 0
 var _what := ""
+var _px := Vector2i(640, 360)
 var _only := false
 var _what_done := false
 var _probe_i := -1
@@ -34,6 +35,9 @@ func _initialize() -> void:
 			_out = a.trim_prefix("--out=")
 		elif a.begins_with("--what="):
 			_what = a.trim_prefix("--what=")
+		elif a.begins_with("--px="):
+			var xy := a.trim_prefix("--px=").split(",")
+			_px = Vector2i(int(xy[0]), int(xy[1]))
 	SwordPlay.tool_at_start = false
 	_scene = (load("res://scenes/SCENE_gaiasphere_demo.tscn") as PackedScene).instantiate()
 	root.add_child(_scene)
@@ -164,7 +168,8 @@ func _process(_dt: float) -> bool:
 					if absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) > 0.12:
 						changed += 1
 			var nodes: Array = _probe_list[_probe_i]
-			print("cave mouth: %s without %s (%d): %d points changed" % [name, nodes[0].name, nodes.size(), changed])
+			print("cave mouth: %s without %s (%d): %d points changed; at %s it is %s, was %s" % [name, nodes[0].name, nodes.size(), changed, _px,
+					now.get_pixelv(_px).to_html(false), _probe_was.get_pixelv(_px).to_html(false)])
 			if changed > 40 and changed < 4000:
 				now.save_png(_out.path_join("what_%s_no_%s.png" % [name, String(nodes[0].name).validate_filename()]))
 			for c: Node in nodes:
