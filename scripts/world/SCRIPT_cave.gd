@@ -769,6 +769,8 @@ func _dress(path: Dictionary) -> void:
 ## solid; in batches by kind and stretch of passage, so the lamps reach them
 ## and what is round the bend is not drawn.
 const FURNISH_CLEAR := 1.25
+## How much of a column's height is under the floor (its narrow end).
+const COLUMN_SUNK := 0.24
 const FURNISH_KIT := ["cliff_buttress_a", "cliff_buttress_b", "cliff_slab_a", "cliff_pillar_a", "cliff_pillar_b", "cliff_shelf_a", "cliff_fang_a", "cliff_fang_b"]
 var furnished := 0
 var dripstones := 0
@@ -848,7 +850,9 @@ func _furnish() -> void:
 				sc = minf(sc, half * rng.randf_range(0.9, 1.5) / maxf(box.size.x, box.size.z))
 				var b := Basis(Vector3.UP, rng.randf() * TAU)
 				if fang:
-					b = b * Basis(Vector3(1, 0, 0), PI + rng.randf_range(-0.25, 0.25))
+					# (As it is made: its broad root up, in the roof, its point down. It
+					# was turned over once, and hung by its tip.)
+					b = b * Basis(Vector3(1, 0, 0), rng.randf_range(-0.25, 0.25))
 				b = b.scaled_local(Vector3(sc, sc * rng.randf_range(0.9, 1.3), sc))
 				var c := at[i] + r * side * half * rng.randf_range(0.0, 0.75) + f * rng.randf_range(-0.5, 0.5)
 				# (Its middle up in the roof: about half of it hangs below.)
@@ -884,7 +888,7 @@ func _furnish() -> void:
 					continue
 				var box := mesh.get_aabb()
 				var column := kind == 4 or kind == 5
-				var want := high * (rng.randf_range(0.9, 1.25) if column else rng.randf_range(0.45, 1.0))
+				var want := high * (rng.randf_range(1.15, 1.5) if column else rng.randf_range(0.45, 1.0))
 				var sc := want / box.size.y
 				var girth := maxf(box.size.x, box.size.z) * sc
 				# (Not wider than a good part of the passage.)
@@ -896,7 +900,9 @@ func _furnish() -> void:
 				# (Out of the wall by a part of the passage's width.)
 				var out := minf(half * rng.randf_range(0.15, 0.5 if room else 0.38), girth * 0.6)
 				var c := at[i] + r * side * (half + flat - out) + f * rng.randf_range(-0.6, 0.6)
-				c.y = at[i].y + (box.size.y * sc * 0.5 - high * 0.12 if column else high * rng.randf_range(0.15, 0.6))
+				# (A column narrows downward, to a point: that whole narrow end is in
+				# the floor, so it stands on its girth and not on its tip.)
+				c.y = at[i].y + (box.size.y * sc * (0.5 - COLUMN_SUNK) if column else high * rng.randf_range(0.15, 0.6))
 				foot = c.y - box.size.y * sc * 0.5
 				top = c.y + box.size.y * sc * 0.5
 				t = Transform3D(b, c - b * box.get_center())

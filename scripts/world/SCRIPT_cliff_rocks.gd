@@ -79,9 +79,12 @@ const KIT := [
 	["cliff_pillar_a", 14.0, 90.0],
 	["cliff_pillar_b", 14.0, 90.0],
 ]
+## How much of each one's height is under the ground it stands on (the pillars
+## narrow downward: the whole narrow end).
+const KIT_SUNK := [0.06, 0.06, 0.06, 0.2, 0.26]
 const TILE := 256.0
 const LOD_BAND := 0.12
-const CACHE_VERSION := 22   # (the layout; how it is drawn is not kept)
+const CACHE_VERSION := 23   # (the layout; how it is drawn is not kept)
 ## Past this every rock in a square is drawn in ONE draw, as the simplest shard
 ## (at this distance one broken column is as good as another): a draw a square,
 ## not one for every kind of rock in it.
@@ -435,7 +438,7 @@ func _layout(field: IslandField) -> Array:
 				var kit := _kit_for(rng, tall)
 				if kit >= 0:
 					var size: Vector3 = _kit_size[kit]
-					var ks := tall * rng.randf_range(0.7, 1.15) / size.y
+					var ks := tall * rng.randf_range(0.7, 1.15) / size.y / (1.0 - float(KIT_SUNK[kit]))
 					var kx := ks * rng.randf_range(0.8, 1.2)
 					var kz := ks * rng.randf_range(0.8, 1.15)
 					var half := size.z * kz * 0.5
@@ -443,7 +446,15 @@ func _layout(field: IslandField) -> Array:
 					var kb := Basis(Vector3.UP, atan2(out_dir.x, out_dir.y) + rng.randf_range(-0.35, 0.35)) \
 							* Basis(Vector3.RIGHT, rng.randf_range(-0.1, 0.1)) * Basis(Vector3.BACK, rng.randf_range(-0.12, 0.12))
 					# (Stood on its underside: the kit hangs from its top.)
-					var ky := foot - rng.randf_range(0.8, 2.5) - float(_kit_low[kit]) * ks
+					# ITS NARROW END IN THE GROUND: a pillar tapers downward to a point, so
+					# a fifth and more of it is sunk; and the ground is taken at the lowest
+					# of its footprint, so on a slope its outer side is not left in the air.
+					var kfoot := foot
+					for step: Vector2 in [Vector2.ZERO, out_dir, -out_dir, along, -along]:
+						var kp := Vector2(kat.x, kat.y) + step * half
+						kfoot = minf(kfoot, field.height_at(kp.x, kp.y, h))
+					var sunk := size.y * ks * float(KIT_SUNK[kit])
+					var ky := kfoot - sunk - rng.randf_range(0.8, 2.5) - float(_kit_low[kit]) * ks
 					out.append([SHARDS + kit, Transform3D(kb.scaled_local(Vector3(kx, ks, kz)), Vector3(kat.x, ky, kat.y)), turf])
 			# And at some, a cluster of shards in front: the back of it in the wall and
 			# over its top, the front shorter and leaning out, overlapping.
