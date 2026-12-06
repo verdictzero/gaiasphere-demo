@@ -28,6 +28,9 @@ const BOOK_FPS := {"flame_loop": 30.0, "flame_loop_grey": 30.0, "smoke_loop": 14
 ## How near the eye a particle is all there, and how near it is gone, metres.
 const NEAR_FULL := 2.6
 const NEAR_GONE := 0.7
+## Drawn after the water (MAT_water.tres draws at 1), so that water behind a
+## flame or a smoke does not paint it out.
+const OVER_WATER := 3
 
 static var _data := {}
 static var _materials := {}
@@ -273,6 +276,10 @@ static func _particles(layer: Dictionary, looping: bool) -> GPUParticles3D:
 		mat.vertex_color_use_as_albedo = true
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mat.disable_receive_shadows = true
+		# DRAWN AFTER THE WATER (whose priority is 1): the water is drawn from
+		# the picture as it stood before anything clear was, so a flame or smoke
+		# drawn before it, with water behind, was painted out by it.
+		mat.render_priority = OVER_WATER
 		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		if not flat and align == "":
 			mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES

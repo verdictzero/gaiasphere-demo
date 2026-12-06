@@ -35,6 +35,9 @@ extends Node3D
 ## How far up it the eye is: a little under the middle of its upper third.
 const EYE_UP := 0.79
 
+## Every one of them there is (the turrets ask: SCRIPT_power.gd).
+const GROUP := &"watchers"
+
 signal scared
 signal fired
 signal saw_player
@@ -43,6 +46,18 @@ signal lost_player
 @export var explorer_path: NodePath = ^"../Explorer"
 @export var enviro_path: NodePath = ^"../Enviro"
 @export var world_path: NodePath = ^"../GaiaSphere"
+@export var water_path: NodePath = ^"../RiverWater"
+## ONE OF A LINE (SCRIPT_watchers.gd): it does not come up by the player and
+## jump about, it holds its place in a line of them that goes slowly over the
+## island: `post` is that place (set every frame by the line), `post_dry`
+## whether it is ground it can stand on (not water, not off the island). Its
+## light then searches the ground round ITSELF, `scan_reach` metres out (least,
+## most): it does not know where you are.
+@export var patrol := false
+@export var shadows_within := 170.0
+@export var scan_reach := Vector2(12.0, 62.0)
+var post := Vector3.ZERO
+var post_dry := false
 ## How tall it stands, how wide and how deep, metres. (Taller than the nine to
 ## four to one it began as: the user, "taller".)
 @export var tall := 8.5
@@ -108,6 +123,7 @@ var seeing := false
 var _explorer: Node3D
 var _enviro: Node
 var _world: Node
+var _water: Node
 var _body: MultiMeshInstance3D
 var _cubes: MultiMesh
 var _due := PackedFloat32Array()     # seconds until each cube is thrown again
@@ -147,8 +163,10 @@ func _ready() -> void:
 	_explorer = get_node_or_null(explorer_path)
 	_enviro = get_node_or_null(enviro_path)
 	_world = get_node_or_null(world_path)
+	_water = get_node_or_null(water_path)
 	_rng.randomize()
 	add_to_group(Prewarm.GROUP)
+	add_to_group(GROUP)
 	_mass = ShaderMaterial.new()
 	_mass.shader = load("res://shaders/SHADER_watcher_mass.gdshader")
 	# THE BODY: a cloud of cubes on a grid, thrown about (`_throw`).
@@ -369,6 +387,8 @@ func _move() -> void:
 			y = 0.0
 		if y < -1e8:
 			continue                  # (off the island)
+		if under_water(_water, Vector3(at.x, y, at.z)):
+			continue                  # (NOT IN THE WATER: the mere, a river)
 		global_position = Vector3(at.x, y - tall * 0.03, at.z)
 		_placed = true
 		break
@@ -376,6 +396,15 @@ func _move() -> void:
 	_spot = global_position + (here - global_position) * 0.5
 	_goal = _spot
 	_yaw = atan2(here.x - global_position.x, here.z - global_position.z)
+
+
+## Is the ground at `at` (a place ON the ground, in the world) under water: the
+## mere's or a river's? (`water` is the RiverWater, or nothing: then never.)
+static func under_water(water: Node, at: Vector3) -> bool:
+	if water == null or not water.has_method(&"world_level_at"):
+		return false
+	var level := float(water.call(&"world_level_at", at + Vector3(0, 0.5, 0)))
+	return not is_nan(level) and level > at.y - 0.05
 
 
 func _night() -> bool:
@@ -413,7 +442,24 @@ func _process(delta: float) -> void:
 	if _shot_lately <= 0.0:
 		_shot = maxf(_shot - delta * 0.5, 0.0)
 	var wanted := 1.0 if _night() and _explorer != null and _away <= 0.0 else 0.0
-	if wanted > 0.0 and presence <= 0.0:
+	var here := _explorer.global_position if _explorer != null else Vector3.ZERO
+	if patrol:
+		# IN THE LINE: there while its place is dry ground and the player is not
+		# on top of it (it is still not to be walked up to: it goes into the
+		# ground, and comes up again when they have gone, or further on). It goes
+		# with its place; sinking, it sinks where it stood.
+		if not post_dry or Vector2(here.x - post.x, here.z - post.z).length() < shy:
+			wanted = 0.0
+		if wanted > 0.0:
+			var fresh := presence <= 0.0
+			global_position = post - Vector3(0, tall * 0.03, 0)
+			_placed = true
+			if fresh:
+				_spot = global_position + Basis(Vector3.UP, _yaw) * Vector3(0, 0, scan_reach.x + 6.0)
+				_spot.y = _ground(_spot)
+				_goal = _spot
+				_looked = 0.0
+	elif wanted > 0.0 and presence <= 0.0:
 		_move()
 		_looked = 0.0
 	# (Driven off, it goes four times as fast as it came.)
@@ -424,22 +470,26 @@ func _process(delta: float) -> void:
 			lost_player.emit()
 		_show()
 		return
-	var here := _explorer.global_position
-	# Not to be walked up to; and it moves of itself.
-	_move_in -= delta
-	var away := Vector2(here.x - global_position.x, here.z - global_position.z).length()
-	if away < shy or away > stands_off.y * 2.2 or (_move_in <= 0.0 and not seeing):
-		_move()
-		presence = minf(presence, 0.15)           # (and comes up again where it now is)
-	# THE SEARCH: the spot is swept toward a place near the player, and when it
-	# gets there another is chosen; nearer, the longer it has looked.
+	if not patrol:
+		# Not to be walked up to; and it moves of itself.
+		_move_in -= delta
+		var away := Vector2(here.x - global_position.x, here.z - global_position.z).length()
+		if away < shy or away > stands_off.y * 2.2 or (_move_in <= 0.0 and not seeing):
+			_move()
+			presence = minf(presence, 0.15)           # (and comes up again where it now is)
+	# THE SEARCH: the spot is swept toward a place near the player (in the line:
+	# a place round ITSELF, anywhere), and when it gets there another is chosen;
+	# nearer, the longer it has looked.
 	_looked += delta
 	if seeing:
 		_goal = here
 	elif Vector2(_spot.x - _goal.x, _spot.z - _goal.z).length() < 3.0:
-		var reach := sweep_reach * lerpf(1.0, 0.25, clampf(_looked / closes_in, 0.0, 1.0))
 		var a := _rng.randf() * TAU
-		_goal = here + Vector3(cos(a), 0.0, sin(a)) * reach * sqrt(_rng.randf())
+		if patrol:
+			_goal = global_position + Vector3(cos(a), 0.0, sin(a)) * lerpf(scan_reach.x, scan_reach.y, sqrt(_rng.randf()))
+		else:
+			var reach := sweep_reach * lerpf(1.0, 0.25, clampf(_looked / closes_in, 0.0, 1.0))
+			_goal = here + Vector3(cos(a), 0.0, sin(a)) * reach * sqrt(_rng.randf())
 	var step := _goal - _spot
 	step.y = 0.0
 	var pace := sweep_speed * (2.2 if seeing else 1.0) * delta
@@ -604,6 +654,7 @@ func _leave_behind() -> void:
 	qm.albedo_texture = _mote_dot
 	qm.albedo_color = Color(1.25, 1.25, 1.25, 1.0)
 	qm.disable_fog = true
+	qm.render_priority = Fx.OVER_WATER
 	quad.material = qm
 	field.draw_pass_1 = quad
 	field.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -738,6 +789,8 @@ func _show() -> void:
 	_lamp.spot_range = far * 1.25
 	_lamp.light_color = color
 	_lamp.light_energy = 18.0 * smoothstep(0.6, 1.0, presence)
+	# (Seven of them: only the near ones' lights cast shadows.)
+	_lamp.shadow_enabled = _explorer == null or _explorer.global_position.distance_to(global_position) < shadows_within
 	var up := -run.normalized()                         # the cone's point is at the eye
 	var side := up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.FORWARD).normalized()
 	var across := far * tan(deg_to_rad(beam_angle))

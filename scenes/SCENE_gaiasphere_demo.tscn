@@ -23,7 +23,7 @@
 [ext_resource type="Script" path="res://scripts/SCRIPT_graphics_menu.gd" id="gfxmenu"]
 [ext_resource type="Script" path="res://scripts/SCRIPT_environment_menu.gd" id="envmenu"]
 [ext_resource type="Script" path="res://scripts/SCRIPT_crt_menu.gd" id="crtmenu"]
-[ext_resource type="Script" path="res://scripts/world/SCRIPT_watcher.gd" id="watcher"]
+[ext_resource type="Script" path="res://scripts/world/SCRIPT_watchers.gd" id="watcher"]
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_obelisks.gd" id="obelisks"]
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_fog_patches.gd" id="fogp"]
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_cloud_sea.gd" id="cloudsea"]
@@ -172,7 +172,7 @@ script = ExtResource("gfxmenu")
 [node name="Obelisks" type="Node3D" parent="."]
 script = ExtResource("obelisks")
 
-[node name="Watcher" type="Node3D" parent="."]
+[node name="Watchers" type="Node" parent="."]
 script = ExtResource("watcher")
 
 [node name="EnvironmentMenu" type="CanvasLayer" parent="."]

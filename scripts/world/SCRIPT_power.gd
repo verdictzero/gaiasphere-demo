@@ -1263,11 +1263,17 @@ func _ciws_fit(dev: Dev) -> void:
 
 ## What a turret would shoot at now: the Watcher, there and near enough. Null if nothing.
 func _ciws_target(dev: Dev) -> Node3D:
-	var watcher := get_node_or_null(^"../Watcher") as Node3D
-	if watcher == null or float(watcher.get("presence")) < 0.6 or not watcher.has_method(&"eye_at"):
-		return null
-	var eye: Vector3 = watcher.call(&"eye_at")
-	return watcher if eye.distance_to(dev.node.global_position) <= ciws_range else null
+	# (There are several, SCRIPT_watchers.gd: the nearest that is there.)
+	var best: Node3D = null
+	var best_far := ciws_range
+	for w: Node in get_tree().get_nodes_in_group(Watcher.GROUP):
+		if not (w is Node3D) or float(w.get("presence")) < 0.6 or not w.has_method(&"eye_at"):
+			continue
+		var far := (w.call(&"eye_at") as Vector3).distance_to(dev.node.global_position)
+		if far <= best_far:
+			best_far = far
+			best = w as Node3D
+	return best
 
 
 ## A turret, every frame: it turns to what it shoots at, gathers, fires, rests;
