@@ -59,6 +59,9 @@ const LOD_MARGIN := 4.0
 const LOW_FROM := 27.0
 const LOW_FULL := 34.0
 const BLOCK := "res://assets/cliff_block/cliff_block.glb"
+## How far before where the tunnel goes under its walls begin (the middle of
+## their rim), metres: the rock of the mouth stands there.
+const RIM := 1.4
 const KIT := "res://assets/cliff/%s/%s_lod%d.gltf"
 
 var _world: Node
@@ -316,7 +319,12 @@ static func _walls(field: IslandField, origin: Vector3, cell: float, roughness: 
 		cols[v] = Color(1.0, low, dark, 1.0)
 	var kept := PackedInt32Array()
 	for t in range(0, idx.size(), 3):
-		if keep[idx[t]] == 1 or keep[idx[t + 1]] == 1 or keep[idx[t + 2]] == 1:
+		# (A face with ANY point left out goes. Kept, such faces were a lip of cave
+		# wall half a metre high standing out of the ramp along both its sides,
+		# and a rim of it standing out before the rock of the mouth: the user,
+		# "a whole bunch of gaps around the cave entrance between the cave mesh
+		# and the terrain mesh".)
+		if keep[idx[t]] == 1 and keep[idx[t + 1]] == 1 and keep[idx[t + 2]] == 1:
 			kept.append_array([idx[t], idx[t + 1], idx[t + 2]])
 	return [verts, kept, cols]
 
@@ -325,7 +333,7 @@ static func _walls(field: IslandField, origin: Vector3, cell: float, roughness: 
 ## system and how they are meshed), made and kept if not.
 static func _walls_kept(field: IslandField, origin: Vector3, cell: float, roughness: float) -> Array:
 	var key := var_to_str([field.cave_at, field.cave_heading_deg, field.world_seed, IslandField.CAVE_COURSE, IslandField.CAVE_BORE,
-			IslandField.CAVE_TALL, IslandField.CAVE_SYSTEM, IslandField.CAVE_PILLARS, cell, roughness, origin, LOW_FROM, LOW_FULL, 6]).md5_text()
+			IslandField.CAVE_TALL, IslandField.CAVE_SYSTEM, IslandField.CAVE_PILLARS, cell, roughness, origin, LOW_FROM, LOW_FULL, 7]).md5_text()
 	var file := "user://cave_%s.bin" % key
 	if FileAccess.file_exists(file):
 		var f := FileAccess.open(file, FileAccess.READ)
@@ -614,12 +622,25 @@ func _dress(path: Dictionary) -> void:
 		return Basis(Vector3(1, 0, 0), rng.randf_range(-by, by)) * Basis(Vector3(0, 0, 1), rng.randf_range(-by, by))
 	# THE FRAME. A jamb either side, standing from under the floor to over the
 	# roof, its inner face at the tunnel's wall; and a long lintel across them.
+	# THEY STAND ON THE CAVE'S OWN RIM (`RIM` metres before where it goes under:
+	# the cave's walls begin there, PROBE_cave_seams.gd), so its edge is inside
+	# them: stood further in, a metre of the cave's wall stood out in front of
+	# them with nothing round it. Their inner faces a little inside the tunnel's
+	# wall, which wanders in and out of its line.
 	for side: float in [-1.0, 1.0]:
 		var sc := Vector3(rng.randf_range(0.5, 0.62), rng.randf_range(0.66, 0.78), rng.randf_range(0.5, 0.62))
-		var w := at[u] + right * side * (wide[u] * 0.92 + _box.size.x * sc.x * 0.5) - ahead * rng.randf_range(0.7, 1.3)
-		_block(w, floor_u - 1.0, sc, across + rng.randf_range(-0.35, 0.35) + (PI if side > 0.0 else 0.0), lean.call(0.07), true, true)
+		var w := at[u] + right * side * (wide[u] * 0.8 + _box.size.x * sc.x * 0.5) - ahead * (RIM + rng.randf_range(-0.2, 0.2))
+		_block(w, floor_u - 1.0, sc, across + rng.randf_range(-0.2, 0.2) + (PI if side > 0.0 else 0.0), lean.call(0.07), true, true)
 	var lsc := Vector3(rng.randf_range(1.15, 1.3), rng.randf_range(0.3, 0.36), rng.randf_range(0.55, 0.65))
-	_block(at[u] - ahead * 0.9 + right * rng.randf_range(-0.4, 0.4), roof - 0.45, lsc, across + rng.randf_range(-0.12, 0.12), lean.call(0.05), true, true)
+	_block(at[u] - ahead * RIM + right * rng.randf_range(-0.4, 0.4), roof - 0.55, lsc, across + rng.randf_range(-0.12, 0.12), lean.call(0.05), true, true)
+	# AND A SHOULDER in each top corner, lying aslant between the jamb and the
+	# lintel over the arch's curve: the corner of the frame is square and the
+	# cave's arch is round, and between the two the rim showed against the sky.
+	for side: float in [-1.0, 1.0]:
+		var ssc := Vector3(2.4, 1.5, 2.8) / _box.size * rng.randf_range(0.95, 1.15)
+		var w := at[u] + right * side * wide[u] * 0.86 - ahead * (RIM + rng.randf_range(-0.2, 0.2))
+		var slant := Basis(ahead, side * rng.randf_range(0.6, 0.8))
+		_block(w, floor_u + tall[u] * 0.66, ssc, across, slant, true, true)
 	# And a CAP behind the lintel, lying in the headwall over the far edge of the
 	# cut: that edge runs cell by cell, askew to the way in, and from above its
 	# steps were a row of dark teeth between the lintel and the crown.

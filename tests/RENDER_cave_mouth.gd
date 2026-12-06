@@ -170,7 +170,7 @@ func _process(_dt: float) -> bool:
 			var nodes: Array = _probe_list[_probe_i]
 			print("cave mouth: %s without %s (%d): %d points changed; at %s it is %s, was %s" % [name, nodes[0].name, nodes.size(), changed, _px,
 					now.get_pixelv(_px).to_html(false), _probe_was.get_pixelv(_px).to_html(false)])
-			if changed > 40 and changed < 4000:
+			if (changed > 40 and changed < 4000) or String(nodes[0].name) in ["TerrainOccluders", "CloudSea", "Walls_167_0", "Rocks", "GaiaSphere", "FogPatches"] or String(nodes[0].name).begins_with("Walls"):
 				now.save_png(_out.path_join("what_%s_no_%s.png" % [name, String(nodes[0].name).validate_filename()]))
 			for c: Node in nodes:
 				c.visible = true
