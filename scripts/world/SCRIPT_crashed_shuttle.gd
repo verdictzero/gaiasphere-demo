@@ -374,7 +374,15 @@ func _drop_box(field: IslandField, at: Vector2, back: Vector2) -> void:
 		along += 2.0
 	if dry < 0.0:
 		return
-	var spot := at + back * (dry + 7.0) + Vector2(-back.y, back.x) * 1.5
+	# (On the gouge's floor, which wanders: the lowest ground across it there.)
+	var spot := at + back * (dry + 7.0)
+	var lowest := INF
+	for step in range(-8, 9):
+		var q := at + back * (dry + 7.0) + Vector2(-back.y, back.x) * float(step)
+		var h := field.height_at(q.x, q.y, INF)
+		if h < lowest:
+			lowest = h
+			spot = q
 	var box := CargoBox.new()
 	box.name = "CargoBox"
 	box.place = Vector3(spot.x, field.height_at(spot.x, spot.y, _level) - 0.1, spot.y)
