@@ -54,7 +54,7 @@ const PIECE := 14.0
 ## from its middle; past the last it is not drawn at all (it is underground: it
 ## is only ever seen from in the cave). And the overlap either side of each.
 const LOD_AT := [0.0, 42.0, 95.0, 240.0]
-const LOD_MARGIN := 4.0
+const LOD_MARGIN := 0.0          # (no band between levels: a view arriving inside one found neither drawn)
 ## How far below the mouth's ground a floor begins to be wet gravel, and is all of it.
 const LOW_FROM := 27.0
 const LOW_FULL := 34.0
