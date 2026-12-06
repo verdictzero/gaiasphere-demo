@@ -96,7 +96,43 @@ static func log_line(text: String) -> void:
 	if started_ms < 0:
 		started_ms = Time.get_ticks_msec()
 	_last_said = text
-	print("[loading +%.1fs] %s" % [float(Time.get_ticks_msec() - started_ms) / 1000.0, text])
+	_say("[loading +%.1fs] %s" % [float(Time.get_ticks_msec() - started_ms) / 1000.0, text])
+
+
+## THE SAME LOG, KEPT IN A FILE BESIDE THE GAME (the user: on Linux it "always
+## crashes during loading UNLESS i run it in the console ... how am i supposed
+## to know what the crash is"): `VES27_loading.log` next to the executable (in
+## the game's own data folder where that cannot be written), begun afresh each
+## launch and written through to the disk line by line, so what it ends on is
+## where the game died. It opens with how the game was started. Not kept when
+## run from the editor or the tests.
+const LOG_NAME := "VES27_loading.log"
+static var _file: FileAccess
+static var _file_tried := false
+static var _file_lock := Mutex.new()
+
+
+static func _say(line: String) -> void:
+	print(line)
+	_file_lock.lock()
+	if not _file_tried:
+		_file_tried = true
+		if not OS.has_feature("editor"):
+			_file = FileAccess.open(OS.get_executable_path().get_base_dir().path_join(LOG_NAME), FileAccess.WRITE)
+			if _file == null:
+				_file = FileAccess.open("user://" + LOG_NAME, FileAccess.WRITE)
+			if _file != null:
+				_file.store_line("%s %s  ·  %s  ·  %s %s  ·  %d threads  ·  %s  ·  %s" % [
+					ProjectSettings.get_setting("application/config/name"), ProjectSettings.get_setting("application/config/version"),
+					Time.get_datetime_string_from_system(), OS.get_distribution_name(), OS.get_version(),
+					OS.get_processor_count(), RenderingServer.get_video_adapter_name(), DisplayServer.get_name()])
+				_file.store_line("started as: %s %s  ·  from %s  ·  desktop %s  ·  session %s  ·  terminal %s" % [
+					OS.get_executable_path(), " ".join(OS.get_cmdline_args()), OS.get_environment("PWD"),
+					OS.get_environment("XDG_CURRENT_DESKTOP"), OS.get_environment("XDG_SESSION_TYPE"), OS.get_environment("TERM")])
+	if _file != null:
+		_file.store_line(line)
+		_file.flush()
+	_file_lock.unlock()
 
 
 ## THE WATCHDOG: a thread of its own that, every two seconds, looks whether the
@@ -135,7 +171,7 @@ static func _watchdog() -> void:
 		var still := Time.get_ticks_msec() - _alive_ms
 		if still > 5000 and still - warned_at > 4000:
 			warned_at = still
-			print("[loading +%.1fs] WATCHDOG: the game has not gone round a frame for %d s. The last thing said: %s" % [
+			_say("[loading +%.1fs] WATCHDOG: the game has not gone round a frame for %d s. The last thing said: %s" % [
 				float(Time.get_ticks_msec() - started_ms) / 1000.0, still / 1000, _last_said])
 		elif still <= 5000:
 			warned_at = 0
@@ -281,7 +317,7 @@ func _process(delta: float) -> void:
 			_built_was = built
 			# Held until nothing new has been built for a while (and a dozen frames at least).
 			if (_warm_frames >= 12 and _quiet >= 10) or _left <= 0.0:
-				print("[loading] first times got over in %d frames, %.1f s" % [_warm_frames, warm_timeout - _left])
+				_say("[loading] first times got over in %d frames, %.1f s" % [_warm_frames, warm_timeout - _left])
 				_stage.queue_free()
 				log_line("loaded: the cover fades (first-time draws took %d frames)" % _warm_frames)
 				stop_watchdog()
