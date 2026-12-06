@@ -254,7 +254,10 @@ void fragment() {
 	// what the water shows; where the ray leaves the screen or finds only sky, the
 	// sky worked out above stands. Only what is on the screen can be found: that
 	// is the bargain of doing it in screen space.
-	if (ssr_steps > 0 && FRONT_FACING) {
+	// (Seen from above only. Not by FRONT_FACING: the mere's sheet and the rivers'
+	// are not wound the same way; `up` has been turned to the eye, so from above
+	// it points up in the world.)
+	if (ssr_steps > 0 && (INV_VIEW_MATRIX * vec4(up, 0.0)).y > 0.0) {
 		// (Calmer than the ripples: a picture bent as hard as the glitter is noise.)
 		vec3 calm = normalize(mix(normalize(up + lean * 1.3), nv, ssr_ripple));
 		vec3 ray = reflect(-view, calm);

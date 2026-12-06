@@ -31,6 +31,13 @@ func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			_out = a.trim_prefix("--out=")
+	# (A breeze, as the world has: the swell and the ripples are up.)
+	RenderingServer.global_shader_parameter_set(&"enviro_wind", Vector4(0.7, 0.7, 1.0, 0.0))
+	RenderingServer.global_shader_parameter_set(&"enviro_sky_horizon", Color(0.6, 0.7, 0.85))
+	RenderingServer.global_shader_parameter_set(&"enviro_sky_zenith", Color(0.2, 0.35, 0.7))
+	RenderingServer.global_shader_parameter_set(&"enviro_light_dir", Vector3(0.3, 0.8, 0.5))
+	RenderingServer.global_shader_parameter_set(&"enviro_light_color", Color(1, 0.95, 0.85))
+	RenderingServer.global_shader_parameter_set(&"enviro_ambient", Color(0.3, 0.35, 0.45))
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
 	env.environment.background_mode = Environment.BG_COLOR
