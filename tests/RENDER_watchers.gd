@@ -93,7 +93,7 @@ func _process(_dt: float) -> bool:
 			_scene.get_node("Enviro").hour = 1.0
 			for w in _line.watchers:
 				w.always = true
-			_line.pace = 45.0
+			_line.pace = 10.0
 			var c := field.island_in_cell(field.hub_cell()).center
 			_view(Vector3(c.x - off.x, 420.0, c.y - off.z + 5.0), Vector3(c.x - off.x, 0.0, c.y - off.z))
 			_wait = 1
@@ -125,6 +125,10 @@ func _process(_dt: float) -> bool:
 				_wait = 30
 				_step = 20
 				return false
+			# (Most of the way through, the line is put near the end of its lanes:
+			# it is to turn there and take the next seven.)
+			if _frames == 1700:
+				_line.front = _line.heading * (_line._span(_line.band) - 40.0)
 			if _frames < 2600:
 				return false
 			_check("they come up", _most_up >= 4, "(%d up at once at the most)" % _most_up)

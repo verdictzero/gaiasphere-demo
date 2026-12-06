@@ -29,6 +29,9 @@ extends Node
 ## How far in from the island's rim they keep, as a share of its radius.
 @export_range(0.0, 0.5) var keeps_in := 0.06
 
+## Seconds one takes to go into the ground (its `presence` falls a quarter a second).
+const SINKS := 4.5
+
 var watchers: Array[Watcher] = []
 var band := 0
 var front := 0.0                 # metres along the lanes, from the island's middle
@@ -121,6 +124,17 @@ func _process(delta: float) -> void:
 			var at := Vector3(x, y, z)
 			var inside := Vector2(_lane(band, i), front).length() < _reach
 			w.post_dry = y > -1e8 and inside and not Watcher.under_water(_water, at)
+			# (And the ground it is coming to: it takes `SINKS` seconds to go into
+			# the ground, so it starts before the water, not at it. Looked at every
+			# few metres, so that no stream is stepped over.)
+			var ahead := pace * SINKS
+			var looks := clampi(int(ceil(ahead / 5.0)), 1, 10)
+			for k in range(1, looks + 1):
+				if not w.post_dry:
+					break
+				var p := Vector3(x, 0.0, z + heading * ahead * float(k) / float(looks))
+				p.y = float(_world.call(&"height_at", p, -1e9))
+				w.post_dry = p.y > -1e8 and not Watcher.under_water(_water, p)
 			w.set_meta(&"post_y", y)
 		var want_y := float(w.get_meta(&"post_y", w.post.y))
 		w.post = Vector3(x, lerpf(w.post.y, want_y, clampf(delta * 6.0, 0.0, 1.0)) if w.post_dry and w.presence > 0.0 else want_y, z)
