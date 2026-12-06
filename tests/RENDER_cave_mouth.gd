@@ -20,12 +20,20 @@ var _views: Array = []       # [name, from, to]
 var _pink := false
 var _env: Environment
 var _sky_mode := 0
+var _what := ""
+var _only := false
+var _what_done := false
+var _probe_i := -1
+var _probe_list: Array = []
+var _probe_was: Image
 
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			_out = a.trim_prefix("--out=")
+		elif a.begins_with("--what="):
+			_what = a.trim_prefix("--what=")
 	SwordPlay.tool_at_start = false
 	_scene = (load("res://scenes/SCENE_gaiasphere_demo.tscn") as PackedScene).instantiate()
 	root.add_child(_scene)
@@ -118,6 +126,8 @@ func _process(_dt: float) -> bool:
 			_env = root.get_camera_3d().get_world_3d().environment
 			_sky_mode = _env.background_mode if _env != null else 0
 			_lay_views()
+			if _what != "":
+				_views = _views.filter(func(v: Array) -> bool: return String(v[0]).begins_with(_what))
 			_step = 0
 			_view(_views[0][1], _views[0][2])
 			_wait = 220
@@ -126,6 +136,47 @@ func _process(_dt: float) -> bool:
 	if _wait > 0:
 		return false
 	var name: String = _views[_step][0]
+	# WHAT IS THAT? (--what): at this view, each part of the scene hidden in turn,
+	# and how much of the picture changed by it.
+	if _what != "" and name.begins_with(_what) and not _pink and not _what_done:
+		if _probe_i < 0:
+			_probe_was = root.get_texture().get_image()
+			_probe_list = []
+			for c in _scene.get_children():
+				if (c is Node3D or c is CanvasLayer) and c.name != "Explorer" and c.name != "Cave":
+					_probe_list.append([c])
+			var groups := {}
+			for c in _scene.get_node("Cave").get_children():
+				if c is Node3D:
+					var g := String(c.name).split("_")[0].rstrip("0123456789@")
+					if not groups.has(g):
+						groups[g] = []
+					(groups[g] as Array).append(c)
+			for g: String in groups:
+				_probe_list.append(groups[g])
+		else:
+			var now := root.get_texture().get_image()
+			var changed := 0
+			for y in range(0, now.get_height(), 4):
+				for x in range(0, now.get_width(), 4):
+					var a := now.get_pixel(x, y)
+					var b := _probe_was.get_pixel(x, y)
+					if absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) > 0.12:
+						changed += 1
+			var nodes: Array = _probe_list[_probe_i]
+			print("cave mouth: %s without %s (%d): %d points changed" % [name, nodes[0].name, nodes.size(), changed])
+			if changed > 40 and changed < 4000:
+				now.save_png(_out.path_join("what_%s_no_%s.png" % [name, String(nodes[0].name).validate_filename()]))
+			for c: Node in nodes:
+				c.visible = true
+		_probe_i += 1
+		if _probe_i < _probe_list.size():
+			for c: Node in _probe_list[_probe_i]:
+				c.visible = false
+			_wait = 6
+			return false
+		_probe_i = -1
+		_what_done = true
 	if not _pink:
 		root.get_texture().get_image().save_png(_out.path_join("mouth_%s.png" % name))
 		_pink = true
@@ -146,6 +197,7 @@ func _process(_dt: float) -> bool:
 				hits += 1
 	print("cave mouth: %s   %.2f%% of its lower half is sky" % [name, 100.0 * float(hits) / float(all)])
 	_pink = false
+	_what_done = false
 	if _env != null:
 		_env.background_mode = _sky_mode
 	_step += 1
