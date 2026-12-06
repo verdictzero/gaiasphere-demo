@@ -2792,8 +2792,11 @@ const CAVE_SYSTEM := {
 	"upper": [[118, -4, 24.0, 3.0, 4.0], [112, -16, 21.0, 2.2, 3.4], [102, -26, 18.0, 2.2, 3.4], [90, -32, 16.5, 3.0, 4.5],
 			[80, -34, 16.0, 5.0, 6.5], [74, -34, 16.0, 4.0, 5.0]],
 }
-## Pillars left standing in the big rooms: [along, aside, radius].
-const CAVE_PILLARS := [[118, 8, 1.6], [126, -1, 2.1], [121, -5, 1.3], [166, -9, 1.2]]
+## Pillars left standing in the big rooms: [along, aside, radius]. NONE NOW (the
+## user: "You can get rid of the big columns in the middle. I just want wall
+## structural variety"): what stands in the rooms is the cliff models
+## SCRIPT_cave.gd puts there (`_furnish`).
+const CAVE_PILLARS: Array = []
 ## Lamps: [along, aside, drop to the floor there, up from it, energy, range, colour].
 const CAVE_LAMPS := [
 	[123, 1, 24.3, 8.0, 7.0, 32.0, Color(0.55, 0.85, 1.0)], [84, 27, 15.0, 2.6, 1.6, 12.0, Color(0.62, 0.78, 1.0)],

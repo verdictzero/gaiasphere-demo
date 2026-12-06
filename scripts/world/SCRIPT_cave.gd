@@ -105,6 +105,7 @@ func _ready() -> void:
 	_thread = Thread.new()
 	_thread.start(_build_walls.bind(_field.clone(), (path["at"] as PackedVector3Array)[0]))
 	_dress(path)
+	_furnish()
 	_lamps(path)
 
 
@@ -709,6 +710,222 @@ func _dress(path: Dictionary) -> void:
 		_rock(kit, Transform3D(b, Vector3(w.x, g - kb.position.y * scale - kb.size.y * scale * 0.45, w.z)), _ground_kind(w.x, w.z))
 		count += 1
 	print("[cave] %d m of tunnel, under the ground from %.0f m in; %d rocks round its mouth" % [int(along[along.size() - 1] - along[0]), _covered_from, count])
+
+
+## THE CLIFF MODELS IN THE CAVE (the user: "start peppering my cliff models with
+## the right textures inside the caves for more structural variety on the walls
+## ... I just want wall structural variety and maybe use some of the cliff
+## models as obstructing visual interest building stuff as well inside the
+## caves"). Along every passage, past the way in's own dressing:
+##   IN THE WALLS   the block, buttresses, slabs and pillars sunk into one wall
+##                  or the other so a part stands out of it: ribs, bulges,
+##                  half columns, each its own size and turn;
+##   OVERHEAD       shelves and fangs hung from the roof, clear of a head;
+##   IN THE WAY     in the rooms, blocks and slabs stood on the floor off to
+##                  the sides of the way through, to be walked round and seen past.
+## NOTHING COMES WITHIN `FURNISH_CLEAR` METRES OF ANY PASSAGE'S MIDDLE below
+## head height (so every passage, and every junction, stays open: a rock that
+## would is pushed back into the wall, or left out). Drawn with the cave's own
+## textures (SHADER_cave's `placed`), darker and wetter by where each stands;
+## solid; in batches by kind and stretch of passage, so the lamps reach them
+## and what is round the bend is not drawn.
+const FURNISH_CLEAR := 1.25
+const FURNISH_KIT := ["cliff_buttress_a", "cliff_buttress_b", "cliff_slab_a", "cliff_pillar_a", "cliff_pillar_b", "cliff_shelf_a", "cliff_fang_a", "cliff_fang_b"]
+var furnished := 0
+
+
+func _furnish() -> void:
+	var sys := _field.cave_system()
+	if sys.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _field.world_seed ^ 0xF0221
+	# The models: the block first, then the kit; each taken down to a few hundred faces.
+	var meshes: Array = []
+	var block := Flora._mesh_of(BLOCK) as ArrayMesh
+	if block != null:
+		meshes.append(MeshLods.reduced(block, 700))
+	for name_of: String in FURNISH_KIT:
+		var kit := Flora._mesh_of(KIT % [name_of, name_of, 0]) as ArrayMesh
+		meshes.append(MeshLods.reduced(kit, 600) if kit != null else null)
+	if meshes.is_empty() or meshes[0] == null:
+		return
+	var mouth_y := _field.cave_point(0.0, 0.0, 0.0).y
+	var under := _covered_from
+	var batches := {}            # [kind, passage, stretch] -> [[Transform3D, Color], ...]
+	var solid: Array = []        # [kind, Transform3D]
+	# How near a point comes to any passage's middle, flat, among the steps whose
+	# floor is within reach of it up and down.
+	var clear_of := func(p: Vector3, foot: float, top: float) -> float:
+		var best := 1e9
+		for pas: Dictionary in sys:
+			var at: PackedVector3Array = pas["at"]
+			for i in at.size():
+				if top < at[i].y + 0.2 or foot > at[i].y + 2.3:
+					continue
+				best = minf(best, Vector2(at[i].x - p.x, at[i].z - p.z).length())
+		return best
+	for n in sys.size():
+		var pas: Dictionary = sys[n]
+		var at: PackedVector3Array = pas["at"]
+		var wide: PackedFloat32Array = pas["wide"]
+		var tall: PackedFloat32Array = pas["tall"]
+		var along: PackedFloat32Array = pas["along"]
+		var gone := 0.0
+		var next := rng.randf_range(1.0, 3.0)
+		for i in range(1, at.size() - 1):
+			gone += at[i].distance_to(at[i - 1])
+			if n == 0 and along[i] < under + 9.0:
+				continue                    # (the mouth has its own rock)
+			if gone < next:
+				continue
+			var room := wide[i] > 4.0
+			# (Thicker in the rooms: there is more wall, and more to stand rock in.)
+			next = gone + rng.randf_range(1.6, 3.4) * (0.6 if room else 1.0)
+			var f := (at[i + 1] - at[i - 1])
+			f.y = 0.0
+			f = f.normalized()
+			var r := Vector3(-f.z, 0.0, f.x)
+			var half := wide[i]
+			var high := tall[i]
+			var side := -1.0 if rng.randf() < 0.5 else 1.0
+			var roll := rng.randf()
+			var kind := 0
+			var t := Transform3D()
+			var foot := 0.0
+			var top := 0.0
+			var flat := 0.0              # its reach from its middle, flat
+			if roll < 0.2 and high > 3.0:
+				# OVERHEAD: a shelf or a fang hung from the roof (a fang point down).
+				kind = 1 + [5, 6, 7][rng.randi() % 3]
+				var mesh: ArrayMesh = meshes[kind]
+				if mesh == null:
+					continue
+				var box := mesh.get_aabb()
+				var fang := kind >= 7
+				var want := high * rng.randf_range(0.28, 0.5) * (1.0 if fang else 0.6)
+				var sc := want / box.size.y
+				sc = minf(sc, half * rng.randf_range(0.9, 1.5) / maxf(box.size.x, box.size.z))
+				var b := Basis(Vector3.UP, rng.randf() * TAU)
+				if fang:
+					b = b * Basis(Vector3(1, 0, 0), PI + rng.randf_range(-0.25, 0.25))
+				b = b.scaled_local(Vector3(sc, sc * rng.randf_range(0.9, 1.3), sc))
+				var c := at[i] + r * side * half * rng.randf_range(0.0, 0.75) + f * rng.randf_range(-0.5, 0.5)
+				# (Its middle up in the roof: about half of it hangs below.)
+				c.y = at[i].y + high * (0.92 if absf((c - at[i]).dot(r)) < half * 0.4 else 0.8) - box.size.y * sc * rng.randf_range(0.0, 0.15)
+				foot = c.y - box.size.y * sc * 0.5
+				top = c.y + box.size.y * sc * 0.5
+				if foot < at[i].y + 2.35:
+					continue                # (not over a head)
+				t = Transform3D(b, c - b * box.get_center())
+			elif room and roll < 0.42:
+				# IN THE WAY: a block or a slab stood on the room's floor, off to a side.
+				kind = [0, 0, 3, 1, 2][rng.randi() % 5]
+				var mesh: ArrayMesh = meshes[kind]
+				if mesh == null:
+					continue
+				var box := mesh.get_aabb()
+				var want := rng.randf_range(1.6, 3.6) * clampf(half / 6.0, 0.7, 1.5)
+				var sc := want / maxf(box.size.x, box.size.z)
+				var squat := rng.randf_range(0.7, 1.25)
+				var b := (Basis(Vector3(1, 0, 0), rng.randf_range(-0.3, 0.3)) * Basis(Vector3.UP, rng.randf() * TAU)).scaled_local(Vector3(sc, sc * squat, sc))
+				flat = want * 0.5
+				var c := at[i] + r * side * half * rng.randf_range(0.35, 0.8) + f * rng.randf_range(-1.0, 1.0)
+				var tall_is := minf(box.size.y * sc * squat, high * 0.75)
+				c.y = at[i].y + tall_is * rng.randf_range(0.18, 0.4)
+				foot = at[i].y
+				top = c.y + box.size.y * sc * squat * 0.5
+				t = Transform3D(b, c - b * box.get_center())
+			else:
+				# IN THE WALL: sunk in, a part of it standing out.
+				kind = [0, 0, 1, 2, 3, 3, 4, 5][rng.randi() % 8]
+				var mesh: ArrayMesh = meshes[kind]
+				if mesh == null:
+					continue
+				var box := mesh.get_aabb()
+				var column := kind == 4 or kind == 5
+				var want := high * (rng.randf_range(0.9, 1.25) if column else rng.randf_range(0.45, 1.0))
+				var sc := want / box.size.y
+				var girth := maxf(box.size.x, box.size.z) * sc
+				# (Not wider than a good part of the passage.)
+				if girth > half * 1.6:
+					sc *= half * 1.6 / girth
+					girth = half * 1.6
+				var b := (Basis(Vector3(0, 0, 1), rng.randf_range(-0.22, 0.22)) * Basis(Vector3.UP, rng.randf() * TAU)).scaled_local(Vector3(sc, sc * rng.randf_range(0.9, 1.2), sc))
+				flat = girth * 0.42
+				# (Out of the wall by a part of the passage's width.)
+				var out := minf(half * rng.randf_range(0.15, 0.5 if room else 0.38), girth * 0.6)
+				var c := at[i] + r * side * (half + flat - out) + f * rng.randf_range(-0.6, 0.6)
+				c.y = at[i].y + (box.size.y * sc * 0.5 - high * 0.12 if column else high * rng.randf_range(0.15, 0.6))
+				foot = c.y - box.size.y * sc * 0.5
+				top = c.y + box.size.y * sc * 0.5
+				t = Transform3D(b, c - b * box.get_center())
+			# KEPT OFF THE WAY THROUGH: pushed back from the nearest passage's middle
+			# until it is clear of it; left out if that takes it out of sight.
+			if flat > 0.0:
+				var c := t * (meshes[kind] as ArrayMesh).get_aabb().get_center()
+				var ok := false
+				for attempt in 6:
+					var near: float = clear_of.call(c, foot, top)
+					if near >= flat + FURNISH_CLEAR:
+						ok = true
+						break
+					var push := r * side * (flat + FURNISH_CLEAR - near + 0.1)
+					c += push
+					t.origin += push
+				if not ok or absf((c - at[i]).dot(r)) > half + flat * 0.75:
+					continue
+			var world_at := t * (meshes[kind] as ArrayMesh).get_aabb().get_center()
+			var dark := 1.0
+			if n == 0:
+				dark = smoothstep(-1.0, 9.0, along[i] - under)
+			var low := smoothstep(LOW_FROM, LOW_FULL, mouth_y - world_at.y)
+			var key := [kind, n, int(gone / 26.0)]
+			if not batches.has(key):
+				batches[key] = []
+			(batches[key] as Array).append([t, Color(dark, low, 0.0, 0.0)])
+			solid.append([kind, t])
+	# DRAWN, a batch at a time.
+	var mat := _wall_material() as ShaderMaterial
+	mat.set_shader_parameter(&"placed", true)
+	for key: Array in batches:
+		var list: Array = batches[key]
+		var middle := Vector3.ZERO
+		for e: Array in list:
+			middle += (e[0] as Transform3D).origin
+		middle /= float(list.size())
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = meshes[key[0]]
+		mm.instance_count = list.size()
+		for j in list.size():
+			var tj: Transform3D = list[j][0]
+			tj.origin -= middle
+			mm.set_instance_transform(j, tj)
+			mm.set_instance_custom_data(j, list[j][1])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "Furnish_%d_%d_%d" % key
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		mmi.position = middle
+		mmi.visibility_range_end = 170.0
+		mmi.visibility_range_end_margin = 8.0
+		add_child(mmi)
+	# SOLID.
+	var hulls := {}
+	var body := StaticBody3D.new()
+	body.name = "FurnishSolid"
+	for e: Array in solid:
+		if not hulls.has(e[0]):
+			hulls[e[0]] = (meshes[e[0]] as ArrayMesh).create_convex_shape(true, true)
+		var cs := CollisionShape3D.new()
+		cs.shape = hulls[e[0]]
+		cs.transform = e[1]
+		body.add_child(cs)
+	add_child(body)
+	furnished = solid.size()
+	print("[cave] %d cliff models stood in it, in %d batches" % [furnished, batches.size()])
 
 
 ## LAMPS in the dark: a pale cold glow where the chamber is, and fainter ones on

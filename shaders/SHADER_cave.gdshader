@@ -52,10 +52,18 @@ uniform float blend_depth : hint_range(0.02, 1.0) = 0.22;
 uniform float lichen_amount : hint_range(0.0, 1.0) = 0.5;
 uniform float stones_amount : hint_range(0.0, 1.0) = 0.45;
 
+// A ROCK STOOD IN THE CAVE (a cliff model, SCRIPT_cave.gd's `_furnish`), not the
+// cave's own wall: where it is comes with it (INSTANCE_CUSTOM: r how far in,
+// g how low) and not in its vertices' colour, and it is rock on every side (its
+// top is not a floor of mud).
+uniform bool placed = false;
+
 varying vec3 w_pos;
 varying vec3 w_nrm;
+varying vec2 where_is;
 
 void vertex() {
+	where_is = placed ? INSTANCE_CUSTOM.rg : vec2(COLOR.b, COLOR.g);
 	w_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	w_nrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
@@ -114,8 +122,8 @@ void fragment() {
 	// Large soft noise, of the place (not of one side of it).
 	float n1 = (texture(macro_noise, w_pos.xz / 37.0 + w_pos.y / 23.0).r + texture(macro_noise, w_pos.zy / 29.0 + 0.37).r) * 0.5;
 	float n2 = (texture(macro_noise, w_pos.xz / 11.0 + 0.61).r + texture(macro_noise, w_pos.xy / 13.0 + 0.13).r) * 0.5;
-	float far_in = COLOR.b;
-	float low = COLOR.g;
+	float far_in = where_is.x;
+	float low = where_is.y;
 
 	vec3 bw = pow(abs(n), vec3(triplanar_sharpness));
 	bw /= bw.x + bw.y + bw.z;
@@ -123,7 +131,7 @@ void fragment() {
 	bw *= step(vec3(0.08), bw);
 	bw /= bw.x + bw.y + bw.z;
 
-	float floor_w = smoothstep(0.5, 0.82, n.y);
+	float floor_w = placed ? 0.0 : smoothstep(0.5, 0.82, n.y);
 	float ceil_w = smoothstep(0.3, 0.7, -n.y);
 
 	// THE ROCK: the cliffs' own, lichened on the ceilings and in patches of the
