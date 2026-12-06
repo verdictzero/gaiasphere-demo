@@ -21,7 +21,7 @@ var _pink := false
 var _env: Environment
 var _sky_mode := 0
 var _what := ""
-var _only := PackedStringArray()      # (--only=00,07: just the views whose names begin so)
+var _just := PackedStringArray()      # (--only=00,07: just the views whose names begin so)
 var _px := Vector2i(640, 360)
 var _only := false
 var _what_done := false
@@ -37,7 +37,7 @@ func _initialize() -> void:
 		elif a.begins_with("--what="):
 			_what = a.trim_prefix("--what=")
 		elif a.begins_with("--only="):
-			_only = a.trim_prefix("--only=").split(",")
+			_just = a.trim_prefix("--only=").split(",")
 		elif a.begins_with("--px="):
 			var xy := a.trim_prefix("--px=").split(",")
 			_px = Vector2i(int(xy[0]), int(xy[1]))
@@ -135,9 +135,9 @@ func _process(_dt: float) -> bool:
 			_lay_views()
 			if _what != "":
 				_views = _views.filter(func(v: Array) -> bool: return String(v[0]).begins_with(_what))
-			if not _only.is_empty():
+			if not _just.is_empty():
 				_views = _views.filter(func(v: Array) -> bool:
-					for o in _only:
+					for o in _just:
 						if String(v[0]).begins_with(o):
 							return true
 					return false)
