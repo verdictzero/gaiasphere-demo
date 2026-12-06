@@ -76,9 +76,13 @@ FILES = {
     "univ_ciws_turret_lvl1": ("univ_ciws", ["univ_ciws_platform_normal", "univ_ciws_platform_basecolor", "univ_ciws_platform_orm",
                                             "univ_ciws_turret_normal", "univ_ciws_turret_basecolor", "univ_ciws_turret_orm",
                                             "univ_cube_normal", "univ_cube_basecolor", "univ_cube_orm"] + PLATES + STAND),
+    # THE CARGO BOX (handed over with no word of what it is for yet): a crate
+    # (`box_box`), its lid (`box_lid`, about its hinge, modelled standing open)
+    # and a cargo unit (`box_cargo`) lying beside it. No plates, no stand.
+    "cargo_unit_box": ("cargo_box", ["cargo_box_normal", "cargo_box_basecolor", "cargo_box_orm"]),
 }
 # The new equipment: it keeps its stand, and is moved by this much to stand about its own middle.
-MOVED = {"univ_magic": (0.0, 0.0, 0.0), "univ_reactor": (0.0, 0.0, 0.0), "univ_pump": (0.0, 0.0, 0.0), "univ_tank": (0.0, 0.0, 0.0), "univ_battery": (-1.0, 0.0, 1.0), "univ_junction": (0.0, 0.0, -7.0), "univ_cooler": (-1.0, 0.0, 0.0), "univ_cooker": (0.0, 0.0, 0.0), "univ_ciws": (0.0, 0.0, 0.0)}
+MOVED = {"univ_magic": (0.0, 0.0, 0.0), "univ_reactor": (0.0, 0.0, 0.0), "univ_pump": (0.0, 0.0, 0.0), "univ_tank": (0.0, 0.0, 0.0), "univ_battery": (-1.0, 0.0, 1.0), "univ_junction": (0.0, 0.0, -7.0), "univ_cooler": (-1.0, 0.0, 0.0), "univ_cooker": (0.0, 0.0, 0.0), "univ_ciws": (0.0, 0.0, 0.0), "cargo_box": (0.0, 0.0, 0.0)}
 QUALITY = 84
 
 
