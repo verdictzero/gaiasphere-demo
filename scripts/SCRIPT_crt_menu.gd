@@ -162,6 +162,10 @@ func _write(key: String, value: Variant) -> void:
 		values[key] = float(value)
 	_dirty = true
 	_push()
+	# (Drawn again whatever wrote it: a tick flipped by a click redrew nothing,
+	# so the switch stood as it was while the pass itself went on and off.)
+	if _view != null:
+		_view.queue_redraw()
 
 
 func set_open(open: bool) -> void:
