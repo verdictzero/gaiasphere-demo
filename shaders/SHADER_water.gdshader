@@ -284,7 +284,11 @@ void fragment() {
 			float past = -p.z - there;
 			// (Past something, and by no more than a step and a bit: not behind
 			// a thing that only stands in front of the ray.)
-			if (past > 0.0 && past < (t - t_was) * 1.5 + 1.0) {
+			// (And standing over the water: the picture's depth under the surface
+			// is the bed's, which the ray has not hit, it has only passed over.
+			// What is there lies along this pixel's own line of sight.)
+			float over = dot(p * (there / max(-p.z, 0.001)) - VERTEX, up_v);
+			if (past > 0.0 && past < (t - t_was) * 1.5 + 1.0 && over > 0.12) {
 				// Halved in on where it went through.
 				float lo = t_was;
 				float hi = t;
