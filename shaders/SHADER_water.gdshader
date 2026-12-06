@@ -13,6 +13,9 @@
 //   flow       on the rivers the ripples run downstream, faster on the hills
 //   foam       where the water meets anything (shore, causeway, rock), lapping in
 //              lines; on the crests of the swell; in streaks down the rapids
+//   mirror     SCREEN SPACE REFLECTION: what stands over the water and is on the
+//              screen (the far bank, trees, cliffs, the shuttle) is seen in it,
+//              found by walking the thrown ray across the picture already drawn
 //   scatter    light coming through the crests toward you when the sun is low
 //   edge       a soft blend where the water thins out to nothing
 //
@@ -94,6 +97,15 @@ group_uniforms;
 
 // How much of the sky's colour the surface throws back (1 = all of it).
 uniform float sky_reflection : hint_range(0.0, 1.0) = 0.5;
+// SCREEN SPACE REFLECTION (the user: "can we get screen space water reflection
+// in here?"). How many steps the thrown ray is walked in (0: none; the graphics
+// menu's "Water reflections"), how far it goes, metres, and how much of what it
+// finds the water shows.
+uniform int ssr_steps = 16;
+uniform float ssr_reach = 220.0;
+uniform float ssr_strength : hint_range(0.0, 1.0) = 0.85;
+// How much the ripples bend the picture (1: as much as they bend the sky's).
+uniform float ssr_ripple : hint_range(0.0, 1.0) = 0.45;
 global uniform vec3 enviro_light_dir;
 global uniform vec4 enviro_light_color;
 global uniform vec4 enviro_ambient;
@@ -234,7 +246,75 @@ void fragment() {
 	vec3 n_w = normalize((INV_VIEW_MATRIX * vec4(nv, 0.0)).xyz);
 	vec3 thrown = reflect(-view_w, n_w);
 	vec3 sky_seen = mix(enviro_sky_horizon.rgb, enviro_sky_zenith.rgb, pow(clamp(thrown.y, 0.0, 1.0), 0.45));
-	under += sky_seen * fresnel * sky_reflection;
+	vec3 mirrored = sky_seen * sky_reflection;
+	// ---- THE WORLD IN THE WATER. The eye's ray, thrown off the surface, is walked
+	// out through the view in steps that lengthen as they go; at each the picture's
+	// own depth says whether something already drawn stands there. Where it does
+	// (and the step is then halved in on it a few times), that pixel's colour is
+	// what the water shows; where the ray leaves the screen or finds only sky, the
+	// sky worked out above stands. Only what is on the screen can be found: that
+	// is the bargain of doing it in screen space.
+	if (ssr_steps > 0 && FRONT_FACING) {
+		// (Calmer than the ripples: a picture bent as hard as the glitter is noise.)
+		vec3 calm = normalize(mix(normalize(up + lean * 1.3), nv, ssr_ripple));
+		vec3 ray = reflect(-view, calm);
+		// (Never down into the water: a ripple leaning away would throw it there.)
+		vec3 up_v = normalize(mat3(VIEW_MATRIX) * vec3(0.0, 1.0, 0.0));
+		ray = normalize(ray + up_v * max(0.02 - dot(ray, up_v), 0.0));
+		float jitter = fract(sin(dot(FRAGCOORD.xy, vec2(12.9898, 78.233))) * 43758.5453);
+		float n_steps = float(ssr_steps);
+		float t_was = 0.0;
+		float found = 0.0;
+		vec2 at_uv = SCREEN_UV;
+		for (int i = 0; i < 32; i++) {
+			if (i >= ssr_steps) {
+				break;
+			}
+			float t = ssr_reach * pow((float(i) + 0.4 + jitter * 0.6) / n_steps, 2.2) + 0.15;
+			vec3 p = VERTEX + ray * t;
+			if (p.z > -0.05) {
+				break;                       // (behind the eye)
+			}
+			vec4 clip = PROJECTION_MATRIX * vec4(p, 1.0);
+			vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
+			if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+				break;
+			}
+			float there = linear_depth(uv, INV_PROJECTION_MATRIX);
+			float past = -p.z - there;
+			// (Past something, and by no more than a step and a bit: not behind
+			// a thing that only stands in front of the ray.)
+			if (past > 0.0 && past < (t - t_was) * 1.5 + 1.0) {
+				// Halved in on where it went through.
+				float lo = t_was;
+				float hi = t;
+				for (int j = 0; j < 4; j++) {
+					float mid = (lo + hi) * 0.5;
+					vec3 q = VERTEX + ray * mid;
+					vec4 qc = PROJECTION_MATRIX * vec4(q, 1.0);
+					vec2 quv = qc.xy / qc.w * 0.5 + 0.5;
+					if (-q.z > linear_depth(quv, INV_PROJECTION_MATRIX)) {
+						hi = mid;
+					} else {
+						lo = mid;
+					}
+				}
+				vec3 q = VERTEX + ray * hi;
+				vec4 qc = PROJECTION_MATRIX * vec4(q, 1.0);
+				at_uv = qc.xy / qc.w * 0.5 + 0.5;
+				// (Faded out toward the picture's edges and the end of its reach,
+				// so nothing is cut off sharp.)
+				vec2 edge = smoothstep(vec2(0.0), vec2(0.08), at_uv) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - at_uv);
+				found = edge.x * edge.y * (1.0 - smoothstep(0.75, 1.0, hi / ssr_reach));
+				break;
+			}
+			t_was = t;
+		}
+		if (found > 0.0) {
+			mirrored = mix(mirrored, texture(screen_tex, at_uv).rgb, found * ssr_strength);
+		}
+	}
+	under += mirrored * fresnel;
 
 	// ---- foam
 	float grain_run = mix(texture(foam_tex, vec2(UV.x * 0.5 - slide1 * 0.5 + 0.4, UV.y * 0.5 + 0.7)).r,

@@ -38,6 +38,7 @@ const ROWS := [
 	["dof", "Depth of field", "tick"],
 	["bloom", "Bloom", "tick"],
 	["god_rays", "God rays", "tick"],
+	["water_ssr", "Water reflections", "step", 0.0, 2.0, 1.0, "OFF,LOW,HIGH"],
 	["fps", "Show frame rate", "tick"],
 	["veg_distance", "Vegetation draw distance", "slide", 0.5, 2.0, 0.05, "x"],
 	["lod_distance", "Vegetation LOD distance", "slide", 0.5, 2.0, 0.05, "x"],
@@ -108,6 +109,7 @@ const PRESET_TABLE := {
 		"clouds": [0.0, 0.0, 1.0, 1.0, 2.0, 2.0],
 		"bloom": [false, true, true, true, true, true],
 		"god_rays": [false, false, true, true, true, true],
+		"water_ssr": [0.0, 0.0, 1.0, 1.0, 2.0, 2.0],
 		"dof": [false, false, false, true, true, true],
 		"ao_method": [0.0, 0.0, 1.0, 2.0, 3.0, 3.0],
 		"ao_samples": [4.0, 6.0, 8.0, 10.0, 12.0, 16.0],
@@ -137,6 +139,7 @@ const PRESET_TABLE := {
 		"clouds": [0.0, 0.0, 0.0, 1.0, 1.0, 2.0],
 		"bloom": [false, false, true, true, true, true],
 		"god_rays": [false, false, false, true, true, true],
+		"water_ssr": [0.0, 0.0, 0.0, 0.0, 1.0, 1.0],
 		"dof": [false, false, false, false, false, true],
 		"ao_method": [0.0, 0.0, 0.0, 1.0, 1.0, 2.0],
 		"ao_samples": [4.0, 4.0, 6.0, 8.0, 8.0, 12.0],
@@ -209,7 +212,7 @@ func _ready() -> void:
 		_terrain_lods = (_world.get("lod_distances") as PackedFloat32Array).duplicate()
 	_defaults = {"veg_distance": 1.0, "lod_distance": 1.0, "impostor_distance": 1.0, "grass_distance": 1.0,
 		"grass_density": 1.0, "terrain_detail": 1.0, "shadow_distance": 220.0, "render_scale": 1.0,
-		"clouds": 1.0, "veg_shadows": true, "dof": true, "bloom": true, "god_rays": true, "fps": false,
+		"clouds": 1.0, "veg_shadows": true, "dof": true, "bloom": true, "god_rays": true, "water_ssr": 1.0, "fps": false,
 		"shadows": true, "shadow_quality": 1.0,
 		"window_mode": 0.0, "window_size": 4.0, "view_height": 0.0, "msaa": 0.0, "fxaa": false, "vsync": true, "fps_cap": 4.0, "fov": 75.0,
 		"far_normals": true, "normal_reach": 140.0, "far_single": true, "stochastic_reach": 90.0}
@@ -327,6 +330,13 @@ func _apply_extra() -> void:
 				m.set_shader_parameter(key, reaches[key])
 			# (Both there: done. Only the terrain's yet: sent again when the cliffs' comes.)
 			_sent[key] = mark
+	# SCREEN SPACE REFLECTION ON THE WATER (SHADER_water.gdshader): how many
+	# steps its ray is walked in; none is off.
+	if _sent.get("water_ssr") != values.get("water_ssr", 1.0):
+		_sent["water_ssr"] = values.get("water_ssr", 1.0)
+		var water := load("res://materials/MAT_water.tres") as ShaderMaterial
+		if water != null:
+			water.set_shader_parameter(&"ssr_steps", [0, 14, 28][clampi(int(round(float(_sent["water_ssr"]))), 0, 2)])
 	for key in values:
 		var name := String(key)
 		if name.begins_with("cliff_") and cliffs != null and _sent.get(name) != values[key]:
