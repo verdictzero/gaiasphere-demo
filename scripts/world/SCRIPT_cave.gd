@@ -648,9 +648,17 @@ func _dress(path: Dictionary) -> void:
 	var foot_rng := RandomNumberGenerator.new()
 	foot_rng.seed = _field.world_seed ^ 0xF007
 	for side: float in [-1.0, 1.0]:
-		var fsc := Vector3(1.5, 1.8, 2.6) / _box.size * foot_rng.randf_range(0.95, 1.12)
+		var fsc := Vector3(1.5, 2.7, 2.6) / _box.size * foot_rng.randf_range(0.95, 1.12)
 		var w := at[u] + right * side * (wide[u] * 0.64 + 0.75) - ahead * (RIM - 0.9 + foot_rng.randf_range(-0.15, 0.15))
 		_block(w, floor_u - 0.6, fsc, across + foot_rng.randf_range(-0.15, 0.15), Basis(ahead, -side * foot_rng.randf_range(0.05, 0.16)), true, true)
+	# And a THRESHOLD SLAB before each foot rock, flat, a hand over the ground:
+	# the near corner of the cut in the ground lies there, and showed as a black
+	# patch in the leaves with a chink of the underside beside it. (Not solid:
+	# the ground under it is.)
+	for side: float in [-1.0, 1.0]:
+		var tsc := Vector3(1.9, 0.6, 1.9) / _box.size * foot_rng.randf_range(0.95, 1.1)
+		var w := at[u] + right * side * 2.1 - ahead * (RIM + 1.1 + foot_rng.randf_range(-0.1, 0.1))
+		_block(w, _ground(Vector2(w.x, w.z), floor_u) + 0.2, tsc, foot_rng.randf() * TAU, Basis.IDENTITY, false)
 	# And a CAP behind the lintel, lying in the headwall over the far edge of the
 	# cut: that edge runs cell by cell, askew to the way in, and from above its
 	# steps were a row of dark teeth between the lintel and the crown.
