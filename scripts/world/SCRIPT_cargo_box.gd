@@ -5,17 +5,22 @@ extends StaticBody3D
 # trail the shuttle crash left, make it openable and lootable, have the
 # multitool in it instead of the player already having it"). A crate lying in
 # the gouge the shuttle ploughed, on the shore above the water, a lamp on it
-# blinking so it is found. LOOKED AT AND USED, ITS LID OPENS; used again, THE
-# MULTITOOL that lies in it on the cargo unit is in the bag.
+# blinking so it is found. LOOKED AT AND USED, ITS LID OPENS AND THE LOOT
+# TRANSFER SCREEN COMES UP (the user: "the multi tool / loot should be in a n
+# inventory loot transfer screen, it should never be shown in the box"): the
+# box's own slots over the bag's (Inventory.open_loot), THE MULTITOOL in the
+# first of them. Nothing of what it holds is shown in the box itself. It stays
+# a box: things can be put in it as well as taken out.
 #
-# What is in it is not kept by itself: it holds the multitool for as long as
-# the bag has none (so a saved game that has the tool finds the box empty).
 # SCRIPT_sword_play.gd gives no tool at the start while there is a box
-# (`GROUP`) to get it from.
+# (`GROUP`) to get it from. What it holds is saved with the game
+# (SCRIPT_title_menu.gd: `saved`, `restore`); a save from before it, which has
+# the tool already, finds it empty.
 
 const GROUP := &"tool_box"
 const MODEL := "res://assets/univ/cargo_box.glb"
-const TOOL := "res://assets/multitool/multitool.glb"
+## How many slots it has (one row of the loot screen).
+const HOLDS := 9
 ## The crate as it was modelled, metres: its size, and how far its foot is under its middle.
 const MADE := Vector3(2.6, 2.1, 4.05)
 const FOOT := 1.1
@@ -29,10 +34,11 @@ const FOOT := 1.1
 var place := Vector3.ZERO
 var yaw := 0.0
 var open := false
+## What it holds: slots as the bag's are, each null or [id, count].
+var slots: Array = []
 
 var _bag: Inventory
 var _lid: Node3D
-var _tool: Node3D
 var _lamp: OmniLight3D
 var _prompt: Label
 var _t := 0.0
@@ -41,6 +47,7 @@ var _t := 0.0
 func _ready() -> void:
 	add_to_group(&"usable")
 	add_to_group(GROUP)
+	_fill()
 	_bag = get_node_or_null(bag_path) as Inventory
 	global_transform = Transform3D(Basis(Vector3.UP, yaw), place)
 	var model: Node3D = (load(MODEL) as PackedScene).instantiate()
@@ -54,15 +61,6 @@ func _ready() -> void:
 	shape.shape = box
 	shape.position = Vector3(0, MADE.y * size * 0.5, 0)
 	add_child(shape)
-	# THE MULTITOOL, lying along the cargo unit's top.
-	_tool = Node3D.new()
-	_tool.name = "Tool"
-	var tool: Node3D = (load(TOOL) as PackedScene).instantiate()
-	tool.scale = Vector3.ONE * SwordPlay.MULTI_SCALE
-	_tool.add_child(tool)
-	_tool.rotation = Vector3(deg_to_rad(90.0), 0.0, deg_to_rad(8.0))
-	_tool.position = Vector3(0.0, (FOOT + 0.98) * size + 0.02, -0.35)
-	add_child(_tool)
 	# A lamp on it, blinking: it is found by that.
 	_lamp = OmniLight3D.new()
 	_lamp.light_color = Color(0.55, 1.0, 0.3)
@@ -90,18 +88,38 @@ func _ready() -> void:
 	layer.add_child(_prompt)
 
 
-## Is the multitool still in it? (For as long as the bag has none.)
-func holds_tool() -> bool:
-	return _bag != null and _bag.count_of("multitool") == 0
+## As it fell from the shuttle: the multitool, and nothing else.
+func _fill() -> void:
+	slots = []
+	slots.resize(HOLDS)
+	slots[0] = ["multitool", 1]
+
+
+## Is there anything in it?
+func has_loot() -> bool:
+	for stack: Variant in slots:
+		if stack != null:
+			return true
+	return false
+
+
+## Its lid, thrown back (over a moment, or at once).
+func _swing(at_once := false) -> void:
+	if _lid == null:
+		return
+	# (Modelled shut, a quarter turn about its hinge: thrown back past upright.)
+	var to := deg_to_rad(14.0) if open else deg_to_rad(-90.0)
+	if at_once:
+		_lid.rotation.z = to
+	else:
+		create_tween().tween_property(_lid, "rotation:z", to, 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _process(delta: float) -> void:
 	_t += delta
-	var full := holds_tool()
-	_tool.visible = full
-	# (Two quick blinks and a rest while there is something in it; a dim glow after.)
+	# (Two quick blinks and a rest until it has been opened; a dim glow after.)
 	var beat := fmod(_t, 1.6)
-	_lamp.light_energy = (2.2 if beat < 0.12 or (beat > 0.28 and beat < 0.4) else 0.15) if full else 0.1
+	_lamp.light_energy = 0.1 if open else (2.2 if beat < 0.12 or (beat > 0.28 and beat < 0.4) else 0.15)
 	var cam := get_viewport().get_camera_3d()
 	var shown := cam != null and can_use(cam.global_position, -cam.global_basis.z) and not Inventory.menu_open and not TitleMenu.menu_open
 	_prompt.visible = shown
@@ -109,10 +127,8 @@ func _process(delta: float) -> void:
 		_prompt.text = use_label()
 
 
-## Looked at from near enough, with something to do to it.
+## Looked at from near enough.
 func can_use(from: Vector3, dir: Vector3) -> bool:
-	if open and not holds_tool():
-		return false
 	var mid := global_position + Vector3(0, MADE.y * size * 0.6, 0)
 	var to := mid - from
 	var far := to.length()
@@ -124,19 +140,49 @@ func can_use(from: Vector3, dir: Vector3) -> bool:
 
 
 func use_label() -> String:
-	return "TAKE THE MULTITOOL" if open else "OPEN THE CARGO BOX"
+	return "OPEN THE CARGO BOX"
 
 
+## Used: the lid goes back (the first time), and the loot screen comes up. (A
+## moment later, and not within this click: the click that opened it is not
+## also a click on the screen.)
 func try_use(from: Vector3, dir: Vector3) -> bool:
-	if not can_use(from, dir):
+	if not can_use(from, dir) or _bag == null or Inventory.menu_open:
 		return false
+	var wait := 0.05
 	if not open:
 		open = true
-		if _lid != null:
-			# (Its lid is modelled shut, a quarter turn about its hinge: thrown back past upright.)
-			var swing := create_tween()
-			swing.tween_property(_lid, "rotation:z", deg_to_rad(14.0), 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		return true
-	if _bag.add("multitool", 1) > 0:
-		return false
+		_swing()
+		wait = 0.45
+	get_tree().create_timer(wait).timeout.connect(show_loot)
 	return true
+
+
+## The loot transfer screen, with what this holds over the bag.
+func show_loot() -> void:
+	if _bag != null and not Inventory.menu_open and not TitleMenu.menu_open:
+		_bag.open_loot("CARGO BOX", slots)
+
+
+# ------------------------------------------------------------------ kept with the game
+
+func saved() -> Dictionary:
+	return {"slots": slots.duplicate(true), "open": open}
+
+
+## As it was saved. A save from before it kept anything (`data` empty): the
+## multitool is in it unless the bag already has one, and then it is empty and open.
+func restore(data: Dictionary) -> void:
+	if data.has("slots"):
+		slots = (data["slots"] as Array).duplicate(true)
+		slots.resize(HOLDS)
+		for i in HOLDS:
+			if slots[i] != null and not Inventory.ITEMS.has(String(slots[i][0])):
+				slots[i] = null
+		open = bool(data.get("open", false))
+	else:
+		_fill()
+		open = _bag != null and _bag.count_of("multitool") > 0
+		if open:
+			slots[0] = null
+	_swing(true)

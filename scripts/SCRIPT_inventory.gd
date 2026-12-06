@@ -106,6 +106,14 @@ var _tab_hover := -1
 var _reticle: Control
 ## True while the menu that is up is the crafting one (and `menu_open` with it).
 static var crafting := false
+## LOOTING (the user: "the multi tool / loot should be in a n inventory loot
+## transfer screen"): something else's slots (a cargo box's) are shown over the
+## bag's, and stacks go between the two as they do within the bag. Those slots
+## are numbered on from the bag's: BAG, BAG + 1, ..
+static var looting := false
+var _loot: Array = []        # the other's slots (its own array, not a copy)
+var _loot_name := ""
+var _all_hover := false      # the pointer is on TAKE ALL
 var _made := -1              # the recipe just made, and how long ago: its row flashes
 var _made_for := 0.0
 var _was_captured := false
@@ -281,6 +289,78 @@ func craft(recipe: int) -> bool:
 
 # ------------------------------------------------------------------ open and shut
 
+## Open the bag with `theirs` over it (an array of slots as the bag's are, nine
+## to a row), under `title`: the loot transfer screen. What is moved is moved in
+## `theirs` itself.
+func open_loot(title: String, theirs: Array) -> void:
+	set_open(false)
+	_loot = theirs
+	_loot_name = title
+	looting = true
+	set_open(true, false)
+	_view.queue_redraw()
+
+
+## The slot numbered `i`: the bag's, or (from BAG on) what is being looted.
+func _stack(i: int) -> Variant:
+	return slots[i] if i < BAG else _loot[i - BAG]
+
+
+func _set_stack(i: int, stack: Variant) -> void:
+	if i < BAG:
+		slots[i] = stack
+	else:
+		_loot[i - BAG] = stack
+
+
+func _slot_count() -> int:
+	return BAG + (_loot.size() if looting else 0)
+
+
+func _loot_rows() -> int:
+	return (_loot.size() + 8) / 9 if looting else 0
+
+
+## Everything being looted, into the bag, as far as it fits.
+func take_all() -> void:
+	for i in _loot.size():
+		if _loot[i] != null:
+			var left := add(_loot[i][0], int(_loot[i][1]))
+			if left > 0:
+				_loot[i][1] = left
+			else:
+				_loot[i] = null
+	_view.queue_redraw()
+
+
+## A slot shift-clicked: its whole stack over to the other side, as far as it fits.
+func _slot_send(i: int) -> void:
+	var there: Variant = _stack(i)
+	if there == null or not looting:
+		return
+	var left := int(there[1])
+	if i >= BAG:
+		left = add(there[0], left)
+	else:
+		for j in _loot.size():
+			if left <= 0:
+				break
+			if _loot[j] != null and _loot[j][0] == there[0] and int(_loot[j][1]) < STACK:
+				var fit := mini(left, STACK - int(_loot[j][1]))
+				_loot[j][1] = int(_loot[j][1]) + fit
+				left -= fit
+		for j in _loot.size():
+			if left <= 0:
+				break
+			if _loot[j] == null:
+				var fit := mini(left, STACK)
+				_loot[j] = [there[0], fit]
+				left -= fit
+	if left > 0:
+		there[1] = left
+	else:
+		_set_stack(i, null)
+
 ## Open or shut; `craft`: the crafting menu, not the bag (one or the other).
 func set_open(open: bool, craft := false) -> void:
 	if open == menu_open and (not open or craft == crafting):
@@ -291,6 +371,9 @@ func set_open(open: bool, craft := false) -> void:
 	var was_open := menu_open
 	menu_open = open
 	crafting = open and craft
+	if not open or craft:
+		looting = false
+		_all_hover = false
 	_view.mouse_filter = Control.MOUSE_FILTER_STOP if open else Control.MOUSE_FILTER_IGNORE
 	if open:
 		if not was_open:
@@ -363,8 +446,20 @@ func _panel_rect() -> Rect2:
 	var k := _k()
 	var cell := 84.0 * k
 	var w := cell * 9.0 + 56.0 * k
-	var h := cell * 4.0 + 132.0 * k
+	var h := cell * 4.0 + 132.0 * k + _loot_drop()
 	return Rect2(Vector2((_view.size.x - w) * 0.5, (_view.size.y - h) * 0.5), Vector2(w, h))
+
+
+## How far the bag's own part of the panel is pushed down by what is looted over it.
+func _loot_drop() -> float:
+	return (84.0 * float(_loot_rows()) + 76.0) * _k() if looting else 0.0
+
+
+## TAKE ALL, at the right of the loot's title.
+func _all_rect() -> Rect2:
+	var k := _k()
+	var p := _panel_rect()
+	return Rect2(Vector2(p.end.x - 33.0 * k - 150.0 * k, p.position.y + 22.0 * k), Vector2(150.0, 40.0) * k)
 
 
 const CRAFT_W := 720.0
@@ -442,12 +537,15 @@ func _slot_rect(i: int) -> Rect2:
 	var left := p.position.x + 28.0 * k + 5.0 * k
 	if i < HOTBAR:
 		return Rect2(Vector2(left + cell * float(i), p.end.y - cell - 22.0 * k), s)
+	if i >= BAG:
+		var n := i - BAG
+		return Rect2(Vector2(left + cell * float(n % 9), p.position.y + 76.0 * k + cell * float(n / 9)), s)
 	var j := i - HOTBAR
-	return Rect2(Vector2(left + cell * float(j % 9), p.position.y + 76.0 * k + cell * float(j / 9)), s)
+	return Rect2(Vector2(left + cell * float(j % 9), p.position.y + _loot_drop() + 76.0 * k + cell * float(j / 9)), s)
 
 
 func _slot_at(at: Vector2) -> int:
-	for i in BAG:
+	for i in _slot_count():
 		if _slot_rect(i).has_point(at):
 			return i
 	return -1
@@ -461,6 +559,7 @@ func _on_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		var at := (event as InputEventMouseMotion).position
 		_hover = -1 if crafting else _slot_at(at)
+		_all_hover = looting and _all_rect().has_point(at)
 		_craft_hover = _craft_at(at) if crafting else -1
 		_tab_hover = _tab_at(at) if crafting else -1
 		return
@@ -482,11 +581,16 @@ func _on_gui_input(event: InputEvent) -> void:
 		_view.queue_redraw()
 		return
 	var i := _slot_at(mb.position)
+	if i < 0 and looting and mb.button_index == MOUSE_BUTTON_LEFT and _all_rect().has_point(mb.position):
+		take_all()
+		return
 	if i < 0:
 		if not _panel_rect().has_point(mb.position) and _held == null:
 			set_open(false)       # a click outside shuts the bag
 		return
-	if mb.button_index == MOUSE_BUTTON_LEFT:
+	if mb.button_index == MOUSE_BUTTON_LEFT and mb.shift_pressed and _held == null and looting:
+		_slot_send(i)
+	elif mb.button_index == MOUSE_BUTTON_LEFT:
 		_slot_take_or_put(i)
 	elif mb.button_index == MOUSE_BUTTON_RIGHT:
 		_slot_half_or_one(i)
@@ -498,7 +602,7 @@ func _on_gui_input(event: InputEvent) -> void:
 func _slot_take_or_put(i: int) -> void:
 	if i < HOTBAR:
 		selected = i
-	var there: Variant = slots[i]
+	var there: Variant = _stack(i)
 	if _held != null and there != null and there[0] == _held[0]:
 		var fit := mini(int(_held[1]), STACK - int(there[1]))
 		there[1] = int(there[1]) + fit
@@ -506,22 +610,22 @@ func _slot_take_or_put(i: int) -> void:
 		if int(_held[1]) <= 0:
 			_held = null
 	else:
-		slots[i] = _held
+		_set_stack(i, _held)
 		_held = there
 
 
 ## A slot right-clicked (or X): take half its stack up, or put one down.
 func _slot_half_or_one(i: int) -> void:
-	var there: Variant = slots[i]
+	var there: Variant = _stack(i)
 	if _held == null and there != null:
 		var half := (int(there[1]) + 1) / 2
 		_held = [there[0], half]
 		there[1] = int(there[1]) - half
 		if int(there[1]) <= 0:
-			slots[i] = null
+			_set_stack(i, null)
 	elif _held != null and (there == null or (there[0] == _held[0] and int(there[1]) < STACK)):
 		if there == null:
-			slots[i] = [_held[0], 1]
+			_set_stack(i, [_held[0], 1])
 		else:
 			there[1] = int(there[1]) + 1
 		_held[1] = int(_held[1]) - 1
@@ -565,7 +669,7 @@ func _pad() -> void:
 	else:
 		if step != Vector2i.ZERO or PadNav.accept() or PadNav.alt():
 			if not _pad_on or _hover < 0:
-				_hover = selected
+				_hover = BAG if looting else selected
 				_pad_on = true
 			elif step != Vector2i.ZERO:
 				_hover = _slot_moved(_hover, step)
@@ -578,11 +682,18 @@ func _pad() -> void:
 
 ## Where a move from slot `i` lands: the bag's three rows of nine above, the
 ## hotbar's row below them.
-static func _slot_moved(i: int, by: Vector2i) -> int:
+## (What is looted lies in rows above those: rows -1, -2, ..)
+func _slot_moved(i: int, by: Vector2i) -> int:
+	var over := _loot_rows()
 	var row := 3 if i < HOTBAR else (i - HOTBAR) / 9
 	var col := i if i < HOTBAR else (i - HOTBAR) % 9
-	row = clampi(row + by.y, 0, 3)
+	if i >= BAG:
+		row = (i - BAG) / 9 - over
+		col = (i - BAG) % 9
+	row = clampi(row + by.y, -over, 3)
 	col = clampi(col + by.x, 0, 8)
+	if row < 0:
+		return mini(BAG + (row + over) * 9 + col, BAG + _loot.size() - 1)
 	return col if row == 3 else HOTBAR + row * 9 + col
 
 
@@ -657,14 +768,27 @@ func _draw_view() -> void:
 	var p := _panel_rect()
 	_box(p.grow(10.0 * k), Color(0, 0, 0, 0.22 * ease_in), 34.0)          # a soft shadow
 	_box(p, Color(PANEL.r, PANEL.g, PANEL.b, PANEL.a * ease_in), 26.0, EDGE, 1.5)
-	_label(p.position + Vector2(33.0, 50.0) * k, "INVENTORY", 26.0, Color(INK.r, INK.g, INK.b, 0.92 * ease_in))
+	var drop := _loot_drop()
+	if looting:
+		# WHAT IS LOOTED, over the bag: its name, TAKE ALL, its slots, and a hairline under them.
+		_label(p.position + Vector2(33.0, 50.0) * k, _loot_name, 26.0, Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.95 * ease_in))
+		var all := _all_rect()
+		_box(all, Color(1, 1, 1, 0.16 if _all_hover else 0.07), 12.0, ACCENT if _all_hover else EDGE, 1.5)
+		_label(Vector2(all.get_center().x, all.position.y + 27.5 * k), "TAKE ALL", 20.0, Color(INK.r, INK.g, INK.b, 0.9 * ease_in), true)
+		for n in _loot.size():
+			var lr := _slot_rect(BAG + n)
+			_draw_slot(lr, BAG + n, true)
+			_draw_stack(lr, _loot[n], ease_in)
+		_view.draw_rect(Rect2(Vector2(p.position.x + 33.0 * k, p.position.y + drop + 2.0 * k), Vector2(p.size.x - 66.0 * k, maxf(1.0, 1.5 * k))),
+				Color(1, 1, 1, 0.1 * ease_in))
+	_label(p.position + Vector2(33.0, 50.0) * k + Vector2(0, drop), "INVENTORY", 26.0, Color(INK.r, INK.g, INK.b, 0.92 * ease_in))
 	var used := 0
 	for i in BAG:
 		if slots[i] != null:
 			used += 1
 	var tally := "%d / %d" % [used, BAG]
 	var tw := _font.get_string_size(tally, HORIZONTAL_ALIGNMENT_LEFT, -1, int(20.0 * k)).x
-	_label(Vector2(p.end.x - 33.0 * k - tw, p.position.y + 48.0 * k), tally, 20.0, Color(INK.r, INK.g, INK.b, 0.5 * ease_in))
+	_label(Vector2(p.end.x - 33.0 * k - tw, p.position.y + drop + 48.0 * k), tally, 20.0, Color(INK.r, INK.g, INK.b, 0.5 * ease_in))
 	# A hairline between the bag and the hotbar's row.
 	var rule_y := _slot_rect(0).position.y - 12.0 * k
 	_view.draw_rect(Rect2(Vector2(p.position.x + 33.0 * k, rule_y), Vector2(p.size.x - 66.0 * k, maxf(1.0, 1.5 * k))),
@@ -679,8 +803,8 @@ func _draw_view() -> void:
 		mouse = _slot_rect(_hover).get_center() + Vector2(26, -26) * k
 	if _held != null:
 		_draw_stack(Rect2(mouse - Vector2(40, 40) * k, Vector2(80, 80) * k), _held)
-	elif _hover >= 0 and slots[_hover] != null:
-		var name: String = ITEMS[slots[_hover][0]]["name"]
+	elif _hover >= 0 and _hover < _slot_count() and _stack(_hover) != null:
+		var name: String = ITEMS[_stack(_hover)[0]]["name"]
 		var w := _font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, int(21.0 * k)).x
 		var tip := Rect2(mouse + Vector2(18, -46) * k, Vector2(w + 28.0 * k, 38.0 * k))
 		_box(tip, Color(0.03, 0.04, 0.05, 0.95), 12.0, EDGE, 1.5)

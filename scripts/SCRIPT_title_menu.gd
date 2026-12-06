@@ -700,6 +700,9 @@ func save_game() -> bool:
 	var bag := root.get_node_or_null(^"Inventory")
 	if bag != null:
 		data["bag"] = {"slots": (bag.get("slots") as Array).duplicate(true), "selected": bag.get("selected")}
+	var cargo := root.get_node_or_null(^"CargoBox")
+	if cargo != null:
+		data["cargo_box"] = cargo.call(&"saved")
 	var enviro := root.get_node_or_null(^"Enviro")
 	if enviro != null:
 		data["sky"] = {"hour": enviro.get("hour"), "weather": enviro.get("weather")}
@@ -774,6 +777,10 @@ func load_game() -> bool:
 				slots[i] = null
 		bag.set("slots", slots)
 		bag.set("selected", int(data["bag"]["selected"]))
+	# (After the bag: a save from before the box kept anything is judged by it.)
+	var cargo := root.get_node_or_null(^"CargoBox")
+	if cargo != null:
+		cargo.call(&"restore", data.get("cargo_box", {}))
 	var vitals := root.get_node_or_null(^"Vitals")
 	if vitals != null and data.has("vitals"):
 		for key in ["health", "hunger", "stamina", "oxygen", "hydration"]:

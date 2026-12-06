@@ -4,8 +4,10 @@ extends SceneTree
 # in the trail the shuttle crash left, make it openable and lootable, have the
 # multitool in it instead of the player already having it"): the game starts
 # with no multitool; the box lies on dry ground in the gouge; looked at and
-# used it opens; used again the multitool is in the bag, and it has no more to
-# give. Shots to --out: cargo_box_0_shut, _1_open, _2_taken, _3_trail.
+# used it opens and the loot transfer screen comes up (the user: "the multi tool
+# / loot should be in a n inventory loot transfer screen, it should never be
+# shown in the box"); the multitool is moved to the bag through it.
+# Shots to --out: cargo_box_0_shut, _1_loot, _2_taken, _3_trail.
 #
 #   godot --path . --script res://tests/RENDER_cargo_box.gd -- --out=/some/folder
 
@@ -40,6 +42,14 @@ func _view(from: Vector3, to: Vector3) -> void:
 	var d := to - from
 	explorer.rotation = Vector3(0.0, atan2(-d.x, -d.z), 0.0)
 	cam.rotation.x = atan2(d.y, Vector2(d.x, d.z).length())
+
+
+func _click(at: Vector2) -> void:
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = at
+	(_scene.get_node("Inventory") as Inventory)._on_gui_input(press)
 
 
 func _shot(name: String) -> void:
@@ -79,17 +89,33 @@ func _process(_dt: float) -> bool:
 	match _step:
 		0:
 			_check("looked at: it can be opened", _box.can_use(from, dir) and _box.use_label() == "OPEN THE CARGO BOX")
+			_check("nothing of what it holds is shown in it", _box.find_child("Tool", true, false) == null and _box.has_loot())
 			_shot("0_shut")
 			_check("used: it opens", _box.try_use(from, dir) and _box.open and bag.count_of("multitool") == 0)
 			_wait = 70
 		1:
-			_check("open: the multitool is there to take", _box.can_use(from, dir) and _box.use_label() == "TAKE THE MULTITOOL")
-			_shot("1_open")
-			_check("used again: the multitool is in the bag", _box.try_use(from, dir) and bag.count_of("multitool") == 1)
-			_wait = 20
+			_check("the loot screen is up, the multitool in the box's first slot",
+					Inventory.menu_open and Inventory.looting and _box.slots[0] != null and _box.slots[0][0] == "multitool")
+			_shot("1_loot")
+			# A click on the box's first slot picks the multitool up; a click on the hotbar's first puts it down.
+			_click(bag._slot_rect(Inventory.BAG).get_center())
+			_check("clicked: it is on the cursor", bag._held != null and _box.slots[0] == null)
+			_click(bag._slot_rect(0).get_center())
+			_check("clicked into the bag: the multitool is in the bag", bag._held == null and bag.count_of("multitool") == 1 and not _box.has_loot())
+			# Back the quick way, and out again with TAKE ALL.
+			bag._slot_send(0)
+			_check("sent back: it is in the box", bag.count_of("multitool") == 0 and _box.has_loot())
+			_click(bag._all_rect().get_center())
+			_check("TAKE ALL: it is in the bag", bag.count_of("multitool") == 1 and not _box.has_loot())
+			_wait = 10
 		2:
-			_check("it has no more to give", not _box.can_use(from, dir) and not _box.try_use(from, dir) and bag.count_of("multitool") == 1)
 			_shot("2_taken")
+			bag.set_open(false)
+			_check("shut: no longer looting", not Inventory.menu_open and not Inventory.looting)
+			var kept: Dictionary = _box.saved()
+			_box.restore({})
+			_check("a save from before the box, with the tool: the box is empty and open", not _box.has_loot() and _box.open)
+			_box.restore(kept)
 			var at := _box.global_position
 			_view(at + Vector3(0, 14.0, 0) + (at - (_scene.get_node("CrashedShuttle") as Node3D).global_position).normalized() * 30.0, at)
 			_wait = 60
