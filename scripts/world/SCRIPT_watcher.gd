@@ -49,7 +49,16 @@ signal lost_player
 @export var wide := 2.4
 @export var deep := 0.6
 ## How many cubes its body is made of.
-@export var cubes := 380
+@export var cubes := 520
+## ITS SHAPE IS NEVER STILL (the user: "i need the watcher's geometry to be
+## violently animated, random cubes spawning in and out of existence making up
+## the outline of the obelisk"). The slab inside is `core` of its width and
+## depth, so its edge is not the slab's but the cubes'; every cube is somewhere
+## else, another size, after `churn` seconds (least, most), and `gone` of the
+## time is not there at all. Faster still while it has seen you.
+@export var churn := Vector2(0.04, 0.45)
+@export_range(0.0, 0.9) var gone := 0.3
+@export_range(0.3, 1.0) var core := 0.7
 ## How far from the player it comes up (least, most), and how near it lets them.
 @export var stands_off := Vector2(38.0, 75.0)
 @export var shy := 11.0
@@ -293,7 +302,7 @@ func _cookie() -> ImageTexture:
 func _throw(i: int) -> void:
 	var up := tall * presence
 	if i == 0:
-		_cubes.set_instance_transform(0, Transform3D(Basis().scaled(Vector3(wide, maxf(up, 0.01), deep)), Vector3(0, up * 0.5, 0)))
+		_cubes.set_instance_transform(0, Transform3D(Basis().scaled(Vector3(wide * core, maxf(up * 0.97, 0.01), deep * core)), Vector3(0, up * 0.485, 0)))
 		_cubes.set_instance_custom_data(0, Color(0.5, 0.5, _rng.randf(), 1.0))
 		_due[0] = 0.25 if presence < 1.0 else 1e9
 		return
@@ -301,18 +310,24 @@ func _throw(i: int) -> void:
 	# a bar, a sliver), standing its own distance out of the face it is on (a
 	# skin of it, or most of it), set anywhere and not on a grid.
 	var v := deep / 1.5
+	var quick := 0.5 if seeing else 1.0
+	# (Not there, this time: gone for a moment, then somewhere else.)
+	if presence >= 1.0 and _rng.randf() < gone:
+		_cubes.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * 0.0001), Vector3(0, up * 0.5, 0)))
+		_due[i] = _rng.randf_range(churn.x, churn.y * 0.5) * quick
+		return
 	# (SMALL AND CLOSE: the user, "tighter and smaller cubes". From a chip four
 	# centimetres through to a block of half a metre, spread evenly over that
 	# range by ratio, each of its three measures up to half as much again or a
 	# third less; and none standing far out of the slab.)
-	var base := v * exp(_rng.randf_range(log(0.1), log(1.3)))
+	var base := v * exp(_rng.randf_range(log(0.15), log(2.0)))
 	var size := Vector3(base * exp(_rng.randf_range(-0.4, 0.4)), base * exp(_rng.randf_range(-0.4, 0.4)), base * exp(_rng.randf_range(-0.4, 0.4)))
 	size.x = minf(size.x, wide * 0.85)
 	size.y = minf(size.y, tall * 0.45)
 	size.z = minf(size.z, deep * 1.5)
 	var half := Vector3(wide * 0.5, 0.0, deep * 0.5)
 	var at := Vector3(_rng.randf_range(-half.x, half.x), _rng.randf_range(0.0, up), _rng.randf_range(-half.z, half.z))
-	var proud := _rng.randf_range(0.04, 0.4)                  # the share of it that stands out
+	var proud := _rng.randf_range(0.1, 0.75)                  # the share of it that stands out
 	match _rng.randi() % 8:
 		0, 1, 2, 3, 4:
 			at.z = (half.z - size.z * 0.5 + size.z * proud) * (1.0 if _rng.randf() < 0.5 else -1.0)      # a broad face
@@ -325,7 +340,7 @@ func _throw(i: int) -> void:
 	_cubes.set_instance_transform(i, Transform3D(Basis().scaled(size), at))
 	_cubes.set_instance_custom_data(i, Color(_rng.randf(), _rng.randf(), _rng.randf(), _rng.randf()))
 	# (While it is coming up out of the ground they are set again as it rises.)
-	_due[i] = 0.25 if presence < 1.0 else _rng.randf_range(20.0, 70.0)
+	_due[i] = 0.25 if presence < 1.0 else _rng.randf_range(churn.x, churn.y) * quick
 
 
 func _ground(at: Vector3) -> float:
