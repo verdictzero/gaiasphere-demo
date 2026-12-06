@@ -80,6 +80,10 @@ FILES = {
     # (`box_box`), its lid (`box_lid`, about its hinge, modelled standing open)
     # and a cargo unit (`box_cargo`) lying beside it. No plates, no stand.
     "cargo_unit_box": ("cargo_box", ["cargo_box_normal", "cargo_box_basecolor", "cargo_box_orm"]),
+    # THE STORAGE BOX the player makes and keeps things in (the user: "add this,
+    # player can make it, can use it to store stuff"): the cargo box's own crate
+    # and lid in its own paint. The lid is modelled standing open.
+    "player_box": ("univ_box", ["univ_box_normal", "univ_box_basecolor", "univ_box_orm"]),
 }
 # The new equipment: it keeps its stand, and is moved by this much to stand about its own middle.
 MOVED = {"univ_magic": (0.0, 0.0, 0.0), "univ_reactor": (0.0, 0.0, 0.0), "univ_pump": (0.0, 0.0, 0.0), "univ_tank": (0.0, 0.0, 0.0), "univ_battery": (-1.0, 0.0, 1.0), "univ_junction": (0.0, 0.0, -7.0), "univ_cooler": (-1.0, 0.0, 0.0), "univ_cooker": (0.0, 0.0, 0.0), "univ_ciws": (0.0, 0.0, 0.0), "cargo_box": (0.0, 0.0, 0.0)}

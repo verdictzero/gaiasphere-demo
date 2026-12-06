@@ -7,7 +7,7 @@ extends SceneTree
 # Writes assets/ui/item_<part>.png (256 square).
 
 const ITEMS := ["uc_power", "uc_steam", "uc_waste", "uc_water",
-	"univ_pump", "univ_battery", "univ_junction", "univ_tank", "univ_reactor", "univ_magic", "univ_cooler", "univ_cooker", "univ_ciws"]
+	"univ_pump", "univ_battery", "univ_junction", "univ_tank", "univ_reactor", "univ_magic", "univ_cooler", "univ_cooker", "univ_ciws", "univ_box"]
 
 var _i := 0
 var _port: SubViewport

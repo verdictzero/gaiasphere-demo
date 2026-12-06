@@ -37,6 +37,7 @@ const ITEMS := {
 	"stairs": {"name": "Plank Stairs", "icon": "res://assets/ui/item_stairs.png"},
 	"foundation": {"name": "Stone Foundation", "icon": "res://assets/ui/item_foundation.png"},
 	"steps": {"name": "Stone Steps", "icon": "res://assets/ui/item_steps.png"},
+	"univ_box": {"name": "Storage Box", "icon": "res://assets/ui/item_univ_box.png"},
 	# Power and water: the universal kit (SCRIPT_power.gd).
 	"univ_magic": {"name": "Magic Reactor", "icon": "res://assets/ui/item_univ_magic.png"},
 	"univ_reactor": {"name": "Fusion Reactor", "icon": "res://assets/ui/item_univ_reactor.png"},
@@ -65,6 +66,8 @@ const RECIPES := [
 	{"makes": "stairs", "tab": 0, "needs": {"log": 5}},
 	{"makes": "foundation", "tab": 0, "needs": {"log": 2, "stone": 8}},
 	{"makes": "steps", "tab": 0, "needs": {"log": 2, "stone": 5}},
+	# A box to keep things in (SCRIPT_power.gd's "univ_box").
+	{"makes": "univ_box", "tab": 0, "needs": {"log": 8, "stone": 2}},
 	# Power (SCRIPT_power.gd).
 	# POWER and WATER are the universal kit's (the user: "we can deprecate the
 	# old system of pumps wires etc now" and "re-populate the powerwater etc
