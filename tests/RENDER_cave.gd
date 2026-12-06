@@ -176,6 +176,8 @@ func _process(_dt: float) -> bool:
 					got > float(_path["under"]) + 3.0 and over > 2.0, "(%.0f m in, %.1f m of ground overhead)" % [got, over])
 			_shot("7_walked_in")
 			explorer.flying = true
+			_view(_sys(TOUR[0][1]), _sys(TOUR[0][2]))      # (the tour's first look, stood before its shot)
+			_wait = 50
 		_:
 			# THE SYSTEM: a look at each of its rooms and ways (from, to: along,
 			# aside, drop, up), and stood in two of them.
