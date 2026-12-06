@@ -42,63 +42,66 @@ func _view(from: Vector3, to: Vector3) -> void:
 	cam.rotation.x = atan2(d.y, Vector2(d.x, d.z).length())
 
 
-func _lay_views() -> void:
+## A point by the mouth: `d` metres past where the tunnel goes under (negative:
+## out in the hollow), `aside` to the right, `up` over the floor THERE (out in
+## the hollow the ground's own, hollow and all; inside, the cave's).
+func _spot(d: float, aside: float, up: float) -> Vector3:
 	var at: PackedVector3Array = _path["at"]
 	var way: PackedVector2Array = _path["ahead"]
+	var along: PackedFloat32Array = _path["along"]
+	var want := float(_path["under"]) + d
+	var i := 0
+	while i < along.size() - 1 and along[i] < want:
+		i += 1
+	var f := Vector3(way[i].x, 0.0, way[i].y)
+	var r := Vector3(-f.z, 0.0, f.x)
+	var q := at[i] + f * (want - along[i]) + r * aside
+	if d < 0.0 or absf(aside) > (_path["wide"] as PackedFloat32Array)[i]:
+		var field: IslandField = _scene.get_node("GaiaSphere").call(&"get_field")
+		q.y = field.height_at(q.x, q.z, q.y)
+	return q + _off + Vector3.UP * up
+
+
+func _lay_views() -> void:
 	var wide: PackedFloat32Array = _path["wide"]
 	var tall: PackedFloat32Array = _path["tall"]
 	var along: PackedFloat32Array = _path["along"]
 	var u := 0
 	while u < along.size() - 1 and along[u] < float(_path["under"]):
 		u += 1
-	var p := at[u] + _off
-	var f := Vector3(way[u].x, 0.0, way[u].y)
-	var r := Vector3(-f.z, 0.0, f.x)
-	var up := Vector3.UP
 	var w := wide[u]
 	var h := tall[u]
-	var field: IslandField = _scene.get_node("GaiaSphere").call(&"get_field")
-	var ground := func(q: Vector3) -> float:
-		return field.height_at(q.x - _off.x, q.z - _off.z, q.y - _off.y) + _off.y
-	print("cave mouth: under at %.1f m in (step %d), there %s, %.1f m half wide, %.1f m tall" % [float(_path["under"]), u, p, w, h])
-	var mid := p + up * (h * 0.5)
-	# Out in front: far, near, at the sill; and from each quarter.
-	_views.append(["00_front_far", p - f * 13.0 + up * 3.2, mid])
-	_views.append(["01_front_near", p - f * 7.0 + up * 2.0, mid])
-	_views.append(["02_front_sill", p - f * 3.5 + up * 1.6, mid + up * 0.6])
-	_views.append(["03_front_low_up", p - f * 3.0 + up * 0.6, p + up * (h + 0.8)])
+	print("cave mouth: under at %.1f m in (step %d), %.1f m half wide, %.1f m tall" % [float(_path["under"]), u, w, h])
+	var mid := _spot(0.0, 0.0, h * 0.5)
+	# Out in front, down the hollow: far, near, at the sill; low, looking up.
+	_views.append(["00_front_far", _spot(-12.0, 0.0, 1.7), mid])
+	_views.append(["01_front_near", _spot(-7.0, 0.0, 1.7), mid])
+	_views.append(["02_front_sill", _spot(-3.5, 0.0, 1.6), _spot(0.0, 0.0, h * 0.6)])
+	_views.append(["03_front_low_up", _spot(-3.0, 0.0, 0.6), _spot(0.0, 0.0, h + 0.8)])
 	for side: float in [-1.0, 1.0]:
 		var s := "l" if side < 0.0 else "r"
-		_views.append(["04_quarter_" + s, p - f * 7.0 + r * side * 7.0 + up * 3.0, mid])
-		_views.append(["05_jamb_" + s, p - f * 3.2 - r * side * 0.6 + up * 1.4, p + r * side * w + up * 1.2])
-		_views.append(["06_jamb_top_" + s, p - f * 2.6 - r * side * 0.8 + up * 1.0, p + r * side * w * 0.9 + up * (h + 0.3)])
-		_views.append(["07_jamb_foot_" + s, p - f * 2.4 + up * 1.5, p + r * side * w + f * 0.5])
-		# From the bank beside, across the headwall.
-		var bank: Vector3 = p + r * side * (w + 6.0) - f * 1.0
-		bank.y = float(ground.call(bank)) + 1.7
-		_views.append(["08_bank_" + s, bank, mid + up * 0.8])
-		var near_bank: Vector3 = p + r * side * (w + 2.6) - f * 2.2
-		near_bank.y = float(ground.call(near_bank)) + 1.5
-		_views.append(["09_bank_near_" + s, near_bank, p + r * side * w * 0.5 + up * h])
+		_views.append(["04_quarter_" + s, _spot(-7.0, side * 7.0, 1.8), mid])
+		_views.append(["05_jamb_" + s, _spot(-3.2, -side * 0.6, 1.4), _spot(0.0, side * w * 0.95, 1.2)])
+		_views.append(["06_jamb_top_" + s, _spot(-2.6, -side * 0.8, 1.0), _spot(0.0, side * w * 0.85, h + 0.3)])
+		_views.append(["07_jamb_foot_" + s, _spot(-2.4, 0.0, 1.5), _spot(0.5, side * w * 0.95, 0.0)])
+		# From the bank beside, across the headwall; and close by it.
+		_views.append(["08_bank_" + s, _spot(-1.0, side * (w + 6.0), 1.7), mid + Vector3.UP * 0.8])
+		_views.append(["09_bank_near_" + s, _spot(-2.2, side * (w + 2.6), 1.5), _spot(0.0, side * w * 0.5, h)])
 		# From over the headwall's shoulder, down on the join.
-		var shoulder: Vector3 = p + r * side * (w + 1.5) + f * 3.5
-		shoulder.y = float(ground.call(shoulder)) + 2.2
-		_views.append(["10_shoulder_" + s, shoulder, p + r * side * w * 0.6 + up * (h * 0.8)])
+		_views.append(["10_shoulder_" + s, _spot(3.5, side * (w + 1.5), 2.0), _spot(0.0, side * w * 0.6, h * 0.8)])
 		# Inside, at each wall where the ground's hole meets the cave's.
-		_views.append(["13_in_wall_" + s, p + f * 2.5 - r * side * w * 0.3 + up * 1.5, p - f * 1.0 + r * side * w + up * 1.4])
-		_views.append(["14_in_corner_" + s, p + f * 3.0 - r * side * w * 0.2 + up * 1.2, p - f * 1.5 + r * side * w * 0.9 + up * (h + 0.2)])
-	# From over the headwall: standing on top looking down into the hollow, and from high up.
-	var top: Vector3 = p + f * 5.0
-	top.y = float(ground.call(top)) + 1.8
-	_views.append(["11_top_down", top, p - f * 3.0 + up * 0.5])
-	_views.append(["12_above", p - f * 1.0 + up * (h + 9.0), p + f * 0.2])
+		_views.append(["13_in_wall_" + s, _spot(2.5, -side * w * 0.3, 1.5), _spot(-1.0, side * w * 0.95, 1.4)])
+		_views.append(["14_in_corner_" + s, _spot(3.0, -side * w * 0.2, 1.2), _spot(-1.5, side * w * 0.85, h + 0.2)])
+	# From on top of the headwall looking down into the hollow, and from high up.
+	_views.append(["11_top_down", _spot(5.0, w + 4.0, 0.0) + Vector3.UP * 5.0, _spot(-3.0, 0.0, 0.5)])
+	_views.append(["12_above", _spot(-1.0, 0.0, 0.0) + Vector3.UP * (h + 10.0), _spot(0.2, 0.0, 0.0)])
 	# Inside looking out, and up at the roof where it comes in under the ground.
-	_views.append(["15_in_out_near", p + f * 3.0 + up * 1.6, p - f * 6.0 + up * 2.0])
-	_views.append(["16_in_out_far", p + f * 8.0 + up * 1.6, p - f * 2.0 + up * 2.2])
-	_views.append(["17_in_roof", p + f * 3.5 + up * 1.2, p - f * 1.5 + up * (h + 0.6)])
-	_views.append(["18_under_lintel_up", p - f * 0.3 + up * 1.0, p + f * 0.6 + up * (h + 2.0)])
-	_views.append(["19_sill_floor", p - f * 2.5 + up * 1.7, p + f * 0.5])
-	_views.append(["20_in_floor_out", p + f * 2.5 + up * 1.7, p - f * 1.5])
+	_views.append(["15_in_out_near", _spot(3.0, 0.0, 1.6), _spot(-6.0, 0.0, 2.0)])
+	_views.append(["16_in_out_far", _spot(8.0, 0.0, 1.6), _spot(-2.0, 0.0, 2.2)])
+	_views.append(["17_in_roof", _spot(3.5, 0.0, 1.2), _spot(-1.5, 0.0, h + 0.6)])
+	_views.append(["18_under_lintel_up", _spot(-0.3, 0.0, 1.0), _spot(0.6, 0.0, h + 2.0)])
+	_views.append(["19_sill_floor", _spot(-2.5, 0.0, 1.7), _spot(0.5, 0.0, 0.0)])
+	_views.append(["20_in_floor_out", _spot(2.5, 0.0, 1.7), _spot(-1.5, 0.0, 0.0)])
 
 
 func _process(_dt: float) -> bool:
