@@ -450,6 +450,10 @@ func _process(delta: float) -> void:
 		# with its place; sinking, it sinks where it stood.
 		if not post_dry or Vector2(here.x - post.x, here.z - post.z).length() < shy:
 			wanted = 0.0
+		# (Its place has gone somewhere else, the line having taken its next
+		# lanes: it does not fly there. It goes into the ground and comes up there.)
+		if presence > 0.0 and Vector2(global_position.x - post.x, global_position.z - post.z).length() > 6.0:
+			wanted = 0.0
 		if wanted > 0.0:
 			var fresh := presence <= 0.0
 			global_position = post - Vector3(0, tall * 0.03, 0)

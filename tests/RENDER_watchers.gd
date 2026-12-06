@@ -110,6 +110,9 @@ func _process(_dt: float) -> bool:
 					foot.y = float(world.call(&"height_at", foot, foot.y))
 					if Watcher.under_water(water, foot) or not bool(world.call(&"is_land", foot)):
 						_wet += 1
+						if _wet <= 6:
+							print("watchers: (frame %d: %s up %.2f at %s; under water %s, on land %s; its place dry %s)" % [_frames, w.name, w.presence, foot,
+									Watcher.under_water(water, foot), world.call(&"is_land", foot), w.post_dry])
 				if w.presence >= 1.0:
 					zs.append(w.global_position.z)
 			for z in zs:
