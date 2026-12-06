@@ -22,6 +22,7 @@ extends Node3D
 
 @export var enviro_path: NodePath = ^"../Enviro"
 @export var explorer_path: NodePath = ^"../Explorer"
+@export var play_path: NodePath = ^"../SwordPlay"
 @export var stone_path: NodePath = ^"../SwordStone"
 ## Hours of game time between captures.
 @export var hour_step := 0.08
@@ -40,6 +41,7 @@ const BOX := 96.0
 var _probe: ReflectionProbe
 var _enviro: Node
 var _explorer: Node3D
+var _play: Node
 var _hour := -100.0
 var _weather := ""
 var _at := Vector3(1e9, 0, 0)
@@ -52,6 +54,7 @@ var captures := 0
 func _ready() -> void:
 	_enviro = get_node_or_null(enviro_path)
 	_explorer = get_node_or_null(explorer_path)
+	_play = get_node_or_null(play_path)
 	if OS.has_feature("mobile"):
 		hour_step *= 2.5
 		min_interval = 6.0
@@ -98,6 +101,14 @@ func _process(delta: float) -> void:
 	var turned := absf(fposmod(hour - _hour + 12.0, 24.0) - 12.0) >= hour_step
 	var due := turned or weather != _weather or here.distance_to(_at) > walk_step or _since > max_interval
 	if not due or _since < min_interval:
+		return
+	# NOT WHILE THE HAND IS EMPTY: what is held is all that mirrors it, and on
+	# this engine (4.7-dev5) every capture's six views each log
+	# `Parameter "rt" is null (render_target_set_subsampled_allowed)`: a probe's
+	# views have no render target and the engine asks one for its setting anyway
+	# (tests/PROBE_probe_error.gd: a bare scene with one probe does it). Harmless,
+	# but a console full of it (the user: "shows up persistently in console").
+	if _play != null and String(_play.get("tool")) == "":
 		return
 	_hour = hour
 	_weather = weather
