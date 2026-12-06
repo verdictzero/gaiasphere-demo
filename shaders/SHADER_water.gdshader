@@ -102,6 +102,14 @@ uniform float sky_reflection : hint_range(0.0, 1.0) = 0.5;
 // menu's "Water reflections"), how far it goes, metres, and how much of what it
 // finds the water shows.
 uniform int ssr_steps = 16;
+// AT WHAT RESOLUTION (the user: "Add a half and quarter res option for the
+// screen space reflections"): 0 every pixel walks its own ray; 1 HALF, one of
+// each pair of pixels side by side walks and the other takes what it found;
+// 2 QUARTER, one of each two-by-two walks for all four. (How the others get
+// it: a GPU shades pixels in two-by-two blocks so that it can take differences
+// across them, `dFdx`/`dFdy`; where only one of a block has a value and the
+// rest have nothing, the difference IS that value.)
+uniform int ssr_res = 0;
 uniform float ssr_reach = 220.0;
 uniform float ssr_strength : hint_range(0.0, 1.0) = 0.85;
 // How much the ripples bend the picture (1: as much as they bend the sky's).
@@ -257,7 +265,11 @@ void fragment() {
 	// (Seen from above only. Not by FRONT_FACING: the mere's sheet and the rivers'
 	// are not wound the same way; `up` has been turned to the eye, so from above
 	// it points up in the world.)
-	if (ssr_steps > 0 && (INV_VIEW_MATRIX * vec4(up, 0.0)).y > 0.0) {
+	vec2 lane = mod(floor(FRAGCOORD.xy), 2.0);
+	bool walks = ssr_res == 0 || (lane.x < 0.5 && (ssr_res == 1 || lane.y < 0.5));
+	// (What was found: its colour times how surely, and how surely.)
+	vec4 got = vec4(0.0);
+	if (ssr_steps > 0 && walks && (INV_VIEW_MATRIX * vec4(up, 0.0)).y > 0.0) {
 		// (Calmer than the ripples: a picture bent as hard as the glitter is noise.)
 		vec3 calm = normalize(mix(normalize(up + lean * 1.3), nv, ssr_ripple));
 		vec3 ray = reflect(-view, calm);
@@ -318,8 +330,22 @@ void fragment() {
 			t_was = t;
 		}
 		if (found > 0.0) {
-			mirrored = mix(mirrored, texture(screen_tex, at_uv).rgb, found * ssr_strength);
+			got = vec4(max(textureLod(screen_tex, at_uv, 0.0).rgb, vec3(0.0)) * found, found);
 		}
+	}
+	// HANDED ROUND THE BLOCK. The one that walked has it and the rest have
+	// nothing, so the difference across the block, taken toward the walker, is
+	// what it found. Sideways for HALF. For QUARTER, sideways and up and down
+	// reach the walker's two neighbours, and once more from those reaches the
+	// one cornerwise from it.
+	if (ssr_res == 1) {
+		got = max(got, -dFdx(got));
+	} else if (ssr_res == 2) {
+		got = max(got, max(-dFdx(got), -dFdy(got)));
+		got = max(got, max(-dFdx(got), -dFdy(got)));
+	}
+	if (got.a > 0.001) {
+		mirrored = mix(mirrored, got.rgb / got.a, min(got.a, 1.0) * ssr_strength);
 	}
 	under += mirrored * fresnel;
 

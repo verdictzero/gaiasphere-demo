@@ -2,7 +2,8 @@ extends SceneTree
 
 # THE WATER'S SCREEN SPACE REFLECTION in a bare scene (quick to run): a sheet of
 # the water over a floor, bright posts standing on its far side, seen low across
-# it with the reflection off and on. Shots to --out: water_ssr_bare_off, _on.
+# it with the reflection off, on, and on at half and quarter resolution.
+# Shots to --out: water_ssr_bare_off, _on, _half, _quarter.
 #
 #   godot --path . --script res://tests/RENDER_water_ssr_bare.gd -- --out=/some/folder
 
@@ -73,10 +74,13 @@ func _initialize() -> void:
 
 func _process(_dt: float) -> bool:
 	_n += 1
-	if _n == 30:
-		root.get_texture().get_image().save_png(_out.path_join("water_ssr_bare_off.png"))
+	# (Off; then on at each resolution: full, half, quarter.)
+	var shots := ["off", "on", "half", "quarter"]
+	if _n % 30 == 0:
+		var k := _n / 30 - 1
+		root.get_texture().get_image().save_png(_out.path_join("water_ssr_bare_%s.png" % shots[k]))
+		if k == 3:
+			return true
 		_mat.set_shader_parameter(&"ssr_steps", 28)
-	elif _n == 60:
-		root.get_texture().get_image().save_png(_out.path_join("water_ssr_bare_on.png"))
-		return true
+		_mat.set_shader_parameter(&"ssr_res", k)
 	return false
