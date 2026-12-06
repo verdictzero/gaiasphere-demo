@@ -12,6 +12,15 @@ extends StaticBody3D
 # first of them. Nothing of what it holds is shown in the box itself. It stays
 # a box: things can be put in it as well as taken out.
 #
+# AND IT CAN BE TAKEN AWAY (the user: "make the found cargo containers
+# 'mine-able' / re-usable by the player, takeing up one inventory slot"): struck
+# with the hammer (`strike`, from SCRIPT_sword_play.gd), what is in it goes to
+# the bag and the box itself after it, as ONE THING IN ONE SLOT (the power
+# kit's "univ_cargo": set down again anywhere, it is a box to keep things in).
+# If the bag has not the room for all of that, the box stays where it lies with
+# what is left. Once taken it is gone from where it fell, and stays gone
+# (`taken`, kept with the game).
+#
 # SCRIPT_sword_play.gd gives no tool at the start while there is a box
 # (`GROUP`) to get it from. What it holds is saved with the game
 # (SCRIPT_title_menu.gd: `saved`, `restore`); a save from before it, which has
@@ -21,6 +30,8 @@ const GROUP := &"tool_box"
 const MODEL := "res://assets/univ/cargo_box.glb"
 ## How many slots it has (one row of the loot screen).
 const HOLDS := 9
+## What it is in the bag once taken up (SCRIPT_power.gd's kind of the same name).
+const AS_ITEM := "univ_cargo"
 ## The crate as it was modelled, metres: its size, and how far its foot is under its middle.
 const MADE := Vector3(2.6, 2.1, 4.05)
 const FOOT := 1.1
@@ -34,6 +45,8 @@ const FOOT := 1.1
 var place := Vector3.ZERO
 var yaw := 0.0
 var open := false
+## Knocked loose and carried off: nothing lies here any more.
+var taken := false
 ## What it holds: slots as the bag's are, each null or [id, count].
 var slots: Array = []
 
@@ -116,6 +129,8 @@ func _swing(at_once := false) -> void:
 
 
 func _process(delta: float) -> void:
+	if taken:
+		return
 	_t += delta
 	# (Two quick blinks and a rest until it has been opened; a dim glow after.)
 	var beat := fmod(_t, 1.6)
@@ -129,6 +144,8 @@ func _process(delta: float) -> void:
 
 ## Looked at from near enough.
 func can_use(from: Vector3, dir: Vector3) -> bool:
+	if taken:
+		return false
 	var mid := global_position + Vector3(0, MADE.y * size * 0.6, 0)
 	var to := mid - from
 	var far := to.length()
@@ -164,15 +181,48 @@ func show_loot() -> void:
 		_bag.open_loot("CARGO BOX", slots)
 
 
+## STRUCK WITH THE HAMMER: emptied into the bag, then taken up itself. True if
+## the blow was on it (whether or not there was room to take it).
+func strike(from: Vector3, dir: Vector3) -> bool:
+	if taken or _bag == null or not can_use(from, dir):
+		return false
+	for i in slots.size():
+		if slots[i] != null:
+			var over := int(_bag.add(String(slots[i][0]), int(slots[i][1])))
+			slots[i] = [slots[i][0], over] if over > 0 else null
+	if has_loot() or int(_bag.add(AS_ITEM, 1)) > 0:
+		return true
+	MechDebris.burst(get_parent(), global_position + Vector3(0, MADE.y * size * 0.5, 0), 10, 4.0)
+	Fx.spawn(get_parent(), "dust_cloud", global_position + Vector3(0, 0.2, 0), 1.6)
+	_take_away()
+	return true
+
+
+## Gone from where it lay: not seen, not solid, not to be used.
+func _take_away() -> void:
+	taken = true
+	visible = false
+	_lamp.visible = false
+	_prompt.visible = false
+	remove_from_group(&"usable")
+	for shape: CollisionShape3D in find_children("*", "CollisionShape3D", true, false):
+		shape.set_deferred(&"disabled", true)
+
+
 # ------------------------------------------------------------------ kept with the game
 
 func saved() -> Dictionary:
-	return {"slots": slots.duplicate(true), "open": open}
+	return {"slots": slots.duplicate(true), "open": open, "taken": taken}
 
 
 ## As it was saved. A save from before it kept anything (`data` empty): the
 ## multitool is in it unless the bag already has one, and then it is empty and open.
 func restore(data: Dictionary) -> void:
+	if bool(data.get("taken", false)):
+		slots = []
+		slots.resize(HOLDS)
+		_take_away()
+		return
 	if data.has("slots"):
 		slots = (data["slots"] as Array).duplicate(true)
 		slots.resize(HOLDS)

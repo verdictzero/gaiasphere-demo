@@ -295,6 +295,13 @@ const KINDS := {
 	#                     (or stays lying in a box set down again where it
 	#                     stood, if the bag has no room) when it is taken down.
 	"univ_box": {"name": "STORAGE BOX", "stand": 0.55, "box": [Vector3(1.3, 1.05, 2.03), Vector3(0, -0.025, 0)], "plates": []},
+	#   THE CARGO BOX     (the user: "make the found cargo containers 'mine-able'
+	#                     / re-usable by the player, takeing up one inventory
+	#                     slot".) The crate the shuttle dropped, once it has
+	#                     been knocked loose with the hammer (SCRIPT_cargo_box.gd)
+	#                     and set down again: a storage box of its own size
+	#                     (`BOXES`). Found, not made.
+	"univ_cargo": {"name": "CARGO BOX", "stand": 0.55, "box": [Vector3(1.3, 1.05, 2.03), Vector3(0, -0.025, 0)], "plates": [], "glb": "cargo_box"},
 	"univ_junction": {"name": "JUNCTION UNIT", "stand": 0.0, "box": [Vector3(1.25, 2.5, 1.25), Vector3(0, 1.25, 0)],
 		"plates": [[Vector3(0, 3.006, 1.25), Vector3(0, 0, 1), "in"], [Vector3(-1.25, 3.006, 0), Vector3(-1, 0, 0), "out"],
 			[Vector3(0, 3.006, -1.25), Vector3(0, 0, -1), "out"], [Vector3(1.25, 3.006, 0), Vector3(1, 0, 0), "out"]]},
@@ -308,6 +315,8 @@ const CIWS_STEAMS_AT := 100.0
 const CIWS_LENS := Vector3(0, 0, 1.12)
 ## How many slots a storage box has (three rows of the loot screen).
 const BOX_HOLDS := 27
+## The kinds that are boxes to keep things in, and how many slots each has.
+const BOXES := {"univ_box": BOX_HOLDS, "univ_cargo": 9}
 const SWITCHED := ["univ_pump", "univ_battery", "univ_reactor"]
 
 ## A part standing in the world.
@@ -596,7 +605,7 @@ func _input(event: InputEvent) -> void:
 ## the WATER in it: the tube's own shape again, a little smaller, cut off at the
 ## water's height (SHADER_tube_water; `_univ` sets the height).
 static func _univ_model(kind: String, plain := false) -> Node3D:
-	var made: Node3D = (load(UNIV_FOLDER + kind + ".glb") as PackedScene).instantiate()
+	var made: Node3D = (load(UNIV_FOLDER + String((KINDS.get(kind, {}) as Dictionary).get("glb", kind)) + ".glb") as PackedScene).instantiate()
 	made.name = "Univ"
 	# (The storage box's lid is modelled standing open: shut, it is a quarter turn down.)
 	var lid := made.find_child("box_lid", true, false) as Node3D
@@ -755,8 +764,8 @@ func set_down(kind: String, at: Transform3D) -> Dev:
 		dev.depth = _water_depth(at.origin)
 	if kind == "univ_ciws":
 		_ciws_fit(dev)
-	if kind == "univ_box":
-		dev.slots.resize(BOX_HOLDS)
+	if BOXES.has(kind):
+		dev.slots.resize(int(BOXES[kind]))
 		dev.lid = body.find_child("box_lid", true, false) as Node3D
 	if kind == "univ_reactor" or kind == "univ_ciws":
 		# THE GLOW OF ITS HEAT laid over every part of it, from its foot up.
@@ -1797,7 +1806,7 @@ func _strike(from: Vector3, dir: Vector3, far: float) -> bool:
 		return false
 	# (A storage box taken down: what is in it goes to the bag. If the bag has
 	# not the room for all of it, the box stays, with what is left.)
-	if dev.kind == "univ_box" and _bag != null:
+	if BOXES.has(dev.kind) and _bag != null:
 		var left := false
 		for i in dev.slots.size():
 			if dev.slots[i] != null:
@@ -1858,7 +1867,7 @@ func _aim(from: Vector3, dir: Vector3) -> Dictionary:
 	if dev != null and dev.kind == "univ_cooker" and not _holding_cable() and (dev.ready > 0 or _cooker_takes(dev) > 0):
 		return {"do": "cook", "dev": dev}
 	# THE STORAGE BOX: opened.
-	if dev != null and dev.kind == "univ_box" and not _holding_cable():
+	if dev != null and BOXES.has(dev.kind) and not _holding_cable():
 		return {"do": "store", "dev": dev}
 	# A part with a switch, and nothing in hand to plumb or build with: its switch.
 	if dev != null and SWITCHED.has(dev.kind) and holding() == "" and not _holding_cable():
@@ -1919,7 +1928,7 @@ func _box_open(dev: Dev) -> void:
 	_box_up = false
 	get_tree().create_timer(0.4).timeout.connect(func() -> void:
 		if _box_shown == dev and devices.has(dev) and not Inventory.menu_open and not TitleMenu.menu_open:
-			_bag.open_loot("STORAGE BOX", dev.slots)
+			_bag.open_loot(String(KINDS[dev.kind]["name"]), dev.slots)
 			_box_up = true
 		elif _box_shown == dev:
 			_box_lid(dev, false)
@@ -1960,7 +1969,8 @@ func use_label() -> String:
 			var looked := _metered()
 			return "SWITCH OFF" if looked != null and looked.on else "SWITCH ON"
 		"store":
-			return "OPEN THE STORAGE BOX"
+			var box := _metered()
+			return "OPEN THE %s" % String(KINDS[box.kind]["name"]) if box != null and BOXES.has(box.kind) else "OPEN THE STORAGE BOX"
 		"cook":
 			var cooker := _metered()
 			return "TAKE FOOD" if cooker != null and cooker.ready > 0 else "COOK"
@@ -3330,10 +3340,10 @@ func restore(data: Dictionary) -> void:
 		put.raw = int(p.get("raw", 0))
 		put.ready = int(p.get("ready", 0))
 		put.cook = float(p.get("cook", 0.0))
-		if put.kind == "univ_box":
+		if BOXES.has(put.kind):
 			var kept: Array = (p.get("slots", []) as Array).duplicate(true)
-			kept.resize(BOX_HOLDS)
-			for i in BOX_HOLDS:
+			kept.resize(int(BOXES[put.kind]))
+			for i in kept.size():
 				if kept[i] != null and not Inventory.ITEMS.has(String(kept[i][0])):
 					kept[i] = null
 			put.slots = kept

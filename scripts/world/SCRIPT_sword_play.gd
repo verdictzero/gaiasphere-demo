@@ -705,6 +705,11 @@ func _bite() -> void:
 		if built != null and bool(built.call(&"strike", from, dir)):
 			_hit_wood(at, out, "knock")
 			return
+		# (The crate the shuttle dropped: knocked loose and taken up.)
+		for crate: Node in get_tree().get_nodes_in_group(CargoBox.GROUP):
+			if bool(crate.call(&"strike", from, dir)):
+				_hit_metal(at, out)
+				return
 		var power := get_node_or_null(^"../Power")
 		if power != null and bool(power.call(&"strike", from, dir)):
 			_hit_metal(at, out)

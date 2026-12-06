@@ -38,6 +38,8 @@ const ITEMS := {
 	"foundation": {"name": "Stone Foundation", "icon": "res://assets/ui/item_foundation.png"},
 	"steps": {"name": "Stone Steps", "icon": "res://assets/ui/item_steps.png"},
 	"univ_box": {"name": "Storage Box", "icon": "res://assets/ui/item_univ_box.png"},
+	# (Found, not made: the shuttle's crate, knocked loose. SCRIPT_cargo_box.gd.)
+	"univ_cargo": {"name": "Cargo Box", "icon": "res://assets/ui/item_univ_cargo.png"},
 	# Power and water: the universal kit (SCRIPT_power.gd).
 	"univ_magic": {"name": "Magic Reactor", "icon": "res://assets/ui/item_univ_magic.png"},
 	"univ_reactor": {"name": "Fusion Reactor", "icon": "res://assets/ui/item_univ_reactor.png"},
