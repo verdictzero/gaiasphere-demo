@@ -52,6 +52,8 @@ static var pending_load := false
 
 var _front := false               # the title by itself: no island behind it
 var _going_detail := ""
+## Kinds of file never read ahead on other threads (see `_enter`).
+const NOT_AHEAD := ["gdshader", "gdshaderinc", "tres", "res", "material", "tscn", "scn"]
 const PRELOAD_LIST := "res://data/preload_list.txt"
 var _ahead: PackedStringArray = []      # asked for so far
 var _queue: PackedStringArray = []      # still to be asked for
@@ -340,7 +342,12 @@ func _enter(with_save: bool) -> void:
 		var list := FileAccess.get_file_as_string(PRELOAD_LIST)
 		for line in list.split("\n", false):
 			var path := line.strip_edges()
-			if path != "" and ResourceLoader.exists(path):
+			# NO SHADERS OR MATERIALS AMONG THEM (2027.61 on Linux, started by a
+			# double-click, died of a segmentation fault 2.9 s in, six shaders
+			# being read at once while the scene's own thread read the same ones;
+			# never from a console, where printing slows the threads). They are
+			# small, and the scene and its parts read them themselves, one thread.
+			if path != "" and not path.get_extension() in NOT_AHEAD and ResourceLoader.exists(path):
 				_queue.append(path)
 	LoadingCover.log_line("and %d of its models and textures to read ahead, %d at a time (%s)%s" % [_queue.size(), AHEAD_AT_ONCE, PRELOAD_LIST,
 			"" if not _queue.is_empty() else "   (--no-read-ahead: none)"])
