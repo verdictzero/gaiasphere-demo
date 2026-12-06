@@ -14,6 +14,25 @@ extends Node3D
 # per kind (crossed planes, then camera-facing billboards) that are re-packed
 # only when the camera crosses into another tile.
 #
+# THE ORDER OF PLANTING (the user: "rocks and terrain spawn first. trees avoid
+# them and spawn second. bushes spawn third and avoid trees and rocks and decor
+# like that. grass spawns fourth and follows the masking of everything else. put
+# ferns in the bush category"). FOUR STAGES, each keeping off all before it:
+#
+#   1  ROCKS    the ground itself, the boulders, the fallen rock at the walls'
+#               feet, the cliffs' rocks (CliffRocks.covers): where they will.
+#   2  TREES    not where a rock lies.
+#   3  BUSHES   the ferns here, the big bushes of the wood (SCRIPT_understory.gd)
+#               and the berry bushes (SCRIPT_berry_bushes.gd): not where a rock
+#               lies, nor against a trunk.
+#   4  GRASS    none in a rock, round a trunk's foot or in the middle of a bush
+#               or a fern.
+#
+# Nothing here is planted in turn: every tile of every layer is worked out by
+# itself, on whichever thread, in any order. So a later stage ASKS where the
+# earlier ones' things stand (`_spots_of`, kept once worked out) and keeps off
+# them (`_hits`; the grass by a small picture of its tile, `_grass_mask`).
+#
 # HOW IT IS PLACED. Each layer has a `_place_*` function that turns one tile into
 # instance buffers. It runs on the worker pool against a private clone of the
 # field. Trees are placed for the whole island behind the loading cover; the
@@ -33,6 +52,23 @@ const BOULDERS := ["boulder_a", "boulder_b", "boulder_c", "boulder_d", "boulder_
 ## The first of the boulder layer's fresh-dug kinds (the crash's debris): the same
 ## five shapes over again in pale, mossless stone.
 const DEBRIS_KIND := 5
+
+## Stages of the planting that later ones keep off (`_spots_of`).
+const ROCKS := 0
+const TREES := 1
+const BUSHES := 2
+## The side of a square of each stage's spots (its layer's own tile), and the
+## widest any one of its things is across its foot, metres (how far past a
+## square's edge to look).
+const SPOT_TILE := [32.0, 32.0, 20.0]
+const SPOT_WIDEST := [4.5, 1.2, 1.6]
+## A boulder's foot as modelled (they are all some 1.8 m across, then scaled),
+## and each fir's trunk at the ground, metres.
+const BOULDER_FOOT := 0.85
+const TRUNKS := [0.13, 0.17, 0.26, 0.30, 0.42, 0.46, 0.62, 0.70]
+## How much of a fern's, a wood bush's and a berry bush's spread no grass stands in.
+const FERN_FOOT := 0.3
+const BUSH_FOOT := 0.4
 
 const STRIDE := 12          # floats per instance: a 3x4 transform
 const STRIDE_CUSTOM := 16   # ... plus a custom vec4
@@ -66,6 +102,12 @@ var _path_b := Vector2.ZERO
 var _path_half := 0.0
 var _wreck := Vector2.ZERO
 var _crash: Variant = null       # the mere's FlowTerrain, for where the shuttle's skid is
+var _spots := [{}, {}, {}]       # stage -> square -> its things: x, z, how wide (a PackedFloat32Array)
+var _spots_lock := Mutex.new()
+var _spot_layers: Array = [{}, {}, {}]
+# The bushes of the wood and the berry bushes: their squares and shares (theirs to say).
+var _wood_bush := Vector2(11.0, 0.42)
+var _berry_bush := Vector2(34.0, 0.32)
 
 
 func _ready() -> void:
@@ -102,6 +144,135 @@ func _ready() -> void:
 			_glade = Vector3(mid.x, mid.y, GLADE_REACH)
 	_islet_radius = float(_field.get("flow_lagoon_islet")) * 0.86 if _field.get("flow_lagoon_islet") != null else 0.0
 	_build_layers()
+	for layer in _layers:
+		var at := ["boulders", "trees", "ferns"].find(String(layer["name"]))
+		if at >= 0:
+			_spot_layers[at] = layer
+	var under := get_node_or_null(^"../Understory")
+	if under != null and under.get("spacing") != null:
+		_wood_bush = Vector2(float(under.get("spacing")), float(under.get("share")))
+	var berry := get_node_or_null(^"../BerryBushes")
+	if berry != null and berry.get("spacing") != null:
+		_berry_bush = Vector2(float(berry.get("spacing")), float(berry.get("share")))
+
+
+# ------------------------------------------------------------------ the order of planting
+
+## What a stage has standing in one square of it (`SPOT_TILE` metres): x, z and
+## how wide its foot, three floats each. Worked out once (by placing that tile
+## as its layer would) and kept.
+func _spots_of(which: int, f: IslandField, key: Vector2i) -> PackedFloat32Array:
+	_spots_lock.lock()
+	var have: Variant = (_spots[which] as Dictionary).get(key)
+	_spots_lock.unlock()
+	if have != null:
+		return have
+	var out := PackedFloat32Array()
+	var layer: Dictionary = _spot_layers[which]
+	if not layer.is_empty():
+		var bufs: Array = (layer["place"] as Callable).call(f, layer, key)
+		for kind in bufs.size():
+			var buf: PackedFloat32Array = bufs[kind]
+			for i in range(0, buf.size(), STRIDE):
+				var size := Vector3(buf[i], buf[i + 4], buf[i + 8]).length()
+				var foot := BOULDER_FOOT if which == ROCKS else (float(TRUNKS[mini(kind, TRUNKS.size() - 1)]) if which == TREES else FERN_FOOT)
+				out.append_array([buf[i + 3], buf[i + 11], foot * size])
+	if which == BUSHES:
+		# And the bushes proper that stand in this square.
+		var tile := float(SPOT_TILE[BUSHES])
+		for pass_i in 2:
+			var grid := _wood_bush.x if pass_i == 0 else _berry_bush.x
+			for sz in range(int(floor(float(key.y) * tile / grid)), int(floor(float(key.y + 1) * tile / grid)) + 1):
+				for sx in range(int(floor(float(key.x) * tile / grid)), int(floor(float(key.x + 1) * tile / grid)) + 1):
+					var got: Variant = Understory.site_of(f, Vector2i(sx, sz), _wood_bush.x, _wood_bush.y) if pass_i == 0 \
+							else BerryBushes.site_of(f, Vector2i(sx, sz), _berry_bush.x, _berry_bush.y)
+					if got == null:
+						continue
+					var at: Vector3 = got[0]
+					if floori(at.x / tile) != key.x or floori(at.z / tile) != key.y:
+						continue
+					if bush_barred(f, at.x, at.z, float(got[1])):
+						continue
+					out.append_array([at.x, at.z, float(got[1]) * BUSH_FOOT])
+	_spots_lock.lock()
+	(_spots[which] as Dictionary)[key] = out
+	_spots_lock.unlock()
+	return out
+
+
+## Does anything of a stage stand within `spare` metres of a point (of its foot's edge)?
+func _hits(which: int, f: IslandField, x: float, z: float, spare: float) -> bool:
+	var tile := float(SPOT_TILE[which])
+	var far := float(SPOT_WIDEST[which]) + spare
+	for kz in range(floori((z - far) / tile), floori((z + far) / tile) + 1):
+		for kx in range(floori((x - far) / tile), floori((x + far) / tile) + 1):
+			var list := _spots_of(which, f, Vector2i(kx, kz))
+			for i in range(0, list.size(), 3):
+				var r := list[i + 2] + spare
+				var dx := list[i] - x
+				var dz := list[i + 1] - z
+				if dx * dx + dz * dz < r * r:
+					return true
+	return false
+
+
+## MAY A BUSH NOT STAND HERE (stage three: a fern, a bush of the wood, a berry
+## bush, `wide` metres across its crown)? Not where a rock lies or a cliff's
+## rock stands, nor with its middle against a trunk. (`f` is the field to ask:
+## a worker's own, or the island's from the main thread.)
+func bush_barred(f: IslandField, x: float, z: float, wide: float) -> bool:
+	var reach := clampf(wide * 0.3, 0.25, 0.9)
+	return _hits(ROCKS, f, x, z, reach * 0.6) or _hits(TREES, f, x, z, reach) or CliffRocks.covers(x, z, 0.4)
+
+
+## The same, asked from the main thread of the island's own field.
+func bush_barred_here(x: float, z: float, wide: float) -> bool:
+	return _field != null and bush_barred(_field, x, z, wide)
+
+
+## A small picture of one tile of grass, a fifth of a metre to the point, a
+## metre over its edges: 1 where no grass is to stand, because a rock, a
+## trunk's foot or the middle of a bush or a fern is there. Empty if the whole
+## tile is clear (most are, out in the meadows).
+const MASK_STEP := 0.2
+const MASK_OVER := 1.0
+func _grass_mask(f: IslandField, x0: float, z0: float, tile: float) -> PackedByteArray:
+	var n := int(ceil((tile + MASK_OVER * 2.0) / MASK_STEP))
+	var mask := PackedByteArray()
+	for which in 3:
+		var st := float(SPOT_TILE[which])
+		var far := float(SPOT_WIDEST[which]) + MASK_OVER
+		# (Round a trunk a hand's width more than the trunk; a rock a little less
+		# than its widest, which is in the air.)
+		var grow := 0.92 if which == ROCKS else 1.0
+		var more := 0.18 if which == TREES else 0.0
+		for kz in range(floori((z0 - far) / st), floori((z0 + tile + far) / st) + 1):
+			for kx in range(floori((x0 - far) / st), floori((x0 + tile + far) / st) + 1):
+				var list := _spots_of(which, f, Vector2i(kx, kz))
+				for i in range(0, list.size(), 3):
+					var r := list[i + 2] * grow + more
+					var cx := (list[i] - x0 + MASK_OVER) / MASK_STEP
+					var cz := (list[i + 1] - z0 + MASK_OVER) / MASK_STEP
+					var rc := r / MASK_STEP
+					if cx + rc < 0.0 or cz + rc < 0.0 or cx - rc >= float(n) or cz - rc >= float(n):
+						continue
+					if mask.is_empty():
+						mask.resize(n * n)
+					for jz in range(maxi(int(floor(cz - rc)), 0), mini(int(ceil(cz + rc)), n - 1) + 1):
+						for jx in range(maxi(int(floor(cx - rc)), 0), mini(int(ceil(cx + rc)), n - 1) + 1):
+							if (float(jx) + 0.5 - cx) * (float(jx) + 0.5 - cx) + (float(jz) + 0.5 - cz) * (float(jz) + 0.5 - cz) < rc * rc:
+								mask[jz * n + jx] = 1
+	return mask
+
+
+## Is a point of a tile's grass masked out (`_grass_mask`)?
+static func _masked(mask: PackedByteArray, x: float, z: float, x0: float, z0: float, tile: float) -> bool:
+	if mask.is_empty():
+		return false
+	var n := int(ceil((tile + MASK_OVER * 2.0) / MASK_STEP))
+	var jx := int(floor((x - x0 + MASK_OVER) / MASK_STEP))
+	var jz := int(floor((z - z0 + MASK_OVER) / MASK_STEP))
+	return jx >= 0 and jz >= 0 and jx < n and jz < n and mask[jz * n + jx] != 0
 
 
 ## Is a point on the cobbled way across the causeway (or within `spare` metres
@@ -185,7 +356,7 @@ func _build_layers() -> void:
 			"tint": Color(0.44, 0.57, 0.5), "billboard": true}))
 		# The trunk, to walk into: a post as thick as this fir's foot.
 		var trunk := CylinderShape3D.new()
-		trunk.radius = [0.13, 0.17, 0.26, 0.30, 0.42, 0.46, 0.62, 0.70][FIRS.find(fir)] * 1.2
+		trunk.radius = TRUNKS[FIRS.find(fir)] * 1.2
 		trunk.height = 8.0
 		tree_kinds.append({"lods": lods, "cross": cross, "board": board, "shape": trunk, "shape_lift": 4.0})
 	_layers.append({
@@ -587,6 +758,9 @@ func _place_trees(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 				continue
 			var kind: int = pair[0] if _hash(cx, cz, 4) < 0.65 else pair[1]
 			var size := 0.85 + 0.3 * _hash(cx, cz, 5)
+			# STAGE TWO: not where a rock lies (its trunk clear of the rock's foot).
+			if _hits(ROCKS, f, x, z, float(TRUNKS[kind]) * size + 0.25):
+				continue
 			var basis := Basis(Vector3.UP, _hash(cx, cz, 6) * TAU)
 			basis = Basis(Vector3(1, 0, 0), (_hash(cx, cz, 7) - 0.5) * 0.07) * basis
 			_push(bufs[kind], basis.scaled(Vector3.ONE * size), Vector3(x, float(s["height"]) - 0.25, z))
@@ -636,6 +810,9 @@ func _place_ferns(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 				continue
 			var kind: int = kinds[0] if _hash(cx, cz, 29) < 0.6 else kinds[1]
 			var size := 0.75 + 0.6 * _hash(cx, cz, 30)
+			# STAGE THREE (a fern is a bush): not in a rock, not against a trunk.
+			if _hits(ROCKS, f, x, z, 0.2) or _hits(TREES, f, x, z, 0.4):
+				continue
 			var basis := Basis(Vector3.UP, _hash(cx, cz, 31) * TAU).scaled(Vector3.ONE * size)
 			_push(bufs[kind], basis, Vector3(x, float(s["height"]) - 0.03, z))
 			# In a drift, they crowd: a second fern beside the first.
@@ -644,6 +821,8 @@ func _place_ferns(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 				var x2 := x + grid * (_hash(cx, cz, 34) - 0.5)
 				var z2 := z + grid * 0.5
 				var size2 := 0.85 + 0.6 * _hash(cx, cz, 35)
+				if _hits(ROCKS, f, x2, z2, 0.2) or _hits(TREES, f, x2, z2, 0.4):
+					continue
 				_push(bufs[kind], Basis(Vector3.UP, _hash(cx, cz, 36) * TAU).scaled(Vector3.ONE * size2),
 						Vector3(x2, f.height_at(x2, z2, float(s["height"])) - 0.03, z2))
 	return bufs
@@ -863,6 +1042,8 @@ func _place_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 	# type, only its own height.
 	var coarse := 4
 	var m := n / coarse + 1
+	# STAGE FOUR: where everything before it stands, in this tile.
+	var mask := _grass_mask(f, x0, z0, tile)
 	var samples: Array = []
 	for jz in m:
 		for jx in m:
@@ -909,7 +1090,7 @@ func _place_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 				var gz := f.height_at(x, z + 1.0, y) - y
 				if gx * gx + gz * gz > ROCK_FACE * ROCK_FACE:
 					continue
-			if CliffRocks.covers(x, z, 0.3):
+			if CliffRocks.covers(x, z, 0.3) or _masked(mask, x, z, x0, z0, tile):
 				continue
 			# Thinning out to nothing well short of the island's edge.
 			if _hash(cx, cz, 60) > smoothstep(EDGE * 0.6, EDGE * 1.2, float(s.get("mask", 1.0))):
@@ -925,6 +1106,8 @@ func _place_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 				var x2 := x + grid * 0.5
 				var z2 := z + grid * (_hash(cx, cz, 61) - 0.5)
 				var tall2 := 0.5 + 0.55 * _hash(cx, cz, 62)
+				if _masked(mask, x2, z2, x0, z0, tile):
+					continue
 				_push(buf, Basis(Vector3.UP, _hash(cx, cz, 63) * TAU).scaled(Vector3(tall2 * 1.15, tall2, tall2 * 1.15)),
 						Vector3(x2, f.height_at(x2, z2, y) - 0.03, z2))
 				buf.append_array([float(int(_hash(cx, cz, 64) * 3.0) % 3), _hash(cx, cz, 65), _hash(cx, cz, 66), 0.0])
@@ -1077,7 +1260,7 @@ func prefill_covered() -> void:
 ## and only places whatever the file does not hold. No file, or one whose
 ## signature no longer matches, and it is all worked out here as before.
 const BAKE_STORE := "flora"
-const BAKE_VERSION := 5
+const BAKE_VERSION := 6
 ## Ground steeper than this (rise over run) is a cliff's face and bare: where the
 ## terrain's shader begins to draw it as rock (`cliff_face` there: 0.55).
 const ROCK_FACE := 0.52
@@ -1095,6 +1278,8 @@ const SOURCES := [
 	"res://scripts/world/SCRIPT_island_field.gd",
 	"res://scripts/world/SCRIPT_flow_terrain.gd",
 	"res://scripts/world/SCRIPT_sword_stone.gd",
+	"res://scripts/world/SCRIPT_understory.gd",
+	"res://scripts/world/SCRIPT_berry_bushes.gd",
 ]
 
 var _bake_tried := false

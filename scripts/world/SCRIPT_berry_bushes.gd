@@ -48,6 +48,7 @@ extends Node3D
 
 var _world: Node
 var _field: IslandField
+var _flora: Node
 var _explorer: Node3D
 var _inventory: Node
 var _bare: Mesh
@@ -83,6 +84,9 @@ func _ready() -> void:
 		set_process(false)
 		return
 	_field = _world.call(&"get_field")
+	_flora = get_node_or_null(^"../Flora")
+	if _flora != null and not _flora.has_method(&"bush_barred_here"):
+		_flora = null
 	_rng.randomize()
 	_bare = _model("res://assets/berry_bush/viburnum_bush_bare.glb")
 	_leafy = _model("res://assets/berry_bush/viburnum_bush.glb")
@@ -257,29 +261,48 @@ func _square_of(p: Vector3) -> Vector2i:
 	return Vector2i(int(floor(p.x / spacing)), int(floor(p.z / spacing)))
 
 
-## Where the bush in a square would stand, and whether one stands there at all.
-func _site(square: Vector2i) -> Variant:
+## How wide the bush is across its crown as modelled, metres.
+const CROWN := 3.1
+
+
+## WHERE A SQUARE'S BUSH WOULD STAND, by the square and the ground alone (asked
+## on any thread of its own field: see Understory.site_of): [where, how wide
+## its crown], or null.
+static func site_of(f: IslandField, square: Vector2i, spacing_m: float, share_of: float) -> Variant:
 	var seed_value := square.x * 92821 + square.y * 68917
-	if _rand(seed_value, 0, 41) > share:
+	if _rand(seed_value, 0, 41) > share_of:
 		return null
-	var x := (float(square.x) + 0.15 + 0.7 * _rand(seed_value, 0, 42)) * spacing
-	var z := (float(square.y) + 0.15 + 0.7 * _rand(seed_value, 0, 43)) * spacing
-	var s := _field.sample(x, z)
+	var x := (float(square.x) + 0.15 + 0.7 * _rand(seed_value, 0, 42)) * spacing_m
+	var z := (float(square.y) + 0.15 + 0.7 * _rand(seed_value, 0, 43)) * spacing_m
+	var s := f.sample(x, z)
 	if not bool(s.get("on_land", false)):
 		return null
 	var surface := String(s.get("surface", ""))
 	if surface == "rock" or surface == "sand" or float(s.get("slope", 0.0)) > 0.35 \
 			or float(s.get("flatten", 0.0)) > 0.3 or float(s.get("flow_weight", 0.0)) > 0.25:
 		return null
-	if _field.cave_near(x, z, 4.0):
+	if f.cave_near(x, z, 4.0):
 		return null          # (not in the cave's mouth)
-	if Vector2(x, z).distance_to(SwordStone.site(_field)) < SwordStone.MEADOW * 0.6:
+	if Vector2(x, z).distance_to(SwordStone.site(f)) < SwordStone.MEADOW * 0.6:
 		return null
+	return [Vector3(x, float(s["height"]) - 0.06, z), CROWN * lerpf(0.75, 1.15, _rand(seed_value, 0, 44))]
+
+
+## Where the bush in a square would stand, and whether one stands there at all.
+## STAGE THREE of the planting (SCRIPT_flora.gd): not where a rock lies, nor
+## against a trunk.
+func _site(square: Vector2i) -> Variant:
+	var got: Variant = site_of(_field, square, spacing, share)
+	if got == null:
+		return null
+	var where: Vector3 = got[0]
 	for zone in _cleared:
-		var at: Vector3 = (zone[0] as Transform3D) * Vector3(x, (zone[2] as Vector3).y, z)
+		var at: Vector3 = (zone[0] as Transform3D) * Vector3(where.x, (zone[2] as Vector3).y, where.z)
 		if absf(at.x) <= (zone[1] as Vector2).x and absf(at.z) <= (zone[1] as Vector2).y:
 			return null
-	return Vector3(x, float(s["height"]) - 0.06, z)
+	if _flora != null and bool(_flora.call(&"bush_barred_here", where.x, where.z, float(got[1]))):
+		return null
+	return where
 
 
 var _cleared: Array = []

@@ -25,7 +25,7 @@ extends Node
 @export var count := 7
 ## Metres between one and the next, and how fast the line goes, metres a second.
 @export var spacing := 60.0
-@export var pace := 1.8
+@export var pace := 2.5
 ## How far in from the island's rim they keep, as a share of its radius.
 @export_range(0.0, 0.5) var keeps_in := 0.06
 

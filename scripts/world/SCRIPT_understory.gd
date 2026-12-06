@@ -45,6 +45,7 @@ const LOD_BAND := 0.12
 const REFILL := 3.0
 
 var _field: IslandField
+var _flora: Node
 var _explorer: Node3D
 var _kinds: Array = []           # each bush: its MultiMeshes, one to a level (the impostor's last)
 var _live := {}                  # square -> [which bush, where it stands (a Transform3D)], or null
@@ -78,6 +79,9 @@ func _ready() -> void:
 		set_process(false)
 		return
 	_field = world.call(&"get_field")
+	_flora = get_node_or_null(^"../Flora")
+	if _flora != null and not _flora.has_method(&"bush_barred_here"):
+		_flora = null
 	if OS.has_feature("mobile"):
 		for i in lod_distances.size():
 			lod_distances[i] *= 0.65
@@ -171,14 +175,22 @@ func _fill() -> void:
 				mm.set_instance_custom_data(i, Color(1, 0, 0, 0))
 
 
-## Which bush stands in a square, and where; or null.
-func _site(square: Vector2i) -> Variant:
+## How wide each of the five is across its crown as modelled, metres.
+const CROWNS := [2.1, 2.8, 3.4, 4.4, 5.5]
+
+
+## WHERE A SQUARE'S BUSH WOULD STAND, by the square and the ground alone (so
+## that anything may ask, on any thread, of its own field: Flora's grass keeps
+## off them): [where (on the ground), how wide its crown, which of the five by
+## lot (0..1), its size, how it is turned], or null. Whether it then MAY stand
+## there (a rock, a trunk: Flora.bush_barred) is for whoever asks.
+static func site_of(f: IslandField, square: Vector2i, spacing_m: float, share_of: float) -> Variant:
 	var seed_value := square.x * 73471 + square.y * 39119
-	if BerryBushes._rand(seed_value, 0, 61) > share:
+	if BerryBushes._rand(seed_value, 0, 61) > share_of:
 		return null
-	var x := (float(square.x) + 0.1 + 0.8 * BerryBushes._rand(seed_value, 0, 62)) * spacing
-	var z := (float(square.y) + 0.1 + 0.8 * BerryBushes._rand(seed_value, 0, 63)) * spacing
-	var s := _field.sample(x, z)
+	var x := (float(square.x) + 0.1 + 0.8 * BerryBushes._rand(seed_value, 0, 62)) * spacing_m
+	var z := (float(square.y) + 0.1 + 0.8 * BerryBushes._rand(seed_value, 0, 63)) * spacing_m
+	var s := f.sample(x, z)
 	if not bool(s.get("on_land", false)):
 		return null
 	var surface := String(s.get("surface", ""))
@@ -186,18 +198,31 @@ func _site(square: Vector2i) -> Variant:
 	if float(s.get("forest", 0.0)) < 0.45 + 0.4 * BerryBushes._rand(seed_value, 0, 64) or surface == "rock" or surface == "sand" \
 			or float(s.get("slope", 0.0)) > 0.3 or float(s.get("flatten", 0.0)) > 0.2 or float(s.get("flow_weight", 0.0)) > 0.15:
 		return null
-	if _field.cave_near(x, z, 4.0):
+	if f.cave_near(x, z, 4.0):
 		return null          # (not in the cave's mouth)
-	if Vector2(x, z).distance_to(SwordStone.site(_field)) < SwordStone.MEADOW * 0.7:
+	if Vector2(x, z).distance_to(SwordStone.site(f)) < SwordStone.MEADOW * 0.7:
 		return null
+	var lot := BerryBushes._rand(seed_value, 0, 65)
+	var size := lerpf(0.8, 1.25, BerryBushes._rand(seed_value, 0, 66))
+	var kind := int(lot * float(CROWNS.size())) % CROWNS.size()
+	return [Vector3(x, float(s["height"]) - 0.08, z), float(CROWNS[kind]) * size, lot, size, BerryBushes._rand(seed_value, 0, 67) * TAU]
+
+
+## Which bush stands in a square, and where; or null. STAGE THREE of the
+## planting (SCRIPT_flora.gd): not where a rock lies, nor against a trunk.
+func _site(square: Vector2i) -> Variant:
+	var got: Variant = site_of(_field, square, spacing, share)
+	if got == null:
+		return null
+	var where: Vector3 = got[0]
 	for zone: Array in _cleared:
-		var at: Vector3 = (zone[0] as Transform3D) * Vector3(x, (zone[2] as Vector3).y, z)
+		var at: Vector3 = (zone[0] as Transform3D) * Vector3(where.x, (zone[2] as Vector3).y, where.z)
 		if absf(at.x) <= (zone[1] as Vector2).x and absf(at.z) <= (zone[1] as Vector2).y:
 			return null
-	var kind := int(BerryBushes._rand(seed_value, 0, 65) * float(_kinds.size())) % maxi(_kinds.size(), 1)
-	var size := lerpf(0.8, 1.25, BerryBushes._rand(seed_value, 0, 66))
-	return [kind, Transform3D(Basis(Vector3.UP, BerryBushes._rand(seed_value, 0, 67) * TAU).scaled(Vector3.ONE * size),
-			Vector3(x, float(s["height"]) - 0.08, z))]
+	if _flora != null and bool(_flora.call(&"bush_barred_here", where.x, where.z, float(got[1]))):
+		return null
+	var kind := int(float(got[2]) * float(_kinds.size())) % maxi(_kinds.size(), 1)
+	return [kind, Transform3D(Basis(Vector3.UP, float(got[4])).scaled(Vector3.ONE * float(got[3])), where)]
 
 
 ## Ground that has been built on (see Flora.clear_ground): no bush stands there
