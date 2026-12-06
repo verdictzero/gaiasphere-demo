@@ -5,7 +5,8 @@ extends Node3D
 #
 # One tool for everything (the user: "replace all tools with this multitool with
 # modes"): a sword's blade with an axe's bit and a hammer's head at the guard
-# and a screwdriver in the pommel (assets/multitool). The player starts with it;
+# and a screwdriver in the pommel (assets/multitool). The player finds it in the
+# shuttle's cargo box (SCRIPT_cargo_box.gd);
 # while its hotbar slot is the one selected it is in the hand, and it takes the
 # mode for what is looked at:
 #
@@ -546,7 +547,15 @@ func _no_bloom() -> void:
 
 ## The multitool in the bag, if it is not there (the start; a save from before
 ## it, whose tools are gone).
+## NOT WHILE THERE IS A CARGO BOX TO GET IT FROM (the user: "have the multitool
+## in it instead of the player already having it"; SCRIPT_cargo_box.gd), unless
+## `tool_at_start` says so (the tests that begin with it in hand).
+static var tool_at_start := false
+
+
 func _give_tool() -> void:
+	if not tool_at_start and not get_tree().get_nodes_in_group(CargoBox.GROUP).is_empty():
+		return
 	if _bag != null and _bag.count_of("multitool") == 0:
 		_bag.add("multitool", 1)
 

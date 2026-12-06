@@ -37,6 +37,7 @@ const COUNTERS := {
 
 func _initialize() -> void:
 	_scene = (load("res://scenes/SCENE_gaiasphere_demo.tscn") as PackedScene).instantiate()
+	SwordPlay.tool_at_start = true          # (not left in the shuttle's cargo box)
 	root.add_child(_scene)
 
 

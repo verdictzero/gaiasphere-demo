@@ -126,6 +126,7 @@ func _ready() -> void:
 		lamp.add_child(flicker)
 	_bubbles()
 	_dust(field, at, site[1])
+	_drop_box(field, at, site[1])
 	var stand := global_transform * STAND
 	_facing = -global_basis.z.normalized()               # out of the door, up the slope
 	_facing.y = 0.0
@@ -357,6 +358,29 @@ func _dust(field: IslandField, at: Vector2, back: Vector2) -> void:
 					holder.add_child(haze)
 					haze.global_transform = Transform3D(turn, Vector3(mid.x, ground + float(layer["lift"]), mid.y))
 		along += seg
+
+
+## THE CARGO BOX IT DROPPED COMING DOWN (SCRIPT_cargo_box.gd): in the gouge,
+## back up it from the wreck, on the first dry ground well clear of the water
+## and a little further, lying askew.
+func _drop_box(field: IslandField, at: Vector2, back: Vector2) -> void:
+	var along := 6.0
+	var dry := -1.0
+	while along < FlowTerrain.CRASH_GOUGE * 0.6:
+		var p := at + back * along
+		if field.height_at(p.x, p.y, -1e9) > _level + 1.0:
+			dry = along
+			break
+		along += 2.0
+	if dry < 0.0:
+		return
+	var spot := at + back * (dry + 7.0) + Vector2(-back.y, back.x) * 1.5
+	var box := CargoBox.new()
+	box.name = "CargoBox"
+	box.place = Vector3(spot.x, field.height_at(spot.x, spot.y, _level) - 0.1, spot.y)
+	box.yaw = atan2(back.x, back.y) + 0.6
+	get_parent().add_child.call_deferred(box)
+	print("[shuttle] its cargo box lies %.0f m back up the gouge, at %s" % [dry + 7.0, box.place])
 
 
 func _bubbles() -> void:

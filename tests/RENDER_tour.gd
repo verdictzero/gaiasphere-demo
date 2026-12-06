@@ -45,6 +45,7 @@ func _initialize() -> void:
 			_weather = a.substr(10)
 	DirAccess.make_dir_recursive_absolute(_out)
 	_scene = (load("res://scenes/SCENE_gaiasphere_demo.tscn") as PackedScene).instantiate()
+	SwordPlay.tool_at_start = true          # (not left in the shuttle's cargo box)
 	root.add_child(_scene)
 	_explorer = _scene.get_node("Explorer")
 	var enviro := _scene.get_node_or_null("Enviro")
