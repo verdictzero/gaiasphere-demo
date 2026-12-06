@@ -41,50 +41,55 @@ func _process(_delta: float) -> bool:
 		return false
 	var f: IslandField = flora._field
 	var t0 := Time.get_ticks_msec()
-	# A stretch of the wood by the wreck, where there is some of everything.
-	var mid := Vector2(flora._wreck.x, flora._wreck.y) + Vector2(60.0, 60.0)
+	# Four stretches of the island: the meadow up the shore from the wreck, and
+	# three places out in the wood, where there is some of everything.
+	var glade := Flora.glade()
+	var isl: IslandField.Island = f.island_in_cell(f.hub_cell())
+	var mids := [Vector2(glade.x, glade.y), isl.center + Vector2(420.0, 60.0), isl.center + Vector2(-80.0, 520.0), isl.center + Vector2(-460.0, -300.0)]
 	var counts := [0, 0, 0, 0]
 	var bad := [0, 0, 0, 0]
 	var worst := [0.0, 0.0, 0.0, 0.0]
-	for kz in range(floori((mid.y - 130.0) / 32.0), floori((mid.y + 130.0) / 32.0) + 1):
-		for kx in range(floori((mid.x - 130.0) / 32.0), floori((mid.x + 130.0) / 32.0) + 1):
-			counts[0] += flora._spots_of(Flora.ROCKS, f, Vector2i(kx, kz)).size() / 3
-			var trees := flora._spots_of(Flora.TREES, f, Vector2i(kx, kz))
-			for i in range(0, trees.size(), 3):
-				counts[1] += 1
-				var gap := _clear(flora, Flora.ROCKS, f, trees[i], trees[i + 1]) - trees[i + 2]
-				if gap < 0.2:
-					bad[1] += 1
-					worst[1] = minf(worst[1], gap)
-	for kz in range(floori((mid.y - 130.0) / 20.0), floori((mid.y + 130.0) / 20.0) + 1):
-		for kx in range(floori((mid.x - 130.0) / 20.0), floori((mid.x + 130.0) / 20.0) + 1):
-			var bushes := flora._spots_of(Flora.BUSHES, f, Vector2i(kx, kz))
-			for i in range(0, bushes.size(), 3):
-				counts[2] += 1
-				var gap := minf(_clear(flora, Flora.ROCKS, f, bushes[i], bushes[i + 1]) - 0.1, _clear(flora, Flora.TREES, f, bushes[i], bushes[i + 1]) - 0.2)
-				if gap < 0.0:
-					bad[2] += 1
-					worst[2] = minf(worst[2], gap)
+	var masked_tiles := 0
 	var grass: Dictionary = {}
 	for layer in flora._layers:
 		if String(layer["name"]) == "grass":
 			grass = layer
-	var masked_tiles := 0
-	for kz in range(floori((mid.y - 60.0) / 10.0), floori((mid.y + 60.0) / 10.0) + 1):
-		for kx in range(floori((mid.x - 60.0) / 10.0), floori((mid.x + 60.0) / 10.0) + 1):
-			var buf: PackedFloat32Array = flora._place_grass(f, grass, Vector2i(kx, kz))[0]
-			if not flora._grass_mask(f, float(kx) * 10.0, float(kz) * 10.0, 10.0).is_empty():
-				masked_tiles += 1
-			for i in range(0, buf.size(), Flora.STRIDE_CUSTOM):
-				counts[3] += 1
-				var x := buf[i + 3]
-				var z := buf[i + 11]
-				# (The picture is a fifth of a metre to the point: that much, and a
-				# rock's 8% let in, is leave.)
-				var gap := minf(_clear(flora, Flora.ROCKS, f, x, z) + 0.45, minf(_clear(flora, Flora.TREES, f, x, z), _clear(flora, Flora.BUSHES, f, x, z)) + 0.3)
-				if gap < 0.0:
-					bad[3] += 1
-					worst[3] = minf(worst[3], gap)
+	for mid: Vector2 in mids:
+		for kz in range(floori((mid.y - 90.0) / 32.0), floori((mid.y + 90.0) / 32.0) + 1):
+			for kx in range(floori((mid.x - 90.0) / 32.0), floori((mid.x + 90.0) / 32.0) + 1):
+				counts[0] += flora._spots_of(Flora.ROCKS, f, Vector2i(kx, kz)).size() / 3
+				var trees := flora._spots_of(Flora.TREES, f, Vector2i(kx, kz))
+				for i in range(0, trees.size(), 3):
+					counts[1] += 1
+					var gap := _clear(flora, Flora.ROCKS, f, trees[i], trees[i + 1]) - trees[i + 2]
+					if gap < 0.2:
+						bad[1] += 1
+						worst[1] = minf(worst[1], gap)
+		for kz in range(floori((mid.y - 90.0) / 20.0), floori((mid.y + 90.0) / 20.0) + 1):
+			for kx in range(floori((mid.x - 90.0) / 20.0), floori((mid.x + 90.0) / 20.0) + 1):
+				var bushes := flora._spots_of(Flora.BUSHES, f, Vector2i(kx, kz))
+				for i in range(0, bushes.size(), 3):
+					counts[2] += 1
+					var gap := minf(_clear(flora, Flora.ROCKS, f, bushes[i], bushes[i + 1]) - 0.1, _clear(flora, Flora.TREES, f, bushes[i], bushes[i + 1]) - 0.2)
+					if gap < 0.0:
+						bad[2] += 1
+						worst[2] = minf(worst[2], gap)
+		for kz in range(floori((mid.y - 40.0) / 10.0), floori((mid.y + 40.0) / 10.0) + 1):
+			for kx in range(floori((mid.x - 40.0) / 10.0), floori((mid.x + 40.0) / 10.0) + 1):
+				var buf: PackedFloat32Array = flora._place_grass(f, grass, Vector2i(kx, kz))[0]
+				if not flora._grass_mask(f, float(kx) * 10.0, float(kz) * 10.0, 10.0).is_empty():
+					masked_tiles += 1
+				for i in range(0, buf.size(), Flora.STRIDE_CUSTOM):
+					counts[3] += 1
+					var x := buf[i + 3]
+					var z := buf[i + 11]
+					# (The picture is a fifth of a metre to the point: that much, and a
+					# rock's 8% let in, is leave.)
+					var gap := minf(_clear(flora, Flora.ROCKS, f, x, z) + 0.45, minf(_clear(flora, Flora.TREES, f, x, z), _clear(flora, Flora.BUSHES, f, x, z)) + 0.3)
+					if gap < 0.0:
+						bad[3] += 1
+						worst[3] = minf(worst[3], gap)
+
 	print("planting order: %d rocks, %d trees, %d bushes and ferns, %d clumps of grass looked at (%d of its tiles had something to keep off), in %.1f s" % [
 			counts[0], counts[1], counts[2], counts[3], masked_tiles, (Time.get_ticks_msec() - t0) / 1000.0])
 	_check("there is some of everything there", counts[0] > 5 and counts[1] > 50 and counts[2] > 50 and counts[3] > 1000)
