@@ -641,6 +641,16 @@ func _dress(path: Dictionary) -> void:
 		var w := at[u] + right * side * wide[u] * 0.86 - ahead * (RIM + rng.randf_range(-0.2, 0.2))
 		var slant := Basis(ahead, side * rng.randf_range(0.6, 0.8))
 		_block(w, floor_u + tall[u] * 0.66, ssc, across, slant, true, true)
+	# AND A FOOT ROCK inside each jamb, squat, sunk in the floor just behind it:
+	# down there the cave's wall bellies out wider than the jamb's inner face and
+	# starts a little further in, and a sliver of the world's underside showed
+	# between the two from the grass outside. (Its own dice: the rest lie as before.)
+	var foot_rng := RandomNumberGenerator.new()
+	foot_rng.seed = _field.world_seed ^ 0xF007
+	for side: float in [-1.0, 1.0]:
+		var fsc := Vector3(1.5, 1.8, 2.6) / _box.size * foot_rng.randf_range(0.95, 1.12)
+		var w := at[u] + right * side * (wide[u] * 0.64 + 0.75) - ahead * (RIM - 0.9 + foot_rng.randf_range(-0.15, 0.15))
+		_block(w, floor_u - 0.6, fsc, across + foot_rng.randf_range(-0.15, 0.15), Basis(ahead, -side * foot_rng.randf_range(0.05, 0.16)), true, true)
 	# And a CAP behind the lintel, lying in the headwall over the far edge of the
 	# cut: that edge runs cell by cell, askew to the way in, and from above its
 	# steps were a row of dark teeth between the lintel and the crown.
