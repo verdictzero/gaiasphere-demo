@@ -57,6 +57,10 @@ uniform float stones_amount : hint_range(0.0, 1.0) = 0.45;
 // g how low) and not in its vertices' colour, and it is rock on every side (its
 // top is not a floor of mud).
 uniform bool placed = false;
+// HOW MUCH LIGHT IT THROWS BACK AT ALL (dry rock: little), and how much of a
+// sheen the low rooms' floors have (0: none).
+uniform float shine : hint_range(0.0, 1.0) = 0.16;
+uniform float wetness : hint_range(0.0, 1.0) = 0.5;
 
 varying vec3 w_pos;
 varying vec3 w_nrm;
@@ -138,7 +142,7 @@ void fragment() {
 	// walls, mossed by the mouth.
 	vec3 albedo = vec3(0.0);
 	vec3 world_n = n;
-	float roughness = 0.84;
+	float roughness = 0.97;
 	if (floor_w < 0.995) {
 		three_sides(L_ROCK, w_pos / rock_size, pdx / rock_size, pdy / rock_size, bw, n, detail, albedo, world_n);
 		albedo *= rock_tint;
@@ -170,7 +174,7 @@ void fragment() {
 		vec3 fa; vec3 fn;
 		from_above(L_MUD, p / mud_size, pdx.xz / mud_size, pdy.xz / mud_size, n, detail, fa, fn);
 		fa *= mud_tint;
-		float f_rough = 0.62;
+		float f_rough = 0.92;
 		float stones = clamp((1.0 - smoothstep(0.82, 0.97, n.y)) * 0.9 + smoothstep(0.66 - stones_amount * 0.3, 0.8 - stones_amount * 0.3, n2), 0.0, 1.0);
 		if (stones > 0.01) {
 			vec3 a; vec3 nn;
@@ -191,9 +195,11 @@ void fragment() {
 			fn = normalize(mix(fn, nn, k));
 			f_rough = mix(f_rough, 0.8, k);
 		}
-		// WET, the low rooms: darker, and it shines.
-		fa *= mix(1.0, 0.62, low);
-		f_rough = mix(f_rough, 0.22, low * 0.85);
+		// DAMP, the low rooms: darker, and a little less dull. (Not a shine: the
+		// user, "drop the glossiness and or reflectivity of the cave textures down
+		// so it doesn't always look wet".)
+		fa *= mix(1.0, 0.72, low);
+		f_rough = mix(f_rough, 0.66, low * wetness);
 		// (The floor takes the rock's hollows first where they meet.)
 		float k = (floor_w >= 0.995) ? 1.0 : by_relief(albedo, fa, floor_w);
 		albedo = mix(albedo, fa, k);
@@ -206,6 +212,6 @@ void fragment() {
 	ALBEDO = albedo * brightness * (1.0 - cave_dark * far_in);
 	ROUGHNESS = roughness;
 	METALLIC = 0.0;
-	SPECULAR = 0.4;
+	SPECULAR = shine;
 	NORMAL = normalize(mat3(VIEW_MATRIX) * world_n);
 }

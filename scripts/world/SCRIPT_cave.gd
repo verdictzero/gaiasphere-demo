@@ -732,6 +732,7 @@ func _dress(path: Dictionary) -> void:
 const FURNISH_CLEAR := 1.25
 const FURNISH_KIT := ["cliff_buttress_a", "cliff_buttress_b", "cliff_slab_a", "cliff_pillar_a", "cliff_pillar_b", "cliff_shelf_a", "cliff_fang_a", "cliff_fang_b"]
 var furnished := 0
+var dripstones := 0
 
 
 func _furnish() -> void:
@@ -885,6 +886,89 @@ func _furnish() -> void:
 				batches[key] = []
 			(batches[key] as Array).append([t, Color(dark, low, 0.0, 0.0)])
 			solid.append([kind, t])
+	# DRIPSTONE (the user: "if you want to generate some stalagmites or
+	# stalactites ... do that too"): made here (`_dripstone`), a few shapes of
+	# it, each a unit long and a unit across at its root. In clusters along every
+	# passage: STALACTITES hung from the roof where it really is (the highest of
+	# the passages over that spot, their roots sunk in it), their tips over a
+	# head in the way through; STALAGMITES stood on the floor off the way
+	# through, now and then right under one that hangs.
+	var drip_from := meshes.size()
+	for k in 4:
+		meshes.append(_dripstone(_field.world_seed ^ (0xD21B + k * 977)))
+	# The floor and the roof over a point: of every passage it is inside, flat.
+	var span_at := func(p: Vector3) -> Vector2:
+		var lo := INF
+		var hi := -INF
+		for pas: Dictionary in sys:
+			var at: PackedVector3Array = pas["at"]
+			var wide: PackedFloat32Array = pas["wide"]
+			var tall: PackedFloat32Array = pas["tall"]
+			for i in at.size():
+				if absf(at[i].y - p.y) > 16.0:
+					continue
+				var d := Vector2(at[i].x - p.x, at[i].z - p.z).length() / wide[i]
+				if d >= 0.97:
+					continue
+				lo = minf(lo, at[i].y)
+				hi = maxf(hi, at[i].y + tall[i] * (0.45 + 0.55 * sqrt(1.0 - d * d)))
+		return Vector2(lo, hi)
+	var drips := 0
+	var stumps: Array = []       # [middle, radius, height] of the stalagmites that are solid
+	for n in sys.size():
+		var pas: Dictionary = sys[n]
+		var at: PackedVector3Array = pas["at"]
+		var wide: PackedFloat32Array = pas["wide"]
+		var tall: PackedFloat32Array = pas["tall"]
+		var along: PackedFloat32Array = pas["along"]
+		var gone := 0.0
+		var next := rng.randf_range(2.0, 5.0)
+		for i in range(1, at.size() - 1):
+			gone += at[i].distance_to(at[i - 1])
+			if (n == 0 and along[i] < under + 6.0) or gone < next:
+				continue
+			next = gone + rng.randf_range(2.5, 6.0) * (0.7 if wide[i] > 4.0 else 1.0)
+			var f := (at[i + 1] - at[i - 1])
+			f.y = 0.0
+			f = f.normalized()
+			var r := Vector3(-f.z, 0.0, f.x)
+			var heart := at[i] + r * rng.randf_range(-0.8, 0.8) * wide[i] + f * rng.randf_range(-0.5, 0.5)
+			var dark := 1.0 if n > 0 else smoothstep(-1.0, 9.0, along[i] - under)
+			var key := [drip_from + rng.randi() % 4, n, int(gone / 26.0)]
+			for k in rng.randi_range(3, 8):
+				var p := heart + Vector3(rng.randf_range(-1.0, 1.0), 0.0, rng.randf_range(-1.0, 1.0)) * minf(1.0 + wide[i] * 0.22, 2.4)
+				p.y = at[i].y + 1.0
+				var span: Vector2 = span_at.call(p)
+				if span.y - span.x < 1.6:
+					continue                # (not in the cave there, or no room)
+				var room := span.y - span.x
+				var low := smoothstep(LOW_FROM, LOW_FULL, mouth_y - span.x)
+				key[0] = drip_from + rng.randi() % 4
+				if not batches.has(key.duplicate()):
+					batches[key.duplicate()] = []
+				var hangs := rng.randf() < 0.72
+				var long := rng.randf_range(0.25, 0.5) * minf(room, 7.0) * rng.randf_range(0.35, 1.0)
+				var girth := long * rng.randf_range(0.1, 0.2) + 0.05
+				var turn := Basis(Vector3(1, 0, 0), rng.randf_range(-0.07, 0.07)) * Basis(Vector3.UP, rng.randf() * TAU)
+				var in_way: bool = float(clear_of.call(p, span.x, span.x + 2.0)) < FURNISH_CLEAR + girth
+				if hangs:
+					# (Its tip over a head where it is in the way through.)
+					if in_way:
+						long = minf(long, room - 2.4)
+					if long < 0.25:
+						continue
+					var root := Vector3(p.x, span.y + 0.45, p.z)
+					(batches[key] as Array).append([Transform3D(turn.scaled_local(Vector3(girth * 2.0, long + 0.45, girth * 2.0)), root), Color(dark, low, 0.0, 0.0)])
+					drips += 1
+				if (not hangs or rng.randf() < 0.3) and not in_way:
+					var up := long * rng.randf_range(0.4, 0.9) if hangs else long * 0.8
+					var fat := girth * rng.randf_range(1.2, 1.8)
+					var root := Vector3(p.x, span.x - 0.15, p.z)
+					var stood := (turn * Basis(Vector3(1, 0, 0), PI)).scaled_local(Vector3(fat * 2.0, up + 0.15, fat * 2.0))
+					(batches[key] as Array).append([Transform3D(stood, root), Color(dark, low, 0.0, 0.0)])
+					drips += 1
+					if up > 0.55:
+						stumps.append([Vector3(p.x, span.x + up * 0.35, p.z), fat * 0.6, up * 0.7])
 	# DRAWN, a batch at a time.
 	var mat := _wall_material() as ShaderMaterial
 	mat.set_shader_parameter(&"placed", true)
@@ -923,9 +1007,70 @@ func _furnish() -> void:
 		cs.shape = hulls[e[0]]
 		cs.transform = e[1]
 		body.add_child(cs)
+	for e: Array in stumps:
+		var cs := CollisionShape3D.new()
+		var post := CylinderShape3D.new()
+		post.radius = e[1]
+		post.height = e[2]
+		cs.shape = post
+		cs.position = e[0]
+		body.add_child(cs)
 	add_child(body)
 	furnished = solid.size()
-	print("[cave] %d cliff models stood in it, in %d batches" % [furnished, batches.size()])
+	dripstones = drips
+	print("[cave] %d cliff models stood in it and %d stalactites and stalagmites, in %d batches" % [furnished, drips, batches.size()])
+
+
+## A STALACTITE, made: a unit long, hanging from the origin down to y = -1, a
+## unit across at its root (flared there, where it runs into the roof), tapering
+## to a point, its girth wavering and its line a little bent. Stood the other
+## way up it is a stalagmite. Each seed its own.
+static func _dripstone(seed_of: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_of
+	var sides := 7
+	var rings := 7
+	var taper := rng.randf_range(0.9, 1.7)
+	var ph := rng.randf() * TAU
+	var bend := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.03, 0.12)
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var middles: Array = []
+	for k in rings + 1:
+		var t := float(k) / float(rings)
+		var mid := Vector3(bend.x * t * t, -t, bend.y * t * t)
+		middles.append(mid)
+		var rad := 0.5 * pow(1.0 - t, taper) * (1.0 + 0.16 * sin(float(k) * 2.3 + ph)) + 0.5 * 0.5 * pow(maxf(1.0 - t * 5.0, 0.0), 2.0)
+		rad = maxf(rad, 0.012)
+		for j in sides:
+			var a := TAU * float(j) / float(sides) + float(k) * 0.35
+			var wob := 1.0 + 0.14 * sin(a * 3.0 + ph + float(k))
+			var out := Vector3(cos(a), 0.0, sin(a))
+			verts.append(mid + out * rad * wob)
+			normals.append((out + Vector3(0, -0.35, 0)).normalized())
+	var index := PackedInt32Array()
+	for k in rings:
+		for j in sides:
+			var a := k * sides + j
+			var b := k * sides + (j + 1) % sides
+			var c := (k + 1) * sides + j
+			var d := (k + 1) * sides + (j + 1) % sides
+			for tri: Array in [[a, b, c], [b, d, c]]:
+				# (Wound to face out: Godot's front is clockwise.)
+				var face := (verts[tri[1]] - verts[tri[0]]).cross(verts[tri[2]] - verts[tri[0]])
+				var out := (verts[tri[0]] + verts[tri[1]] + verts[tri[2]]) / 3.0 - (middles[k] as Vector3).lerp(middles[k + 1], 0.5)
+				if face.dot(out) > 0.0:
+					index.append_array(PackedInt32Array([tri[0], tri[2], tri[1]]))
+				else:
+					index.append_array(PackedInt32Array(tri))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = index
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 ## LAMPS in the dark: a pale cold glow where the chamber is, and fainter ones on
