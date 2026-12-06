@@ -21,6 +21,7 @@ var _pink := false
 var _env: Environment
 var _sky_mode := 0
 var _what := ""
+var _ask: Array = []
 var _just := PackedStringArray()      # (--only=00,07: just the views whose names begin so)
 var _px := Vector2i(640, 360)
 var _only := false
@@ -38,6 +39,12 @@ func _initialize() -> void:
 			_what = a.trim_prefix("--what=")
 		elif a.begins_with("--only="):
 			_just = a.trim_prefix("--only=").split(",")
+		elif a.begins_with("--at="):
+			# (--at=07_jamb_foot_l:240:473/01_front:813:413 -- what is solid at that
+			# point of that view, and where it is by the mouth.)
+			for one in a.trim_prefix("--at=").split("/"):
+				var bits := one.split(":")
+				_ask.append([bits[0], Vector2(float(bits[1]), float(bits[2]))])
 		elif a.begins_with("--px="):
 			var xy := a.trim_prefix("--px=").split(",")
 			_px = Vector2i(int(xy[0]), int(xy[1]))
@@ -75,6 +82,34 @@ func _spot(d: float, aside: float, up: float) -> Vector3:
 		var field: IslandField = _scene.get_node("GaiaSphere").call(&"get_field")
 		q.y = field.height_at(q.x, q.z, q.y)
 	return q + _off + Vector3.UP * up
+
+
+## What is solid at this point of the picture, and where: metres past where
+## the tunnel goes under, aside to the right, and up from the cave's floor there.
+func _what_at(view: String, px: Vector2) -> void:
+	var cam := root.get_camera_3d()
+	var from := cam.project_ray_origin(px)
+	var dir := cam.project_ray_normal(px)
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 80.0)
+	q.hit_back_faces = true
+	var hit := cam.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		print("cave mouth: %s at %s: nothing solid" % [view, px])
+		return
+	var at: PackedVector3Array = _path["at"]
+	var way: PackedVector2Array = _path["ahead"]
+	var along: PackedFloat32Array = _path["along"]
+	var p: Vector3 = (hit["position"] as Vector3) - _off
+	var best := 0
+	for i in at.size():
+		if Vector2(p.x - at[i].x, p.z - at[i].z).length() < Vector2(p.x - at[best].x, p.z - at[best].z).length():
+			best = i
+	var f := Vector3(way[best].x, 0.0, way[best].y)
+	var r := Vector3(-f.z, 0.0, f.x)
+	var rel := p - at[best]
+	print("cave mouth: %s at %s: %s, %.1f m off; %.2f m past under, %.2f aside, %.2f up" % [view, px,
+			(hit["collider"] as Node).name, from.distance_to(hit["position"]),
+			along[best] + rel.dot(f) - float(_path["under"]), rel.dot(r), rel.y])
 
 
 func _lay_views() -> void:
@@ -210,6 +245,9 @@ func _process(_dt: float) -> bool:
 			if c.r > 0.6 and c.b > 0.6 and c.g < 0.35:
 				hits += 1
 	print("cave mouth: %s   %.2f%% of its lower half is sky" % [name, 100.0 * float(hits) / float(all)])
+	for ask: Array in _ask:
+		if name.begins_with(String(ask[0])):
+			_what_at(name, ask[1])
 	_pink = false
 	_what_done = false
 	if _env != null:
