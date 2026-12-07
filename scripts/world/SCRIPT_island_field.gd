@@ -2797,16 +2797,72 @@ const CAVE_SYSTEM := {
 ## structural variety"): what stands in the rooms is the cliff models
 ## SCRIPT_cave.gd puts there (`_furnish`).
 const CAVE_PILLARS: Array = []
-## Lamps: [along, aside, drop to the floor there, up from it, energy, range, colour].
-const CAVE_LAMPS := [
-	[123, 1, 24.3, 8.0, 7.0, 32.0, Color(0.55, 0.85, 1.0)], [84, 27, 15.0, 2.6, 1.6, 12.0, Color(0.62, 0.78, 1.0)],
-	[68, -13, 15.5, 1.6, 1.2, 9.0, Color(0.62, 0.78, 1.0)], [96, -8, 21.5, 1.8, 1.2, 9.0, Color(0.62, 0.78, 1.0)],
-	[150, 10, 30.0, 2.6, 1.6, 12.0, Color(0.5, 0.9, 0.85)], [163, -5, 35.3, 5.0, 4.5, 20.0, Color(0.35, 1.0, 0.8)],
-	[91, 43, 12.4, 3.0, 2.5, 12.0, Color(1.0, 0.72, 0.4)], [106, -22, 19.0, 2.4, 1.4, 11.0, Color(0.7, 0.7, 1.0)],
-	[80, -34, 16.0, 4.5, 3.5, 16.0, Color(0.8, 0.6, 1.0)]]
+## MORE WAYS IN (the user: "lets make caves MUCH more complex, multiple
+## enterances"): each [along, aside (where its mouth is, in the first cave's
+## frame), which way it goes in (degrees from the first's), the room it leads
+## to (`CAVE_ROOMS`)]. Each has its own hollow, headwall and hole in the ground,
+## as the first has; its course (`CAVE_DOOR_COURSE`) is shorter and has no hall
+## at its end, and a passage is run from there to its room.
+const CAVE_DOORS := [
+	[-42, 112, 49, "drip hall"],          # up the bank to the east of the first
+	[180, -92, 81, "stair b"],            # on the west side of the rise the cave is under
+	[330, 82, 73, "east stair"],          # far along, on the high ground
+	[420, -248, 140, "valley stair"],     # low, in the valley beyond
+]
+const CAVE_DOOR_COURSE := [Vector3(-3, 0, 0.5), Vector3(0, 0, 0.5), Vector3(8, 0, 2.8), Vector3(16, 0.6, 5.6),
+	Vector3(24, 1.6, 8.0), Vector3(32, 2.2, 9.6), Vector3(38, 2.4, 10.2)]
+const CAVE_DOOR_BORE := [Vector2(-5, 2.8), Vector2(0, 2.8), Vector2(6, 2.5), Vector2(38, 2.5)]
+const CAVE_DOOR_TALL := [Vector2(-5, 4.6), Vector2(0, 4.6), Vector2(8, 4.0), Vector2(38, 4.0)]
+## AND IT GOES WAY DOWN (the user: "going WAY deep, deeper you go the darker it
+## is"). Below the first rooms the cave is laid out as ROOMS and the RUNS
+## between them: a room is [along, aside, drop below the first mouth's ground,
+## half its width, its height]; a run is [room, room, half width, height], a
+## passage from one to the other that wanders a little on its way (by a hash of
+## the two names: the same every time) and opens out into each. A room may be
+## a point of the first system (the Sump, the upper room, the nook) so the two
+## are one. Seven levels of it, the lowest 165 m under the mouth; ways down
+## that part and meet again, and dead ends. No run steeper than about one in
+## three (CHECK_cave_deep.gd holds it to that): all of it is walked.
+const CAVE_ROOMS := {
+	# (Points of the first system: the two are one.)
+	"sump": [170, -14, 36, 5, 6], "upper": [76, -34, 16, 4, 5], "nook": [93, 45, 12.4, 3.5, 4.5],
+	# Under the first rooms, and where the further ways in come down.
+	"drip hall": [150, 90, 30, 6, 7], "chimney foot": [40, -80, 34, 4, 5], "stair b": [250, -100, 30, 4.5, 5.5],
+	"east stair": [420, 60, 22, 4.5, 5.5], "valley stair": [320, -255, 44, 5, 6],
+	# 50 m down.
+	"fork": [215, -40, 50, 6, 7], "ledge": [130, -90, 52, 7, 8], "east gallery": [230, 40, 56, 8, 9],
+	"east mid": [330, 10, 50, 5, 6], "pocket 1": [270, -75, 60, 4, 5], "pocket 2": [60, -150, 58, 5, 6],
+	# 75 m down: THE CATHEDRAL, the biggest room of it.
+	"cathedral": [310, -30, 80, 16, 18], "west deep": [100, -170, 78, 7, 8], "labyrinth": [200, -130, 74, 5, 6],
+	"pocket 4": [260, 130, 70, 5, 6],
+	# 105 m down.
+	"chasm": [390, -110, 108, 10, 14], "under west": [180, -230, 104, 8, 9], "east low": [360, 70, 104, 7, 8],
+	"pocket 3": [340, -160, 92, 5, 6],
+	# 130 m down.
+	"crystal vaults": [290, -200, 134, 12, 13], "east pit": [440, -10, 132, 8, 9], "pocket 5": [450, -190, 120, 6, 7],
+	"pocket 6": [220, -290, 118, 5, 6],
+	# The bottom: 165 m under the mouth.
+	"heart": [370, -120, 165, 18, 20],
+}
+const CAVE_RUNS := [
+	["sump", "fork", 2.4, 3.6], ["upper", "chimney foot", 2.0, 3.2], ["chimney foot", "ledge", 2.2, 3.4],
+	["ledge", "fork", 2.6, 3.8], ["fork", "east gallery", 2.6, 3.8], ["nook", "drip hall", 2.0, 3.2],
+	["drip hall", "east gallery", 2.4, 3.6], ["stair b", "fork", 2.2, 3.4], ["east stair", "east mid", 2.2, 3.4],
+	["east mid", "east gallery", 2.4, 3.6], ["fork", "pocket 1", 1.8, 3.0], ["ledge", "pocket 2", 1.8, 3.0],
+	["fork", "cathedral", 2.8, 4.2], ["east gallery", "cathedral", 2.6, 4.0], ["ledge", "west deep", 2.2, 3.4],
+	["ledge", "labyrinth", 2.0, 3.2], ["fork", "labyrinth", 2.0, 3.2], ["labyrinth", "west deep", 1.8, 3.0],
+	["labyrinth", "cathedral", 2.2, 3.4], ["valley stair", "labyrinth", 2.2, 3.4], ["east gallery", "pocket 4", 1.8, 3.0],
+	["cathedral", "chasm", 3.0, 4.5], ["west deep", "under west", 2.2, 3.4], ["labyrinth", "under west", 2.0, 3.2],
+	["cathedral", "east low", 2.4, 3.6], ["chasm", "pocket 3", 1.8, 3.0], ["under west", "crystal vaults", 2.4, 3.8],
+	["chasm", "crystal vaults", 2.6, 4.0], ["east low", "east pit", 2.2, 3.4], ["chasm", "east pit", 2.4, 3.6],
+	["chasm", "pocket 5", 1.8, 3.0], ["under west", "pocket 6", 1.8, 3.0], ["crystal vaults", "heart", 3.0, 4.5],
+	["east pit", "heart", 2.6, 4.0],
+]
 var _cave_sys: Array = []
 var _cave_sys_box := Rect2()
-var _cave: Dictionary = {}
+var _cave_ways: Array = []       # every way in: the first, then `CAVE_DOORS`
+var _cave_grid := {}             # Vector2i (a square of CAVE_GRID m) -> [passage, step, passage, step, ...]
+const CAVE_GRID := 12.0
 var _cave_busy := false      # its course is being laid: the ground is asked for uncut
 ## THE HOLLOW the way in lies in (the user: "make cave entrances natural subtle
 ## transitions"): how far before where the tunnel goes under the ground's own
@@ -2835,16 +2891,35 @@ static func _cave_table(table: Array, along: float) -> float:
 ## cave. The ground it is cut from is asked of `height_at`, which knows nothing
 ## of the cave: no loop.
 func cave_path() -> Dictionary:
+	var ways := cave_ways()
+	return ways[0] if not ways.is_empty() else {}
+
+
+## EVERY WAY IN, the first first: each as `cave_path` describes.
+func cave_ways() -> Array:
 	if not cave_enabled or _cave_busy:
-		return {}
-	if not _cave.is_empty():
-		return _cave
+		return []
+	if not _cave_ways.is_empty():
+		return _cave_ways
 	if not _ready:
 		prepare()
 	_cave_busy = true
+	var ways: Array = [_cave_lay(cave_at, cave_heading_deg, CAVE_COURSE, CAVE_BORE, CAVE_TALL)]
 	var ahead := Vector2.from_angle(deg_to_rad(cave_heading_deg))
+	for door: Array in CAVE_DOORS:
+		ways.append(_cave_lay(cave_at + ahead * float(door[0]) + Vector2(-ahead.y, ahead.x) * float(door[1]),
+				cave_heading_deg + float(door[2]), CAVE_DOOR_COURSE, CAVE_DOOR_BORE, CAVE_DOOR_TALL))
+	_cave_ways = ways
+	_cave_busy = false
+	return _cave_ways
+
+
+## One way in, laid: from `from` (world XZ) along `heading_deg`, its course,
+## bore and height by how far in.
+func _cave_lay(from: Vector2, heading_deg: float, pts: Array, bore_by: Array, tall_by: Array) -> Dictionary:
+	var ahead := Vector2.from_angle(deg_to_rad(heading_deg))
 	var right := Vector2(-ahead.y, ahead.x)
-	var h0 := height_at(cave_at.x, cave_at.y, 0.0)
+	var h0 := height_at(from.x, from.y, 0.0)
 	var at := PackedVector3Array()
 	var way := PackedVector2Array()
 	var wide := PackedFloat32Array()
@@ -2852,8 +2927,7 @@ func cave_path() -> Dictionary:
 	var along := PackedFloat32Array()
 	var ground := PackedFloat32Array()      # the uncut ground over each step
 	var lo := 1e9
-	var box := Rect2(cave_at, Vector2.ZERO)
-	var pts := CAVE_COURSE
+	var box := Rect2(from, Vector2.ZERO)
 	# (Catmull-Rom through along/aside, a fine step, then taken a metre at a time.)
 	var fine: Array = []
 	for i in range(pts.size() - 1):
@@ -2877,7 +2951,7 @@ func cave_path() -> Dictionary:
 			continue
 		next = run + 1.0
 		var c: Vector3 = fine[i]
-		var w := cave_at + ahead * c.x + right * c.y
+		var w := from + ahead * c.x + right * c.y
 		var d := start + run
 		var floor_y := h0 - c.z
 		# AT THE MOUTH THE FLOOR LIES ON THE GROUND, a few centimetres over it, and
@@ -2888,8 +2962,8 @@ func cave_path() -> Dictionary:
 			floor_y = lip if d <= 1.0 else lerpf(lip, minf(floor_y, lip), smoothstep(1.0, 6.0, d))
 		at.append(Vector3(w.x, floor_y, w.y))
 		along.append(d)
-		wide.append(_cave_table(CAVE_BORE, d))
-		tall.append(_cave_table(CAVE_TALL, d))
+		wide.append(_cave_table(bore_by, d))
+		tall.append(_cave_table(tall_by, d))
 		lo = minf(lo, floor_y)
 		ground.append(height_at(w.x, w.y, h0))
 		box = box.expand(w)
@@ -2912,10 +2986,8 @@ func cave_path() -> Dictionary:
 		if along[i] > 1.0 and at[i].y + tall[i] < ground[i] - 0.4:
 			under = along[i]
 			break
-	_cave = {"at": at, "ahead": way, "wide": wide, "tall": tall, "along": along, "ground": ground, "under": under,
+	return {"at": at, "ahead": way, "wide": wide, "tall": tall, "along": along, "ground": ground, "under": under,
 			"box": box.grow(16.0), "floor": lo, "mouth": h0}
-	_cave_busy = false
-	return _cave
 
 
 ## The step of a course `d` metres in.
@@ -2945,9 +3017,26 @@ func cave_system() -> Array:
 		return []
 	if not _cave_sys.is_empty():
 		return _cave_sys
-	var out: Array = [{"name": "way in", "at": c["at"], "wide": c["wide"], "tall": c["tall"], "along": c["along"]}]
+	var out: Array = [{"name": "way in", "at": c["at"], "wide": c["wide"], "tall": c["tall"], "along": c["along"], "under": c["under"]}]
+	# Every passage's points, by name: the first system's, the runs between the
+	# rooms below, and one from each further way in's end to its room.
+	var runs := {}
 	for name: String in CAVE_SYSTEM:
-		var pts: Array = CAVE_SYSTEM[name]
+		runs[name] = CAVE_SYSTEM[name]
+	for run: Array in CAVE_RUNS:
+		runs["%s - %s" % [run[0], run[1]]] = _cave_run(CAVE_ROOMS[run[0]], CAVE_ROOMS[run[1]], float(run[2]), float(run[3]), String(run[0]) + String(run[1]))
+	var ahead0 := Vector2.from_angle(deg_to_rad(cave_heading_deg))
+	for k in range(1, _cave_ways.size()):
+		var way: Dictionary = _cave_ways[k]
+		out.append({"name": "way in %d" % (k + 1), "at": way["at"], "wide": way["wide"], "tall": way["tall"], "along": way["along"], "under": way["under"]})
+		var wat: PackedVector3Array = way["at"]
+		var last := wat[wat.size() - 4]          # (short of its end, which is closed off round)
+		var rel := Vector2(last.x, last.z) - cave_at
+		var foot := [rel.dot(ahead0), rel.dot(Vector2(-ahead0.y, ahead0.x)), float(c["mouth"]) - last.y, 2.5, 4.0]
+		var room_of := String(CAVE_DOORS[k - 1][3])
+		runs["way in %d - %s" % [k + 1, room_of]] = _cave_run(foot, CAVE_ROOMS[room_of], 2.2, 3.4, "door" + room_of)
+	for name: String in runs:
+		var pts: Array = runs[name]
 		var at := PackedVector3Array()
 		var wide := PackedFloat32Array()
 		var tall := PackedFloat32Array()
@@ -2976,24 +3065,84 @@ func cave_system() -> Array:
 		for i in pat.size():
 			box = box.merge(Rect2(pat[i].x - pw[i], pat[i].z - pw[i], pw[i] * 2.0, pw[i] * 2.0))
 	_cave_sys_box = box
+	# (And where each step is, by squares: to ask what is near a point.)
+	var grid := {}
+	for n in out.size():
+		var gat: PackedVector3Array = out[n]["at"]
+		var gw: PackedFloat32Array = out[n]["wide"]
+		for i in gat.size():
+			var r := gw[i] + 2.0
+			for gz in range(int(floor((gat[i].z - r) / CAVE_GRID)), int(floor((gat[i].z + r) / CAVE_GRID)) + 1):
+				for gx in range(int(floor((gat[i].x - r) / CAVE_GRID)), int(floor((gat[i].x + r) / CAVE_GRID)) + 1):
+					var sq := Vector2i(gx, gz)
+					if not grid.has(sq):
+						grid[sq] = []
+					(grid[sq] as Array).append(n)
+					(grid[sq] as Array).append(i)
+	_cave_grid = grid
 	_cave_sys = out
 	return _cave_sys
+
+
+## A RUN between two rooms (each [along, aside, drop, half width, height]): the
+## points of a passage from one to the other, a point every 14 m or so, each
+## pushed aside from the straight line by a hash of `salt` (none at the ends),
+## the passage's own bore between and the rooms' at its ends.
+static func _cave_run(a: Array, b: Array, half: float, tall: float, salt: String) -> Array:
+	var pa := Vector3(a[0], a[1], a[2])
+	var pb := Vector3(b[0], b[1], b[2])
+	var flat := Vector2(pb.x - pa.x, pb.y - pa.y)
+	var far := flat.length()
+	var side := Vector2(-flat.y, flat.x) / maxf(far, 0.001)
+	var n := maxi(int(round(far / 14.0)), 2)
+	var h := hash(salt)
+	var pts: Array = [[pa.x, pa.y, pa.z, float(a[3]), float(a[4])]]
+	for i in range(1, n):
+		var t := float(i) / float(n)
+		h = hash(h * 31 + i * 7919)
+		var sway := (float(h & 0xFFFF) / 65535.0 - 0.5) * 2.0 * minf(far * 0.13, 9.0) * sin(t * PI)
+		h = hash(h + 13)
+		var k := 0.8 + 0.5 * float(h & 0xFF) / 255.0
+		var p := pa.lerp(pb, t)
+		pts.append([p.x + side.x * sway, p.y + side.y * sway, p.z, half * k, tall * k])
+	pts.append([pb.x, pb.y, pb.z, float(b[3]), float(b[4])])
+	return pts
+
+
+## IS A POINT IN THE CAVE (any passage: within its width, from a little under
+## its floor to its roof)? World, the field's own frame.
+func cave_inside(x: float, y: float, z: float, spare := 0.0) -> bool:
+	if cave_system().is_empty():
+		return false
+	var near: Variant = _cave_grid.get(Vector2i(int(floor(x / CAVE_GRID)), int(floor(z / CAVE_GRID))))
+	if near == null:
+		return false
+	var list: Array = near
+	for k in range(0, list.size(), 2):
+		var pas: Dictionary = _cave_sys[list[k]]
+		var i: int = list[k + 1]
+		var at: Vector3 = (pas["at"] as PackedVector3Array)[i]
+		var r := (pas["wide"] as PackedFloat32Array)[i] + spare
+		if y > at.y - 1.5 - spare and y < at.y + (pas["tall"] as PackedFloat32Array)[i] + spare \
+				and (at.x - x) * (at.x - x) + (at.z - z) * (at.z - z) < r * r:
+			return true
+	return false
 
 
 ## Is the cave NEAR THE SURFACE anywhere in a rectangle (XZ) grown by `spare`:
 ## its way in, where the roof is within `shallow` metres of the (uncut) ground.
 ## (Past the way in it is all deep: CHECK_cave holds it to that.)
 func cave_shallow_in(rect: Rect2, spare: float, shallow: float) -> bool:
-	var c := cave_path()
-	if c.is_empty() or not (c["box"] as Rect2).intersects(rect):
-		return false
-	var at: PackedVector3Array = c["at"]
-	var uncut: PackedFloat32Array = c["ground"]
-	for i in at.size():
-		if at[i].y + (c["tall"] as PackedFloat32Array)[i] < uncut[i] - shallow:
+	for c: Dictionary in cave_ways():
+		if not (c["box"] as Rect2).intersects(rect):
 			continue
-		if rect.grow(spare + (c["wide"] as PackedFloat32Array)[i]).has_point(Vector2(at[i].x, at[i].z)):
-			return true
+		var at: PackedVector3Array = c["at"]
+		var uncut: PackedFloat32Array = c["ground"]
+		for i in at.size():
+			if at[i].y + (c["tall"] as PackedFloat32Array)[i] < uncut[i] - shallow:
+				continue
+			if rect.grow(spare + (c["wide"] as PackedFloat32Array)[i]).has_point(Vector2(at[i].x, at[i].z)):
+				return true
 	return false
 
 
@@ -3027,7 +3176,7 @@ func cave_dell(x: float, z: float, h: float) -> Vector3:
 	var w := cave_where(x, z)
 	if w.y < 0.0:
 		return Vector3.ZERO
-	var c := _cave
+	var c: Dictionary = _cave_ways[int(w.z)]
 	var i := mini(int(w.y), (c["at"] as PackedVector3Array).size() - 2)
 	var t := w.y - float(i)
 	var along := lerpf((c["along"] as PackedFloat32Array)[i], (c["along"] as PackedFloat32Array)[i + 1], t)
@@ -3065,26 +3214,31 @@ func cave_ground(w: Color, dell: Vector3) -> Color:
 	return out
 
 
-## Where a point is against the cave's course: [lateral metres from its middle,
-## step index (fractional), or -1 off its box].
-func cave_where(x: float, z: float) -> Vector2:
-	var c := cave_path()
-	if c.is_empty() or not (c["box"] as Rect2).has_point(Vector2(x, z)):
-		return Vector2(1e9, -1.0)
-	var at: PackedVector3Array = c["at"]
+## Where a point is against the cave's ways in: Vector3(lateral metres from
+## the middle of the nearest, step index along it (fractional; -1 off them
+## all), which way in).
+func cave_where(x: float, z: float) -> Vector3:
 	var best := 1e9
 	var where := -1.0
+	var which := 0.0
 	var p := Vector2(x, z)
-	for i in at.size() - 1:
-		var a := Vector2(at[i].x, at[i].z)
-		var b := Vector2(at[i + 1].x, at[i + 1].z)
-		var ab := b - a
-		var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
-		var d := p.distance_to(a + ab * t)
-		if d < best:
-			best = d
-			where = float(i) + t
-	return Vector2(best, where)
+	var ways := cave_ways()
+	for k in ways.size():
+		var c: Dictionary = ways[k]
+		if not (c["box"] as Rect2).has_point(p):
+			continue
+		var at: PackedVector3Array = c["at"]
+		for i in at.size() - 1:
+			var a := Vector2(at[i].x, at[i].z)
+			var b := Vector2(at[i + 1].x, at[i + 1].z)
+			var ab := b - a
+			var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+			var d := p.distance_to(a + ab * t)
+			if d < best:
+				best = d
+				where = float(i) + t
+				which = float(k)
+	return Vector3(best, where, which)
 
 
 ## THE HOLE IN THE GROUND: the cave's mouth, in the hollow's headwall. A point
@@ -3096,7 +3250,7 @@ func cave_hole(x: float, z: float, h: float) -> bool:
 	var w := cave_where(x, z)
 	if w.y < 0.0:
 		return false
-	var c := cave_path()
+	var c: Dictionary = _cave_ways[int(w.z)]
 	var i := mini(int(w.y), (c["at"] as PackedVector3Array).size() - 2)
 	var t := w.y - float(i)
 	var along := lerpf((c["along"] as PackedFloat32Array)[i], (c["along"] as PackedFloat32Array)[i + 1], t)
@@ -3116,7 +3270,7 @@ func cave_near(x: float, z: float, spare := 0.0) -> bool:
 	var w := cave_where(x, z)
 	if w.y < 0.0:
 		return false
-	var c := cave_path()
+	var c: Dictionary = _cave_ways[int(w.z)]
 	return w.x < (c["wide"] as PackedFloat32Array)[mini(int(w.y), (c["wide"] as PackedFloat32Array).size() - 1)] + spare
 
 
@@ -3180,8 +3334,9 @@ func prepare() -> void:
 	# stale zone layout after a parameter change -- and, since the narrowed golf
 	# config is cached on the island beside them, the stale par markers too.
 	_cells.clear()
-	_cave = {}
+	_cave_ways = []
 	_cave_sys = []
+	_cave_grid = {}
 	_ready = true
 
 

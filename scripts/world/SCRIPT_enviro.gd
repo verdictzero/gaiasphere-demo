@@ -122,6 +122,14 @@ const WEATHER_NEXT := {
 }
 
 
+## HOW FAR UNDER THE GROUND THE EYE IS, 0 (out under the sky) to 1 (deep in the
+## cave: no light of the sky's at all). SCRIPT_cave.gd sets it (the user:
+## "deeper you go the darker it is ... i want the player to have to use the
+## flashlight"); the sky's light on everything, the sun's and the fog's own
+## glow go down by it.
+static var gloom := 0.0
+
+
 func _ready() -> void:
 	if OS.has_feature("mobile"):
 		quality = 0
@@ -608,7 +616,7 @@ func _apply(dt: float) -> void:
 	var tint := sun_tint if use_sun else moon_tint
 	light_color = Color(tint.r * energy, tint.g * energy, tint.b * energy)
 	_light.light_color = tint
-	_light.light_energy = energy
+	_light.light_energy = energy * (1.0 - gloom)
 	if light_dir.y > 0.02:
 		_light.global_basis = Basis.looking_at(-light_dir, Vector3.UP)
 	_light.shadow_enabled = energy > 0.02 and shadows
@@ -640,6 +648,8 @@ func _apply(dt: float) -> void:
 	var ambient_grey := (ambient.r + ambient.g + ambient.b) / 3.0
 	ambient = ambient.lerp(Color(ambient_grey, ambient_grey, ambient_grey), 0.55)
 	var ambient_energy := lerpf(0.75, 1.9, day) * lerpf(1.0, 1.2, overcast)
+	# UNDER THE GROUND THE SKY'S LIGHT DOES NOT REACH (`gloom`, SCRIPT_cave.gd's).
+	ambient_energy *= 1.0 - gloom
 	fog_color = horizon.lerp(ambient, 0.35)
 	fog_color += Color(tint.r, tint.g, tint.b) * energy * (0.05 + 0.06 * dusk)
 	# Golden hour: the air itself goes gold. Fog keeps its brightness and takes the
@@ -650,7 +660,7 @@ func _apply(dt: float) -> void:
 
 	_env.ambient_light_color = ambient + Color(0.03, 0.045, 0.075) * night_ambient * (1.0 - day) + Color(0.012, 0.016, 0.02) + Color(0.7, 0.75, 1.0) * _flash * 0.6
 	_env.ambient_light_energy = ambient_energy
-	_env.fog_light_color = fog_color
+	_env.fog_light_color = fog_color * (1.0 - gloom)
 	# Fog is a layer on the ground: seen from high above, the island shows through it.
 	var cam_y := 0.0
 	var view_cam := get_viewport().get_camera_3d()

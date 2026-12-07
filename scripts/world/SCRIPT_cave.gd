@@ -77,9 +77,10 @@ var built := false
 ## faces drawn in the Great Cavern, and as many again in the sun's shadows).
 ## More than `deep_under` metres below the mouth, in the cave, they are hidden.
 ## The ground itself stays: it is what keeps the sun out.
-@export var surface_paths: Array[NodePath] = [^"../CliffRocks", ^"../Flora", ^"../Understory", ^"../BerryBushes"]
+@export var surface_paths: Array[NodePath] = [^"../CliffRocks", ^"../Flora", ^"../Understory", ^"../BerryBushes", ^"../CloudSea"]
 @export var deep_under := 11.5
 var deep := false
+var _gloom_to := 0.0
 var _tick := 0
 var _box := AABB()           # the cliff block's
 var _blocks: Array = []      # [Transform3D (world), ground kind, solid]
@@ -107,9 +108,12 @@ func _ready() -> void:
 	_field.cave_system()
 	_thread = Thread.new()
 	_thread.start(_build_walls.bind(_field.clone(), (path["at"] as PackedVector3Array)[0]))
-	_dress(path)
+	# (The rock round every mouth. And NO LAMPS in it any more: the user, "i want
+	# the player to have to use the flashlight".)
+	var ways := _field.cave_ways()
+	for k in ways.size():
+		_dress(ways[k], k)
 	_furnish()
-	_lamps(path)
 
 
 # ------------------------------------------------------------------ the rock it is in
@@ -291,9 +295,11 @@ static func _walls(field: IslandField, origin: Vector3, cell: float, roughness: 
 	noise.fractal_octaves = 3
 	var cols := PackedColorArray()
 	cols.resize(verts.size())
-	var under := float(way_in["under"])
-	var wall_from := under - IslandField.CAVE_HEADWALL
-	var mouth := (way_in["at"] as PackedVector3Array)[IslandField.cave_step(way_in["along"], under)] - origin
+	# (Every way in has a mouth: where each goes under.)
+	var ways := field.cave_ways()
+	var mouths: Array[Vector3] = []
+	for way: Dictionary in ways:
+		mouths.append((way["at"] as PackedVector3Array)[IslandField.cave_step(way["along"], float(way["under"]))] - origin)
 	var keep := PackedByteArray()
 	keep.resize(verts.size())
 	for v in verts.size():
@@ -305,10 +311,17 @@ static func _walls(field: IslandField, origin: Vector3, cell: float, roughness: 
 		# mouth, what of it stands out in the open before the headwall: left out.
 		var dark := 1.0
 		keep[v] = 1
-		if Vector2(verts[v].x - mouth.x, verts[v].z - mouth.z).length_squared() < 30.0 * 30.0 and verts[v].y > mouth.y - 6.0:
+		var at_mouth := false
+		for mouth: Vector3 in mouths:
+			if Vector2(verts[v].x - mouth.x, verts[v].z - mouth.z).length_squared() < 30.0 * 30.0 and verts[v].y > mouth.y - 6.0 and verts[v].y < mouth.y + 12.0:
+				at_mouth = true
+		if at_mouth:
 			var w := field.cave_where(world.x, world.z)
 			if w.y >= 0.0:
-				var al: PackedFloat32Array = way_in["along"]
+				var way: Dictionary = ways[int(w.z)]
+				var under := float(way["under"])
+				var wall_from := under - IslandField.CAVE_HEADWALL
+				var al: PackedFloat32Array = way["along"]
 				var si := mini(int(w.y), al.size() - 2)
 				var along := lerpf(al[si], al[si + 1], w.y - float(si))
 				dark = smoothstep(-1.0, 9.0, along - under)
@@ -333,7 +346,8 @@ static func _walls(field: IslandField, origin: Vector3, cell: float, roughness: 
 ## system and how they are meshed), made and kept if not.
 static func _walls_kept(field: IslandField, origin: Vector3, cell: float, roughness: float) -> Array:
 	var key := var_to_str([field.cave_at, field.cave_heading_deg, field.world_seed, IslandField.CAVE_COURSE, IslandField.CAVE_BORE,
-			IslandField.CAVE_TALL, IslandField.CAVE_SYSTEM, IslandField.CAVE_PILLARS, cell, roughness, origin, LOW_FROM, LOW_FULL, 7]).md5_text()
+			IslandField.CAVE_TALL, IslandField.CAVE_SYSTEM, IslandField.CAVE_PILLARS, IslandField.CAVE_DOORS, IslandField.CAVE_DOOR_COURSE,
+			IslandField.CAVE_DOOR_BORE, IslandField.CAVE_DOOR_TALL, IslandField.CAVE_ROOMS, IslandField.CAVE_RUNS, cell, roughness, origin, LOW_FROM, LOW_FULL, 8]).md5_text()
 	var file := "user://cave_%s.bin" % key
 	if FileAccess.file_exists(file):
 		var f := FileAccess.open(file, FileAccess.READ)
@@ -425,7 +439,12 @@ func _wall_material() -> Material:
 	return mat
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	# THE DARK (the user: "deeper you go the darker it is ... i want the player
+	# to have to use the flashlight"): the sky's light goes out as the eye goes
+	# under (`_gloom_to`, below), over a moment, not at a step.
+	if Enviro.gloom != _gloom_to:
+		Enviro.gloom = move_toward(Enviro.gloom, _gloom_to, dt * 0.6)
 	_tick += 1
 	if _tick % 10 != 0 or _field == null:
 		return
@@ -433,11 +452,14 @@ func _process(_dt: float) -> void:
 	if cam == null:
 		return
 	var p := cam.global_position - global_position
-	var path := _field.cave_path()
-	var now := false
-	if not path.is_empty() and p.y < _field.cave_point(0.0, 0.0, 0.0).y - deep_under:
-		var floor_y := _field.cave_under(p.x, p.z, 2.0)
-		now = p.y > floor_y - 2.0 and p.y < floor_y + 14.0
+	# HOW FAR UNDER: in the cave, by how much ground is over the eye. Dim from
+	# where the roof closes over (a mouth's own daylight reaches a little way
+	# in), nearly dark in the first rooms, and no light at all far down.
+	var cover := 0.0
+	if _field.cave_inside(p.x, p.y, p.z, 1.5):
+		cover = maxf(_field.height_at(p.x, p.z, p.y) - p.y, 0.0)
+	_gloom_to = lerpf(smoothstep(3.0, 14.0, cover) * 0.9, 1.0, smoothstep(18.0, 60.0, cover))
+	var now := cover > deep_under
 	if now == deep:
 		return
 	deep = now
@@ -503,6 +525,7 @@ func _walls_in(made: Array, pieces: Array, origin: Vector3, took: int) -> void:
 
 
 func _exit_tree() -> void:
+	Enviro.gloom = 0.0
 	if _thread != null:
 		_thread.wait_to_finish()
 		_thread = null
@@ -598,19 +621,19 @@ func _blocks_out(mesh: Mesh, origin: Vector3) -> void:
 ## the cliff behind it, the outcrops on the hollow's banks, the stepping stones
 ## and their rubble. Every one turned and sized its own way (seeded: the same
 ## each time).
-func _dress(path: Dictionary) -> void:
+func _dress(path: Dictionary, which := 0) -> void:
 	var at: PackedVector3Array = path["at"]
 	var way: PackedVector2Array = path["ahead"]
 	var wide: PackedFloat32Array = path["wide"]
 	var tall: PackedFloat32Array = path["tall"]
 	var along: PackedFloat32Array = path["along"]
 	var rng := RandomNumberGenerator.new()
-	rng.seed = _field.world_seed ^ 0xCA7E5
+	rng.seed = _field.world_seed ^ (0xCA7E5 + which * 7919)
 	var block := Flora._mesh_of(BLOCK) as ArrayMesh
 	var near := MeshLods.reduced(block, 1500)
 	_box = near.get_aabb()
 	_blocks.clear()
-	var under := _covered_from
+	var under := float(path["under"])
 	var wall_from := under - IslandField.CAVE_HEADWALL
 	var u := _step_at(along, under)
 	var right := Vector3(-way[u].y, 0.0, way[u].x)
@@ -646,7 +669,7 @@ func _dress(path: Dictionary) -> void:
 	# starts a little further in, and a sliver of the world's underside showed
 	# between the two from the grass outside. (Its own dice: the rest lie as before.)
 	var foot_rng := RandomNumberGenerator.new()
-	foot_rng.seed = _field.world_seed ^ 0xF007
+	foot_rng.seed = _field.world_seed ^ (0xF007 + which * 104729)
 	for side: float in [-1.0, 1.0]:
 		var fsc := Vector3(1.5, 2.7, 2.6) / _box.size * foot_rng.randf_range(0.95, 1.12)
 		var w := at[u] + right * side * (wide[u] * 0.64 + 0.75) - ahead * (RIM - 0.9 + foot_rng.randf_range(-0.15, 0.15))
@@ -748,7 +771,7 @@ func _dress(path: Dictionary) -> void:
 		var b := face.scaled(Vector3.ONE * scale)
 		_rock(kit, Transform3D(b, Vector3(w.x, g - kb.position.y * scale - kb.size.y * scale * 0.45, w.z)), _ground_kind(w.x, w.z))
 		count += 1
-	print("[cave] %d m of tunnel, under the ground from %.0f m in; %d rocks round its mouth" % [int(along[along.size() - 1] - along[0]), _covered_from, count])
+	print("[cave] way in %d: %d m of tunnel, under the ground from %.0f m in; %d rocks round its mouth" % [which + 1, int(along[along.size() - 1] - along[0]), under, count])
 
 
 ## THE CLIFF MODELS IN THE CAVE (the user: "start peppering my cliff models with
@@ -793,7 +816,6 @@ func _furnish() -> void:
 	if meshes.is_empty() or meshes[0] == null:
 		return
 	var mouth_y := _field.cave_point(0.0, 0.0, 0.0).y
-	var under := _covered_from
 	var batches := {}            # [kind, passage, stretch] -> [[Transform3D, Color], ...]
 	var solid: Array = []        # [kind, Transform3D]
 	# How near a point comes to any passage's middle, flat, among the steps whose
@@ -877,8 +899,8 @@ func _furnish() -> void:
 		var next := rng.randf_range(1.0, 3.0)
 		for i in range(1, at.size() - 1):
 			gone += at[i].distance_to(at[i - 1])
-			if n == 0 and along[i] < under + 9.0:
-				continue                    # (the mouth has its own rock)
+			if pas.has("under") and along[i] < float(pas["under"]) + 9.0:
+				continue                    # (a mouth has its own rock)
 			if gone < next:
 				continue
 			var room := wide[i] > 4.0
@@ -1023,8 +1045,8 @@ func _furnish() -> void:
 					continue
 			var world_at := t * (meshes[kind] as ArrayMesh).get_aabb().get_center()
 			var dark := 1.0
-			if n == 0:
-				dark = smoothstep(-1.0, 9.0, along[i] - under)
+			if pas.has("under"):
+				dark = smoothstep(-1.0, 9.0, along[i] - float(pas["under"]))
 			var low := smoothstep(LOW_FROM, LOW_FULL, mouth_y - world_at.y)
 			var key := [kind, n, int(gone / 26.0)]
 			if not batches.has(key):
@@ -1053,7 +1075,7 @@ func _furnish() -> void:
 		var next := rng.randf_range(2.0, 5.0)
 		for i in range(1, at.size() - 1):
 			gone += at[i].distance_to(at[i - 1])
-			if (n == 0 and along[i] < under + 6.0) or gone < next:
+			if (pas.has("under") and along[i] < float(pas["under"]) + 6.0) or gone < next:
 				continue
 			next = gone + rng.randf_range(2.5, 6.0) * (0.7 if wide[i] > 4.0 else 1.0)
 			var f := (at[i + 1] - at[i - 1])
@@ -1061,7 +1083,7 @@ func _furnish() -> void:
 			f = f.normalized()
 			var r := Vector3(-f.z, 0.0, f.x)
 			var heart := at[i] + r * rng.randf_range(-0.8, 0.8) * wide[i] + f * rng.randf_range(-0.5, 0.5)
-			var dark := 1.0 if n > 0 else smoothstep(-1.0, 9.0, along[i] - under)
+			var dark := 1.0 if not pas.has("under") else smoothstep(-1.0, 9.0, along[i] - float(pas["under"]))
 			var key := [drip_from + rng.randi() % 4, n, int(gone / 26.0)]
 			var near_here: Array = pieces_by.call(heart, 10.0)
 			for k in rng.randi_range(3, 8):
@@ -1216,37 +1238,6 @@ static func _dripstone(seed_of: int) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
-
-
-## LAMPS in the dark: a pale cold glow where the chamber is, and fainter ones on
-## the way down, so what is in there can be seen.
-func _lamps(path: Dictionary) -> void:
-	var at: PackedVector3Array = path["at"]
-	var tall: PackedFloat32Array = path["tall"]
-	var n := at.size()
-	for spot: Array in [[0.84, 5.0, 22.0], [0.6, 3.0, 15.0], [0.38, 1.6, 11.0]]:
-		var i := clampi(int(float(n) * float(spot[0])), 0, n - 1)
-		var lamp := OmniLight3D.new()
-		lamp.light_color = Color(0.62, 0.78, 1.0)
-		lamp.light_energy = float(spot[1])
-		lamp.omni_range = float(spot[2])
-		lamp.shadow_enabled = false
-		lamp.distance_fade_enabled = true
-		lamp.distance_fade_begin = 120.0
-		lamp.distance_fade_length = 30.0
-		lamp.position = at[i] + Vector3.UP * tall[i] * 0.7
-		add_child(lamp)
-	for spot: Array in IslandField.CAVE_LAMPS:
-		var lamp := OmniLight3D.new()
-		lamp.light_color = spot[6]
-		lamp.light_energy = float(spot[4])
-		lamp.omni_range = float(spot[5])
-		lamp.shadow_enabled = false
-		lamp.distance_fade_enabled = true
-		lamp.distance_fade_begin = 120.0
-		lamp.distance_fade_length = 30.0
-		lamp.position = _field.cave_point(spot[0], spot[1], spot[2]) + Vector3.UP * float(spot[3])
-		add_child(lamp)
 
 
 ## The cave's course and how far in it is covered (for tests).

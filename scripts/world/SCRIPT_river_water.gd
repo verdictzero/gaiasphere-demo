@@ -356,8 +356,8 @@ func world_level_at(p: Vector3) -> float:
 	# (A river runs over the cave: down in a room of it, under that river, there
 	# is no water. Else the player swam up to the roof and the lens went under.)
 	if not is_nan(y) and _cave_field != null and _cave_field.cave_enabled:
-		var floor_y := _cave_field.cave_under(p.x - o.x, p.z - o.z, 1.0)
-		if y > floor_y + CAVE_ROOM and p.y - o.y < floor_y + CAVE_ROOM and p.y - o.y > floor_y - 3.0:
+		# (In any passage of it, at whatever depth, with the water well overhead.)
+		if y > p.y - o.y + 1.5 and _cave_field.cave_inside(p.x - o.x, p.y - o.y, p.z - o.z, 1.0):
 			return NAN
 	return y + o.y if not is_nan(y) else NAN
 
