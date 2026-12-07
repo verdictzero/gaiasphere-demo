@@ -1,22 +1,26 @@
 class_name Gazebotanium
 extends Node3D
 
-# GAZEBOTANIUM: a mineral that grows as clusters of crystal on the floor of the
-# lake, and is mined with the pickaxe.
+# GAZEBOTANIUM: a mineral that grows as clusters of crystal IN THE CAVE (the
+# user: "move the gazebotanium crystals to the cave, more crystals the deeper
+# you go"), and is mined with the pickaxe. There is none on the lake's floor
+# any more.
 #
-# WHERE: the lake's floor is divided into squares of `spacing` metres, and a
-# square under at least `least_depth` of water holds, by a hash of where it is,
-# a cluster or two or none (about `share` of them do): the crystal model
-# (assets/crystal/gazebotanium_crystal.glb: the crystals and the lump of rock they
-# stand out of, which is one thing), standing on the bed, turned and sized by
-# the same hash, glowing a little so it is seen through the water. Which
-# squares, and where in each, is the same every time. Only those near the
-# player exist. There are none in the island's boulders any more.
+# WHERE: along every passage of the cave (IslandField.cave_system), every few
+# metres, by a hash of which passage and how far along it: a cluster, or a few
+# together, or none. HARDLY ANY NEAR THE WAYS IN, AND MORE AND MORE THE FURTHER
+# DOWN (`share_top` of the places at the top, `share_deep` of them 160 m down),
+# and bigger down there too. Each is the crystal model (assets/crystal/
+# gazebotanium_crystal.glb: the crystals and the lump of rock they stand out
+# of, which is one thing), standing on the passage's floor off to one side of
+# the way through, turned and sized by the same hash, GLOWING: in the dark
+# down there they are seen from far off, though they light nothing. Which
+# places is the same every time. Only those near the player exist.
 #
 # MINING: the pickaxe, swung at a cluster, chips at it (sparks, grit, and shards
 # of crystal flying: SCRIPT_debris.gd's `shards`); the `blows`th blow breaks it
 # up, and THE WHOLE OF IT GOES: crystals and the rock under them. It leaves
-# CHUNKS lying on the bed (`gives` of them, each a picture off the crystal
+# CHUNKS lying on the floor (`gives` of them, each a picture off the crystal
 # sheet), gathered into the bag as Gazebotanium by coming up to them.
 #
 # THEY GROW BACK. A cluster mined is gone for `regrow_days` days of the game's
@@ -26,15 +30,19 @@ extends Node3D
 @export var explorer_path: NodePath = ^"../Explorer"
 @export var inventory_path: NodePath = ^"../Inventory"
 @export var world_path: NodePath = ^"../GaiaSphere"
-@export var water_path: NodePath = ^"../RiverWater"
 @export var enviro_path: NodePath = ^"../Enviro"
-## The side of a square of lake floor, metres, and the share of squares with crystal.
+## The side of the squares the clusters are kept by, metres.
 @export var spacing := 9.0
-@export_range(0.0, 1.0) var share := 0.14
-## The most clusters in a square (one to this many).
-@export var most := 2
-## The least water over the bed for crystal to grow there, metres.
-@export var least_depth := 0.9
+## A place for crystal every this many metres of passage; and the share of those
+## places that have any, by the ways in and `deep_at` metres under the first mouth.
+@export var every := 3.5
+@export_range(0.0, 1.0) var share_top := 0.03
+@export_range(0.0, 1.0) var share_deep := 0.85
+@export var deep_at := 160.0
+## The most clusters at a place (one to this many, the more the deeper).
+@export var most := 3
+## How much bigger the deepest stand than the highest.
+@export var deep_size := 1.6
 ## How tall a cluster stands, metres (least, most).
 @export var stands := Vector2(0.7, 1.5)
 ## How far from the player clusters exist, and how far a swing reaches.
@@ -43,9 +51,6 @@ extends Node3D
 ## Blows to break one up, and the chunks it leaves (fewest, most).
 @export var blows := 4
 @export var gives := Vector2i(2, 4)
-## How far from the line of the shuttle's skid (the wreck back up its gouge) no
-## crystal grows, metres.
-@export var clear_of_crash := 18.0
 ## Days before a cluster that was mined stands there again.
 @export var regrow_days := 3.0
 
@@ -60,8 +65,8 @@ var mined := {}                  # [square x, square z, which cluster in it] -> 
 var _explorer: Node3D
 var _bag: Inventory
 var _field: IslandField
-var _flows: FlowTerrain
-var _water: Node
+var _places := {}                # square -> [[which, where on the floor, how tall, turned how far], ...]: all there are
+var _placed := false
 var _enviro: Node
 var _scene: PackedScene
 var _tall := 0.7                 # how tall the model stands, its own units
@@ -80,7 +85,6 @@ var _chunk_looks: Array = []     # a material to each of the sheet's cells used 
 func _ready() -> void:
 	_explorer = get_node_or_null(explorer_path)
 	_bag = get_node_or_null(inventory_path) as Inventory
-	_water = get_node_or_null(water_path)
 	_enviro = get_node_or_null(enviro_path)
 	var world := get_node_or_null(world_path)
 	if world != null and world.has_method(&"get_field"):
@@ -106,7 +110,7 @@ func _ready() -> void:
 			if mat != null and String(mat.resource_name).contains("crystal") and not mat.emission_enabled:
 				mat.emission_enabled = true
 				mat.emission_texture = mat.albedo_texture
-				mat.emission_energy_multiplier = 0.55
+				mat.emission_energy_multiplier = 1.1
 	_tall = maxf(box.size.y, 0.01)
 	_foot = box.position.y
 	probe.free()
@@ -124,31 +128,79 @@ func today() -> float:
 	return _days + (float(_enviro.get("hour")) / 24.0 if _enviro != null else 0.0)
 
 
-## Where the clusters of a square stand: [[which, where on the bed, how tall, turned how far], ...].
+## Where the clusters of a square stand: [[which, where on the floor, how tall, turned how far], ...].
 func _sites(square: Vector2i) -> Array:
-	var seed_value := square.x * 51787 + square.y * 90263
-	if _field == null or _water == null or _lot(seed_value, 0, 11) > share:
-		return []
-	var out: Array = []
-	var count := 1 + int(_lot(seed_value, 0, 12) * float(most))
-	for n in count:
-		var x := (float(square.x) + 0.1 + 0.8 * _lot(seed_value, n, 13)) * spacing
-		var z := (float(square.y) + 0.1 + 0.8 * _lot(seed_value, n, 14)) * spacing
-		# (None in the shuttle's path: the bowl it lies in and the gouge it cut.)
-		if _flows == null:
-			for isl in _field.islands_at(x, z):
-				_flows = _field.flows_for(isl)
-		if _flows != null and _flows.crash_clear(x, z) < clear_of_crash:
-			continue
-		var s := _field.sample(x, z)
-		if not bool(s.get("on_land", false)):
-			continue
-		var bed := float(s["height"])
-		var level := float(_water.call(&"world_level_at", Vector3(x, 0, z)))
-		if is_nan(level) or level - bed < least_depth:
-			continue
-		out.append([n, Vector3(x, bed, z), lerpf(stands.x, stands.y, _lot(seed_value, n, 15)), _lot(seed_value, n, 16) * TAU])
-	return out
+	if not _placed:
+		_place()
+	return _places.get(square, [])
+
+
+## EVERY CLUSTER THERE IS, found once: along every passage of the cave.
+func _place() -> void:
+	_placed = true
+	_places = {}
+	if _field == null:
+		return
+	var sys := _field.cave_system()
+	if sys.is_empty():
+		return
+	var top := float(_field.cave_path()["mouth"])
+	var count := 0
+	for n in sys.size():
+		var pas: Dictionary = sys[n]
+		var at: PackedVector3Array = pas["at"]
+		var wide: PackedFloat32Array = pas["wide"]
+		var gone := 0.0
+		var next := every * 0.5
+		var place := 0
+		for i in range(1, at.size() - 1):
+			gone += at[i].distance_to(at[i - 1])
+			if gone < next:
+				continue
+			next += every
+			place += 1
+			# (None in the daylight of a way in.)
+			if pas.has("under") and (pas["along"] as PackedFloat32Array)[i] < float(pas["under"]) + 12.0:
+				continue
+			var seed_value := n * 51787 + place * 90263
+			var down := clampf((top - at[i].y) / deep_at, 0.0, 1.0)
+			if _lot(seed_value, 0, 11) > lerpf(share_top, share_deep, down * down):
+				continue
+			var f := at[i + 1] - at[i - 1]
+			f.y = 0.0
+			f = f.normalized()
+			var r := Vector3(-f.z, 0.0, f.x)
+			for k in 1 + int(_lot(seed_value, 0, 12) * (float(most) + 1.0) * down * down):
+				# (Off to a side, out of the way through; a wide room has them across it.)
+				var side := -1.0 if _lot(seed_value, k, 13) < 0.5 else 1.0
+				var out := wide[i] * lerpf(0.5, 0.82, _lot(seed_value, k, 14))
+				if wide[i] > 5.0 and _lot(seed_value, k, 17) < 0.5:
+					out = wide[i] * _lot(seed_value, k, 14) * 0.6
+				var p := at[i] + r * side * out + f * (_lot(seed_value, k, 18) - 0.5) * 2.0
+				# (On the floor that is there: in the cave, and nothing of it under it.)
+				if not _field.cave_inside(p.x, p.y + 0.6, p.z) or _field.cave_inside(p.x, p.y - 2.2, p.z):
+					continue
+				var tall := lerpf(stands.x, stands.y, _lot(seed_value, k, 15)) * lerpf(1.0, deep_size, down)
+				var square := Vector2i(int(floor(p.x / spacing)), int(floor(p.z / spacing)))
+				if not _places.has(square):
+					_places[square] = []
+				(_places[square] as Array).append([(_places[square] as Array).size(), p, tall, _lot(seed_value, k, 16) * TAU])
+				count += 1
+	print("[gazebotanium] %d clusters of crystal in the cave" % count)
+
+
+## How many clusters stand between two depths under the first mouth, metres (for tests).
+func count_between(from_down: float, to_down: float) -> int:
+	if not _placed:
+		_place()
+	var top := float(_field.cave_path()["mouth"]) if _field != null and not _field.cave_path().is_empty() else 0.0
+	var n := 0
+	for square in _places:
+		for site: Array in _places[square]:
+			var down := top - (site[1] as Vector3).y
+			if down >= from_down and down < to_down:
+				n += 1
+	return n
 
 
 func _grow(square: Vector2i) -> void:
@@ -295,8 +347,10 @@ func _drop_chunk(from: Vector3, spread: float) -> void:
 			_chunk_looks.append(look)
 	var a := _rng.randf() * TAU
 	var rest := from + Vector3(cos(a), 0, sin(a)) * (spread + _rng.randf_range(0.5, 1.8))
-	var world := get_node_or_null(^"../GaiaSphere")
-	rest.y = float(world.call(&"height_at", rest, from.y - 1.5)) if world != null else from.y - 1.0
+	# (On the passage's floor, the cluster's own; and not thrown into the wall.)
+	rest.y = from.y - spread * 0.75
+	if _field != null and not _field.cave_inside(rest.x, rest.y + 0.5, rest.z):
+		rest = Vector3(from.x, rest.y, from.z) + Vector3(cos(a), 0, sin(a)) * 0.4
 	var size := _rng.randf_range(0.34, 0.5)
 	var chunk := MeshInstance3D.new()
 	var quad := QuadMesh.new()

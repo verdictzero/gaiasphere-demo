@@ -81,6 +81,7 @@ var built := false
 @export var deep_under := 11.5
 var deep := false
 var _gloom_to := 0.0
+var _hint: Label
 var _tick := 0
 var _box := AABB()           # the cliff block's
 var _blocks: Array = []      # [Transform3D (world), ground kind, solid]
@@ -114,6 +115,23 @@ func _ready() -> void:
 	for k in ways.size():
 		_dress(ways[k], k)
 	_furnish()
+	var layer := CanvasLayer.new()
+	layer.layer = 6
+	add_child(layer)
+	_hint = Label.new()
+	_hint.anchor_left = 0.0
+	_hint.anchor_right = 1.0
+	_hint.anchor_top = 0.78
+	_hint.anchor_bottom = 0.82
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.text = "IT IS DARK DOWN HERE   ·   %s: FLASHLIGHT" % ("D-PAD UP" if PadNav.present() else ("LIGHT" if DisplayServer.is_touchscreen_available() else "L"))
+	_hint.add_theme_font_override(&"font", load("res://branding/fonts/RobotoCondensed-Regular.ttf"))
+	_hint.add_theme_font_size_override(&"font_size", 24)
+	_hint.add_theme_color_override(&"font_color", Color(0.8, 0.95, 1.0))
+	_hint.add_theme_color_override(&"font_outline_color", Color(0, 0, 0, 0.8))
+	_hint.add_theme_constant_override(&"outline_size", 6)
+	_hint.visible = false
+	layer.add_child(_hint)
 
 
 # ------------------------------------------------------------------ the rock it is in
@@ -445,6 +463,11 @@ func _process(dt: float) -> void:
 	# under (`_gloom_to`, below), over a moment, not at a step.
 	if Enviro.gloom != _gloom_to:
 		Enviro.gloom = move_toward(Enviro.gloom, _gloom_to, dt * 0.6)
+	# (And in the dark with the torch off, how to light it is said.)
+	if _hint != null:
+		var eye := get_viewport().get_camera_3d()
+		var torch := eye.get_node_or_null(^"Flashlight") as Light3D if eye != null else null
+		_hint.visible = Enviro.gloom > 0.5 and torch != null and not torch.visible and not Inventory.menu_open and not TitleMenu.menu_open
 	_tick += 1
 	if _tick % 10 != 0 or _field == null:
 		return
@@ -889,6 +912,7 @@ func _furnish() -> void:
 				return hi
 		return -1.0
 	var left_out := 0
+	var corners := {}            # kind -> the corners of its solid shape
 	for n in sys.size():
 		var pas: Dictionary = sys[n]
 		var at: PackedVector3Array = pas["at"]
@@ -987,7 +1011,7 @@ func _furnish() -> void:
 				var floor_y := at[i].y + 1.0 - down
 				# (A quarter of it and more in the floor, whatever its height: a flat
 				# one put by its middle's height stood a hand over the ground.)
-				c.y = floor_y + tall_is * (0.5 - rng.randf_range(0.25, 0.45))
+				c.y = floor_y + tall_is * 0.5 - maxf(tall_is * rng.randf_range(0.25, 0.45), 0.6)
 				foot = floor_y
 				top = c.y + box.size.y * sc * squat * 0.5
 				t = Transform3D(b, c - b * box.get_center())
@@ -1043,6 +1067,21 @@ func _furnish() -> void:
 					t.origin += push
 				if not ok or absf((c - at[i]).dot(r)) > half + flat * 0.75 + 0.6:
 					continue
+			# AND, HOWEVER IT CAME TO STAND THERE, A GOOD PART OF IT IS IN THE ROCK: its
+			# own corners are asked (those of the shape it is solid by), and with
+			# fewer than a fifth of them well in, it is left out.
+			if not corners.has(kind):
+				corners[kind] = ((meshes[kind] as ArrayMesh).create_convex_shape(true, true) as ConvexPolygonShape3D).points
+			var pts: PackedVector3Array = corners[kind]
+			var asked := 0
+			var sunk := 0
+			for k in range(0, pts.size(), maxi(pts.size() / 40, 1)):
+				asked += 1
+				if float(rock_at.call(t * pts[k], segs)) > 0.35:
+					sunk += 1
+			if sunk * 5 < asked:
+				left_out += 1
+				continue
 			var world_at := t * (meshes[kind] as ArrayMesh).get_aabb().get_center()
 			var dark := 1.0
 			if pas.has("under"):

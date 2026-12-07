@@ -511,7 +511,7 @@ func _cache_path() -> String:
 			_field.canyon_width, SHARDS * 100 + KIT.size(), search_step, wall_slope, cluster, back_height, front_height, aspect,
 			kit_share]
 	if _field.cave_enabled:
-		key += "|cave %s %s" % [_field.cave_at, _field.cave_heading_deg]
+		key += "|cave %s %s %s" % [_field.cave_at, _field.cave_heading_deg, IslandField.CAVE_DOORS]
 	return "user://cliff_rocks_%s.bin" % key.md5_text().substr(0, 12)
 
 

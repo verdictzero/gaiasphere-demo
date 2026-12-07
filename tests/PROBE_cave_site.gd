@@ -43,7 +43,7 @@ func _initialize() -> void:
 			field.cave_enabled = true
 			field.cave_at = p
 			field.cave_heading_deg = rad_to_deg(gr.angle())
-			field.set("_cave", {})
+			field.set("_cave_ways", [])
 			var c := field.cave_path()
 			var at: PackedVector3Array = c["at"]
 			var tall: PackedFloat32Array = c["tall"]

@@ -105,6 +105,9 @@ func _initialize() -> void:
 		var pat: PackedVector3Array = pas["at"]
 		var ptall: PackedFloat32Array = pas["tall"]
 		var least := 1e9
+		# (A further way in comes down from the open: CHECK_cave_deep.gd is its check.)
+		if (sys[pi] as Dictionary).has("under"):
+			continue
 		for i in pat.size():
 			least = minf(least, field.height_at(pat[i].x, pat[i].z, -1e9) - pat[i].y - ptall[i])
 			if i > 0:
@@ -158,14 +161,14 @@ func _initialize() -> void:
 			var gz := floorf((pat[i].z + extent_o) / occ_grid) * occ_grid - extent_o
 			if TerrainOccluders.left_out(field, gx, gz, occ_grid):
 				holes[Vector2(gx, gz)] = true
-				deep_in_hole += 1 if pi > 0 else 0
+				deep_in_hole += 1 if not (sys[pi] as Dictionary).has("under") else 0
 				continue
 			for c: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]:
 				over_least = minf(over_least, TerrainOccluders.point_height(field, gx + c.x * occ_grid, gz + c.y * occ_grid, occ_grid, 1.5) - pat[i].y - ptall[i])
 	_check("the occluder is whole over the roof of all the cave but its way in", over_least > 1.0, "(%.1f m over a roof at least)" % over_least)
 	var mgx := floorf((at[covered].x + extent_o) / occ_grid) * occ_grid - extent_o
 	var mgz := floorf((at[covered].z + extent_o) / occ_grid) * occ_grid - extent_o
-	_check("... with a hole in it over the mouth, a few squares", TerrainOccluders.left_out(field, mgx, mgz, occ_grid) and holes.size() <= 9,
+	_check("... with a hole in it over the mouth, a few squares", TerrainOccluders.left_out(field, mgx, mgz, occ_grid) and holes.size() <= 9 * field.cave_ways().size(),
 			"(%d squares left out; %d steps of the deep passages under them)" % [holes.size(), deep_in_hole])
 	print("cave: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
 	quit()
