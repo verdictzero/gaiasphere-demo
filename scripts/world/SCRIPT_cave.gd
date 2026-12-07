@@ -47,7 +47,7 @@ extends Node3D
 ## How far its walls are pushed in and out, metres.
 @export var roughness := 0.55
 ## How dark the rock deep in is drawn (0: as outside).
-@export_range(0.0, 1.0) var darkness := 0.4
+@export_range(0.0, 1.0) var darkness := 0.15
 
 const PIECE := 14.0
 ## Where a piece of the walls goes from one level of detail to the next, metres
@@ -80,6 +80,9 @@ var built := false
 @export var surface_paths: Array[NodePath] = [^"../CliffRocks", ^"../Flora", ^"../Understory", ^"../BerryBushes", ^"../CloudSea"]
 @export var deep_under := 11.5
 var deep := false
+## The eye is in the cave (any passage of it). SCRIPT_explorer.gd reads it: under
+## the cloud sea's level in here is not having fallen off the island.
+static var inside := false
 var _gloom_to := 0.0
 var _hint: Label
 var _tick := 0
@@ -479,7 +482,8 @@ func _process(dt: float) -> void:
 	# where the roof closes over (a mouth's own daylight reaches a little way
 	# in), nearly dark in the first rooms, and no light at all far down.
 	var cover := 0.0
-	if _field.cave_inside(p.x, p.y, p.z, 1.5):
+	inside = _field.cave_inside(p.x, p.y, p.z, 1.5)
+	if inside:
 		cover = maxf(_field.height_at(p.x, p.z, p.y) - p.y, 0.0)
 	_gloom_to = lerpf(smoothstep(3.0, 14.0, cover) * 0.9, 1.0, smoothstep(18.0, 60.0, cover))
 	var now := cover > deep_under
@@ -549,6 +553,7 @@ func _walls_in(made: Array, pieces: Array, origin: Vector3, took: int) -> void:
 
 func _exit_tree() -> void:
 	Enviro.gloom = 0.0
+	inside = false
 	if _thread != null:
 		_thread.wait_to_finish()
 		_thread = null

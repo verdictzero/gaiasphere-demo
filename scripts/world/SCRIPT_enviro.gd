@@ -669,7 +669,8 @@ func _apply(dt: float) -> void:
 	_env.fog_density = float(_now["fog"]) * lerpf(1.0, 0.07, smoothstep(70.0, 420.0, cam_y))
 	_env.fog_height_density = float(_now["mist"])
 	_env.fog_sun_scatter = 0.22 * direct
-	_env.background_energy_multiplier = 1.0
+	# (Nor is the sky mirrored in wet rock down there.)
+	_env.background_energy_multiplier = 1.0 - gloom
 
 	# Lightning.
 	var bolts := float(_now["bolts"])

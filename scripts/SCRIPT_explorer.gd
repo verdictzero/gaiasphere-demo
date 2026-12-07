@@ -325,7 +325,8 @@ func _fell_off(delta: float) -> void:
 	var sea := -45.0
 	if _sea != null and _sea.has_method(&"surface_y"):
 		sea = float(_sea.call(&"surface_y"))
-	if flying or global_position.y > sea - 4.0:
+	# (Not down in the cave, which goes far under the sea's level inside the island.)
+	if flying or global_position.y > sea - 4.0 or Cave.inside:
 		_under = 0.0
 		return
 	_under += delta

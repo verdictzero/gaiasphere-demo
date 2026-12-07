@@ -134,7 +134,7 @@ func _process(_dt: float) -> bool:
 			else:
 				var y: float = explorer.global_position.y
 				_check("in the Heart, 165 m down, the player stands on its floor", absf(y - _from.y) < 0.8, "(%.2f over the floor)" % (y - _from.y))
-				_check("out at a way in it is day", float(_lit["way_in_3"]) > 0.12, "(%.3f)" % float(_lit["way_in_3"]))
+				_check("out at a way in it is day", float(_lit["way_in_3"]) > 0.06, "(%.3f)" % float(_lit["way_in_3"]))
 				for spot: Array in TOUR:
 					var dark := float(_lit["%s_dark" % spot[0]])
 					var torch := float(_lit["%s_torch" % spot[0]])
