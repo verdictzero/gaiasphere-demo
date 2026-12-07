@@ -546,6 +546,7 @@ func _lamps() -> void:
 			lamp.distance_fade_length = 20.0
 			lamp.position = at[i] + Vector3.UP * tall[i] * 0.7
 			lamp.set_meta(&"depth", depth)
+			lamp.add_to_group(LightCuller.FADE)      # (put out behind the rock, over a moment)
 			add_child(lamp)
 			n += 1
 
