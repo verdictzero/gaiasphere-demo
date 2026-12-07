@@ -84,6 +84,19 @@ var deep := false
 ## the cloud sea's level in here is not having fallen off the island.
 static var inside := false
 var _gloom_to := 0.0
+var _mouth_y := 0.0          # the first mouth's ground: depth is read from it
+## THE DARK, BY DEPTH (the user: "make the caves have lighting again, but make
+## them darker and darker as you descend"): how much of the sky's light is
+## still there just inside, and how deep (metres under the first mouth) it is
+## all but gone.
+@export_range(0.0, 1.0) var gloom_top := 0.3
+@export_range(0.0, 1.0) var gloom_bottom := 0.97
+@export var gloom_deep := 160.0
+## LAMPS along the passages, a pale cold glow every so many metres, each the
+## fainter the deeper it is, and none past `gloom_deep`.
+@export var lamp_every := 55.0
+@export var lamp_energy := 2.4
+@export var lamp_range := 16.0
 var _hint: Label
 var _tick := 0
 var _box := AABB()           # the cliff block's
@@ -112,12 +125,13 @@ func _ready() -> void:
 	_field.cave_system()
 	_thread = Thread.new()
 	_thread.start(_build_walls.bind(_field.clone(), (path["at"] as PackedVector3Array)[0]))
-	# (The rock round every mouth. And NO LAMPS in it any more: the user, "i want
-	# the player to have to use the flashlight".)
+	# (The rock round every mouth, and the lamps.)
+	_mouth_y = float(path["mouth"])
 	var ways := _field.cave_ways()
 	for k in ways.size():
 		_dress(ways[k], k)
 	_furnish()
+	_lamps()
 	var layer := CanvasLayer.new()
 	layer.layer = 6
 	add_child(layer)
@@ -470,7 +484,7 @@ func _process(dt: float) -> void:
 	if _hint != null:
 		var eye := get_viewport().get_camera_3d()
 		var torch := eye.get_node_or_null(^"Flashlight") as Light3D if eye != null else null
-		_hint.visible = Enviro.gloom > 0.5 and torch != null and not torch.visible and not Inventory.menu_open and not TitleMenu.menu_open
+		_hint.visible = Enviro.gloom > 0.7 and torch != null and not torch.visible and not Inventory.menu_open and not TitleMenu.menu_open
 	_tick += 1
 	if _tick % 10 != 0 or _field == null:
 		return
@@ -478,14 +492,15 @@ func _process(dt: float) -> void:
 	if cam == null:
 		return
 	var p := cam.global_position - global_position
-	# HOW FAR UNDER: in the cave, by how much ground is over the eye. Dim from
-	# where the roof closes over (a mouth's own daylight reaches a little way
-	# in), nearly dark in the first rooms, and no light at all far down.
+	# HOW FAR UNDER: the light starts to go where the roof closes over (a
+	# mouth's own daylight reaches a little way in), and from there it is the
+	# depth that takes it: dim near the top, darker each level down, and all
+	# but black at the bottom.
 	var cover := 0.0
 	inside = _field.cave_inside(p.x, p.y, p.z, 1.5)
 	if inside:
 		cover = maxf(_field.height_at(p.x, p.z, p.y) - p.y, 0.0)
-	_gloom_to = lerpf(smoothstep(3.0, 14.0, cover) * 0.9, 1.0, smoothstep(18.0, 60.0, cover))
+	_gloom_to = smoothstep(3.0, 12.0, cover) * gloom_at(_mouth_y - p.y)
 	var now := cover > deep_under
 	if now == deep:
 		return
@@ -494,6 +509,45 @@ func _process(dt: float) -> void:
 		var n := get_node_or_null(np) as Node3D
 		if n != null:
 			n.visible = not deep
+
+
+## How dark it is in the cave at `depth` metres under the first mouth.
+func gloom_at(depth: float) -> float:
+	return lerpf(gloom_top, gloom_bottom, smoothstep(0.0, gloom_deep, depth))
+
+
+## THE LAMPS: along every passage, one each `lamp_every` metres, up near the
+## roof, fainter the deeper (none where the dark is to be whole).
+func _lamps() -> void:
+	var n := 0
+	for pas: Dictionary in _field.cave_system():
+		var at: PackedVector3Array = pas["at"]
+		var tall: PackedFloat32Array = pas["tall"]
+		var gone := 0.0
+		var next := lamp_every * 0.5
+		for i in range(1, at.size()):
+			gone += at[i].distance_to(at[i - 1])
+			if gone < next:
+				continue
+			next += lamp_every
+			var depth := _mouth_y - at[i].y
+			var dim := 1.0 - smoothstep(0.0, gloom_deep, depth)
+			if dim < 0.08 or tall[i] < 1.5:
+				continue
+			var lamp := OmniLight3D.new()
+			lamp.name = "CaveLamp%d" % n
+			lamp.light_color = Color(0.62, 0.78, 1.0)
+			lamp.light_energy = lamp_energy * dim
+			lamp.omni_range = lamp_range
+			lamp.omni_attenuation = 1.2
+			lamp.shadow_enabled = false
+			lamp.distance_fade_enabled = true
+			lamp.distance_fade_begin = 70.0
+			lamp.distance_fade_length = 20.0
+			lamp.position = at[i] + Vector3.UP * tall[i] * 0.7
+			lamp.set_meta(&"depth", depth)
+			add_child(lamp)
+			n += 1
 
 
 func _build_walls(field: IslandField, origin: Vector3) -> void:
