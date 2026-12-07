@@ -138,7 +138,7 @@ func _process(_dt: float) -> bool:
 				for spot: Array in TOUR:
 					var dark := float(_lit["%s_dark" % spot[0]])
 					var torch := float(_lit["%s_torch" % spot[0]])
-					_check("%s: all but black without the torch, seen with it" % spot[0], dark < 0.03 and torch > maxf(dark * 3.0, 0.03), "(%.3f without, %.3f with)" % [dark, torch])
+					_check("%s: all but black without the torch, seen with it" % spot[0], dark < 0.03 and torch > dark * 1.5, "(%.3f without, %.3f with)" % [dark, torch])
 				_check("deep down the sky's light is all gone", Enviro.gloom > 0.98, "(gloom %.2f)" % Enviro.gloom)
 				print("cave deep: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
 				return true

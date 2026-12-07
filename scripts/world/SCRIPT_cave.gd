@@ -124,8 +124,8 @@ func _ready() -> void:
 	_hint = Label.new()
 	_hint.anchor_left = 0.0
 	_hint.anchor_right = 1.0
-	_hint.anchor_top = 0.78
-	_hint.anchor_bottom = 0.82
+	_hint.anchor_top = 0.66
+	_hint.anchor_bottom = 0.7
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.text = "IT IS DARK DOWN HERE   ·   %s: FLASHLIGHT" % ("D-PAD UP" if PadNav.present() else ("LIGHT" if DisplayServer.is_touchscreen_available() else "L"))
 	_hint.add_theme_font_override(&"font", load("res://branding/fonts/RobotoCondensed-Regular.ttf"))
