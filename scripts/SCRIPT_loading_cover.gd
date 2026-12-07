@@ -41,7 +41,7 @@ const SAYS := {
 	"planting_more": "Spawning vegetation [-2-]",
 	"ground": "Reticulating splines",
 	"warming": "Finalizing ontological state",
-	"cave": "Excavating subterranean topology",
+	"cave": "Generating cave system",
 }
 
 ## VERBOSE LOADING IN THE TERMINAL (the user: "give me extra verbose loading
@@ -86,6 +86,8 @@ var _stage: Node3D
 var _warm_frames := 0
 var _quiet := 0
 var _built_was := 0
+var _cave_from := -1          # when the wait for the cave's walls began, ms
+var _cave_said := false
 var _cave_wait := 300.0      # the longest the cover is held for the cave's walls, seconds
 var _detail: String = SAYS["reading_island"]
 var _since := 0.0
@@ -324,9 +326,20 @@ func _process(delta: float) -> void:
 			# to before they were in, it was a hole with nothing in it.
 			var cave := get_parent().get_node_or_null(^"Cave") if get_parent() != null else null
 			if cave != null and cave.get(&"_thread") != null and not bool(cave.get(&"built")) and _cave_wait > 0.0:
+				# (Said in the terminal too, the user: "add a verbose step to the world
+				# loading language that says generating cave system".)
+				if _cave_from < 0:
+					_cave_from = Time.get_ticks_msec()
+					log_line("generating cave system: its walls are being made (the first time only: they are kept on disk after)")
 				_cave_wait -= delta
 				_detail = SAYS["cave"]
 				return
+			if cave != null and not _cave_said:
+				_cave_said = true
+				if _cave_from >= 0:
+					log_line("generating cave system: done, %.1f s" % (float(Time.get_ticks_msec() - _cave_from) / 1000.0))
+				else:
+					log_line("generating cave system: nothing to wait for (its walls were read from disk)")
 			if (_warm_frames >= 12 and _quiet >= 10) or _left <= 0.0:
 				_say("[loading] first times got over in %d frames, %.1f s" % [_warm_frames, warm_timeout - _left])
 				_stage.queue_free()
