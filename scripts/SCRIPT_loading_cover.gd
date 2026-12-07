@@ -41,6 +41,7 @@ const SAYS := {
 	"planting_more": "Spawning vegetation [-2-]",
 	"ground": "Reticulating splines",
 	"warming": "Finalizing ontological state",
+	"cave": "Excavating subterranean topology",
 }
 
 ## VERBOSE LOADING IN THE TERMINAL (the user: "give me extra verbose loading
@@ -85,6 +86,7 @@ var _stage: Node3D
 var _warm_frames := 0
 var _quiet := 0
 var _built_was := 0
+var _cave_wait := 300.0      # the longest the cover is held for the cave's walls, seconds
 var _detail: String = SAYS["reading_island"]
 var _since := 0.0
 
@@ -316,6 +318,15 @@ func _process(delta: float) -> void:
 			_quiet = 0 if built != _built_was else _quiet + 1
 			_built_was = built
 			# Held until nothing new has been built for a while (and a dozen frames at least).
+			# AND UNTIL THE CAVE'S WALLS ARE IN. They are made on a thread, most of
+			# a minute the first time now that it goes 165 m down (kept on disk
+			# after), and a mouth is a short walk from where the game starts: come
+			# to before they were in, it was a hole with nothing in it.
+			var cave := get_parent().get_node_or_null(^"Cave") if get_parent() != null else null
+			if cave != null and cave.get(&"_thread") != null and not bool(cave.get(&"built")) and _cave_wait > 0.0:
+				_cave_wait -= delta
+				_detail = SAYS["cave"]
+				return
 			if (_warm_frames >= 12 and _quiet >= 10) or _left <= 0.0:
 				_say("[loading] first times got over in %d frames, %.1f s" % [_warm_frames, warm_timeout - _left])
 				_stage.queue_free()

@@ -1,7 +1,7 @@
 extends SceneTree
 
-# GAZEBOTANIUM ON THE LAKE'S FLOOR: from the start (which is at the wreck, by the
-# lake), how many clusters stand in reach and that none stands out of the water;
+# GAZEBOTANIUM IN THE CAVE: stood in the Cathedral, 80 m down, how many clusters
+# stand in reach and that none stands out of the cave;
 # one mined with the pickaxe's blows, all of it gone (rock and all) and its
 # chunks gathered; and it standing there again three days on.
 #
@@ -34,21 +34,22 @@ func _process(_d: float) -> bool:
 	var crystals: Gazebotanium = _scene.get_node("Gazebotanium")
 	var bag: Inventory = _scene.get_node("Inventory")
 	var enviro := _scene.get_node("Enviro")
-	var water := _scene.get_node("RiverWater")
+	var field: IslandField = _scene.get_node("GaiaSphere").call(&"get_field")
+	var off: Vector3 = (_scene.get_node("Cave") as Node3D).position
 	_step += 1
 	if _step == 5:
 		enviro.set("advance", false)
 		enviro.set("hour", 10.0)
 		ex.set("flying", true)
+		ex.global_position = field.cave_point(310, -30, 78) + off
 	if _step == 400:
 		var all := _clusters(crystals)
 		var dry := 0
 		for entry: Dictionary in all:
 			var bed: Vector3 = entry["at"]
-			var level := float(water.call(&"world_level_at", bed))
-			if is_nan(level) or level - bed.y < 0.0:
+			if not field.cave_inside(bed.x - off.x, bed.y - off.y, bed.z - off.z, 1.0):
 				dry += 1
-		print("gazebotanium: %s  %d clusters on the lake's floor within %.0f m; %d of them out of the water" % ["ok" if all.size() > 3 and dry == 0 else "FAIL", all.size(), crystals.view_range, dry])
+		print("gazebotanium: %s  %d clusters in the cave within %.0f m of the Cathedral; %d of them out of it" % ["ok" if all.size() > 3 and dry == 0 else "FAIL", all.size(), crystals.view_range, dry])
 		if all.is_empty():
 			return true
 		var nearest: Dictionary = all[0]
