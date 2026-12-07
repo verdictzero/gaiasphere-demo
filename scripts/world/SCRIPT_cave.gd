@@ -807,6 +807,66 @@ func _furnish() -> void:
 					continue
 				best = minf(best, Vector2(at[i].x - p.x, at[i].z - p.z).length())
 		return best
+	# WHERE THE ROCK REALLY IS (the user: "we've still got some stray rock shards
+	# standing alone / not touching a wall / floating in the caves"). A thing was
+	# stood by its own passage's width and height at its own step, as if that
+	# passage were alone: but passages run into each other, into rooms, over and
+	# under each other, and the wall, the roof or the floor it was stood against
+	# was then not there. So the cave's own shape is asked (the same sum the
+	# walls are made by, `_walls`, before their roughness): every piece of every
+	# passage, and how far a point is into the rock (under 0: in the air).
+	var pieces_all: Array = []
+	for pas: Dictionary in sys:
+		var at: PackedVector3Array = pas["at"]
+		var wide: PackedFloat32Array = pas["wide"]
+		var tall: PackedFloat32Array = pas["tall"]
+		for i in at.size() - 1:
+			pieces_all.append([at[i], at[i + 1] - at[i], wide[i], wide[i + 1], tall[i], tall[i + 1]])
+	# (The pieces near a place: only they are asked.)
+	var pieces_by := func(p: Vector3, within: float) -> Array:
+		var near: Array = []
+		for s: Array in pieces_all:
+			var a: Vector3 = s[0]
+			if absf(a.x - p.x) < within + float(s[2]) and absf(a.z - p.z) < within + float(s[2]) and absf(a.y - p.y) < 45.0:
+				near.append(s)
+		return near
+	var rock_at := func(p: Vector3, segs: Array) -> float:
+		var best := 9.0
+		for s: Array in segs:
+			var a: Vector3 = s[0]
+			var ab: Vector3 = s[1]
+			var t := clampf(((p.x - a.x) * ab.x + (p.z - a.z) * ab.z) / maxf(ab.x * ab.x + ab.z * ab.z, 1e-6), 0.0, 1.0)
+			var half := lerpf(s[2], s[3], t)
+			var high := lerpf(s[4], s[5], t)
+			if half < 0.05 or high < 0.05:
+				continue            # (a passage pinched shut: no air, and no sum to do)
+			var cy := a.y + ab.y * t
+			var dx := p.x - a.x - ab.x * t
+			var dz := p.z - a.z - ab.z * t
+			var ry := high * 0.55
+			var dy := (p.y - cy - high * 0.45) / ry
+			best = minf(best, maxf((sqrt((dx * dx + dz * dz) / (half * half) + dy * dy) - 1.0) * minf(half, ry), cy - p.y))
+		return best
+	# How far from a point in the air, one way, to the rock (under 0: the point is
+	# in the rock already, or there is none that way within `far`).
+	var to_rock := func(p: Vector3, dir: Vector3, far: float, segs: Array) -> float:
+		if float(rock_at.call(p, segs)) >= 0.0:
+			return -1.0
+		var d := 0.0
+		while d < far:
+			d += 0.5
+			if float(rock_at.call(p + dir * d, segs)) >= 0.0:
+				var lo := d - 0.5
+				var hi := d
+				for k in 4:
+					var mid := (lo + hi) * 0.5
+					if float(rock_at.call(p + dir * mid, segs)) >= 0.0:
+						hi = mid
+					else:
+						lo = mid
+				return hi
+		return -1.0
+	var left_out := 0
 	for n in sys.size():
 		var pas: Dictionary = sys[n]
 		var at: PackedVector3Array = pas["at"]
@@ -832,6 +892,7 @@ func _furnish() -> void:
 			var high := tall[i]
 			var side := -1.0 if rng.randf() < 0.5 else 1.0
 			var roll := rng.randf()
+			var segs: Array = pieces_by.call(at[i], 14.0)
 			var kind := 0
 			var t := Transform3D()
 			var foot := 0.0
@@ -853,18 +914,38 @@ func _furnish() -> void:
 					# (As it is made: its broad root up, in the roof, its point down. It
 					# was turned over once, and hung by its tip.)
 					b = b * Basis(Vector3(1, 0, 0), rng.randf_range(-0.25, 0.25))
-				b = b.scaled_local(Vector3(sc, sc * rng.randf_range(0.9, 1.3), sc))
+				var stretch := rng.randf_range(0.9, 1.3)
+				b = b.scaled_local(Vector3(sc, sc * stretch, sc))
 				var c := at[i] + r * side * half * rng.randf_range(0.0, 0.75) + f * rng.randf_range(-0.5, 0.5)
-				# (Its middle up in the roof: about half of it hangs below.)
-				c.y = at[i].y + high * (0.92 if absf((c - at[i]).dot(r)) < half * 0.4 else 0.8) - box.size.y * sc * rng.randf_range(0.0, 0.15)
-				foot = c.y - box.size.y * sc * 0.5
-				top = c.y + box.size.y * sc * 0.5
+				# ITS ROOT IN THE ROOF THAT IS THERE: the roof is found over its middle
+				# and over its root's four sides, and its top is put over the highest
+				# of them, so no side of its root shows under the roof.
+				var reach := maxf(box.size.x, box.size.z) * sc * 0.3
+				var roof_y := -INF
+				for off: Vector3 in [Vector3.ZERO, r * reach, -r * reach, f * reach, -f * reach]:
+					var from := Vector3(c.x + off.x, at[i].y + 1.0, c.z + off.z)
+					var up: float = to_rock.call(from, Vector3.UP, 40.0, segs)
+					if up >= 0.0:
+						roof_y = maxf(roof_y, from.y + up)
+				if roof_y == -INF:
+					left_out += 1
+					continue
+				var long := box.size.y * sc * stretch
+				top = roof_y + 0.5 + long * 0.12
+				foot = top - long
+				c.y = (top + foot) * 0.5
 				if foot < at[i].y + 2.35:
 					continue                # (not over a head)
+				# (And its top is IN rock: not up a chimney over its middle, with roof
+				# only to its sides; not through a thin floor into the passage above.)
+				if float(rock_at.call(Vector3(c.x, top - 0.1, c.z), segs)) < 0.3:
+					left_out += 1
+					continue
 				t = Transform3D(b, c - b * box.get_center())
 			elif room and roll < 0.42:
 				# IN THE WAY: a block or a slab stood on the room's floor, off to a side.
-				kind = [0, 0, 3, 1, 2][rng.randi() % 5]
+				# (Not the buttresses: stood alone they are shards.)
+				kind = [0, 0, 3][rng.randi() % 3]
 				var mesh: ArrayMesh = meshes[kind]
 				if mesh == null:
 					continue
@@ -875,9 +956,17 @@ func _furnish() -> void:
 				var b := (Basis(Vector3(1, 0, 0), rng.randf_range(-0.3, 0.3)) * Basis(Vector3.UP, rng.randf() * TAU)).scaled_local(Vector3(sc, sc * squat, sc))
 				flat = want * 0.5
 				var c := at[i] + r * side * half * rng.randf_range(0.35, 0.8) + f * rng.randf_range(-1.0, 1.0)
-				var tall_is := minf(box.size.y * sc * squat, high * 0.75)
-				c.y = at[i].y + tall_is * rng.randf_range(0.18, 0.4)
-				foot = at[i].y
+				var tall_is := box.size.y * sc * squat
+				# (On the floor that is there under it.)
+				var down: float = to_rock.call(Vector3(c.x, at[i].y + 1.0, c.z), Vector3.DOWN, 30.0, segs)
+				if down < 0.0:
+					left_out += 1
+					continue
+				var floor_y := at[i].y + 1.0 - down
+				# (A quarter of it and more in the floor, whatever its height: a flat
+				# one put by its middle's height stood a hand over the ground.)
+				c.y = floor_y + tall_is * (0.5 - rng.randf_range(0.25, 0.45))
+				foot = floor_y
 				top = c.y + box.size.y * sc * squat * 0.5
 				t = Transform3D(b, c - b * box.get_center())
 			else:
@@ -897,14 +986,25 @@ func _furnish() -> void:
 					girth = half * 1.6
 				var b := (Basis(Vector3(0, 0, 1), rng.randf_range(-0.22, 0.22)) * Basis(Vector3.UP, rng.randf() * TAU)).scaled_local(Vector3(sc, sc * rng.randf_range(0.9, 1.2), sc))
 				flat = girth * 0.42
-				# (Out of the wall by a part of the passage's width.)
-				var out := minf(half * rng.randf_range(0.15, 0.5 if room else 0.38), girth * 0.6)
-				var c := at[i] + r * side * (half + flat - out) + f * rng.randf_range(-0.6, 0.6)
+				var c := at[i] + f * rng.randf_range(-0.6, 0.6)
 				# (A column narrows downward, to a point: that whole narrow end is in
 				# the floor, so it stands on its girth and not on its tip.)
 				c.y = at[i].y + (box.size.y * sc * (0.5 - COLUMN_SUNK) if column else high * rng.randf_range(0.15, 0.6))
 				foot = c.y - box.size.y * sc * 0.5
 				top = c.y + box.size.y * sc * 0.5
+				# THE WALL THAT IS THERE: looked for out from the passage's middle, at
+				# the height the cave is widest within the thing's own. None within
+				# reach (the passage opens into another there): left out. Its middle
+				# is put INSIDE that wall, by a part of its thinner way, so the half
+				# of it that shows stands out of the rock and none of it stands free.
+				var from := Vector3(c.x, clampf(at[i].y + high * 0.45, maxf(foot, at[i].y + 0.3), top), c.z)
+				var wall: float = to_rock.call(from, r * side, half * 1.6 + 3.0, segs)
+				if wall < 0.0:
+					left_out += 1
+					continue
+				var thin := minf(box.size.x, box.size.z) * sc * 0.5
+				c += r * side * (wall + 0.3 + thin * rng.randf_range(0.0, 0.45))
+				half = wall
 				t = Transform3D(b, c - b * box.get_center())
 			# KEPT OFF THE WAY THROUGH: pushed back from the nearest passage's middle
 			# until it is clear of it; left out if that takes it out of sight.
@@ -919,7 +1019,7 @@ func _furnish() -> void:
 					var push := r * side * (flat + FURNISH_CLEAR - near + 0.1)
 					c += push
 					t.origin += push
-				if not ok or absf((c - at[i]).dot(r)) > half + flat * 0.75:
+				if not ok or absf((c - at[i]).dot(r)) > half + flat * 0.75 + 0.6:
 					continue
 			var world_at := t * (meshes[kind] as ArrayMesh).get_aabb().get_center()
 			var dark := 1.0
@@ -941,23 +1041,6 @@ func _furnish() -> void:
 	var drip_from := meshes.size()
 	for k in 4:
 		meshes.append(_dripstone(_field.world_seed ^ (0xD21B + k * 977)))
-	# The floor and the roof over a point: of every passage it is inside, flat.
-	var span_at := func(p: Vector3) -> Vector2:
-		var lo := INF
-		var hi := -INF
-		for pas: Dictionary in sys:
-			var at: PackedVector3Array = pas["at"]
-			var wide: PackedFloat32Array = pas["wide"]
-			var tall: PackedFloat32Array = pas["tall"]
-			for i in at.size():
-				if absf(at[i].y - p.y) > 16.0:
-					continue
-				var d := Vector2(at[i].x - p.x, at[i].z - p.z).length() / wide[i]
-				if d >= 0.97:
-					continue
-				lo = minf(lo, at[i].y)
-				hi = maxf(hi, at[i].y + tall[i] * (0.45 + 0.55 * sqrt(1.0 - d * d)))
-		return Vector2(lo, hi)
 	var drips := 0
 	var stumps: Array = []       # [middle, radius, height] of the stalagmites that are solid
 	for n in sys.size():
@@ -980,12 +1063,16 @@ func _furnish() -> void:
 			var heart := at[i] + r * rng.randf_range(-0.8, 0.8) * wide[i] + f * rng.randf_range(-0.5, 0.5)
 			var dark := 1.0 if n > 0 else smoothstep(-1.0, 9.0, along[i] - under)
 			var key := [drip_from + rng.randi() % 4, n, int(gone / 26.0)]
+			var near_here: Array = pieces_by.call(heart, 10.0)
 			for k in rng.randi_range(3, 8):
 				var p := heart + Vector3(rng.randf_range(-1.0, 1.0), 0.0, rng.randf_range(-1.0, 1.0)) * minf(1.0 + wide[i] * 0.22, 2.4)
 				p.y = at[i].y + 1.0
-				var span: Vector2 = span_at.call(p)
-				if span.y - span.x < 1.6:
+				# (The roof and the floor that are there, over and under it.)
+				var up_to: float = to_rock.call(p, Vector3.UP, 40.0, near_here)
+				var down_to: float = to_rock.call(p, Vector3.DOWN, 30.0, near_here)
+				if up_to < 0.0 or down_to < 0.0 or up_to + down_to < 1.6:
 					continue                # (not in the cave there, or no room)
+				var span := Vector2(p.y - down_to, p.y + up_to)
 				var room := span.y - span.x
 				var low := smoothstep(LOW_FROM, LOW_FULL, mouth_y - span.x)
 				key[0] = drip_from + rng.randi() % 4
@@ -1002,14 +1089,14 @@ func _furnish() -> void:
 						long = minf(long, room - 2.4)
 					if long < 0.25:
 						continue
-					var root := Vector3(p.x, span.y + 0.45, p.z)
-					(batches[key] as Array).append([Transform3D(turn.scaled_local(Vector3(girth * 2.0, long + 0.45, girth * 2.0)), root), Color(dark, low, 0.0, 0.0)])
+					var root := Vector3(p.x, span.y + 0.8, p.z)
+					(batches[key] as Array).append([Transform3D(turn.scaled_local(Vector3(girth * 2.0, long + 0.8, girth * 2.0)), root), Color(dark, low, 0.0, 0.0)])
 					drips += 1
 				if (not hangs or rng.randf() < 0.3) and not in_way:
 					var up := long * rng.randf_range(0.4, 0.9) if hangs else long * 0.8
 					var fat := girth * rng.randf_range(1.2, 1.8)
-					var root := Vector3(p.x, span.x - 0.15, p.z)
-					var stood := (turn * Basis(Vector3(1, 0, 0), PI)).scaled_local(Vector3(fat * 2.0, up + 0.15, fat * 2.0))
+					var root := Vector3(p.x, span.x - 0.3, p.z)
+					var stood := (turn * Basis(Vector3(1, 0, 0), PI)).scaled_local(Vector3(fat * 2.0, up + 0.3, fat * 2.0))
 					(batches[key] as Array).append([Transform3D(stood, root), Color(dark, low, 0.0, 0.0)])
 					drips += 1
 					if up > 0.55:
@@ -1076,7 +1163,7 @@ func _furnish() -> void:
 	add_child(body)
 	furnished = solid.size()
 	dripstones = drips
-	print("[cave] %d cliff models stood in it and %d stalactites and stalagmites, in %d batches" % [furnished, drips, batches.size()])
+	print("[cave] %d cliff models stood in it and %d stalactites and stalagmites, in %d batches (%d left out: no wall, roof or floor where they would have stood)" % [furnished, drips, batches.size(), left_out])
 
 
 ## A STALACTITE, made: a unit long, hanging from the origin down to y = -1, a
