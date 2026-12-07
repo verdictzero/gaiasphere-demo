@@ -82,21 +82,27 @@ func _process(_d: float) -> bool:
 			_wait = 240
 		2:
 			_check("the screen shut: its lid is down again, and it is still found", not _crate.open and _crate.found and _lid_of_crate() < -80.0, "(lid at %.0f)" % _lid_of_crate())
-			# The other button with a full bag: it stays.
+			# The other button on it with the tool still in it: it stays.
+			_other_button()
+			_check("the other button on it with something in it: it stays, with what it holds, and that is said", not _crate.taken and _crate.has_loot()
+					and Time.get_ticks_msec() < _power.not_empty_until and not Inventory.menu_open and _bag.count_of("multitool") == 0)
+			_crate.slots[0] = null
 			for i in Inventory.BAG:
 				_bag.slots[i] = ["stone", Inventory.STACK]
 			_other_button()
-			_check("the other button with a full bag: it stays, with what it holds, and that is said", not _crate.taken and _crate.has_loot()
-					and Time.get_ticks_msec() < _power.no_room_until and not Inventory.menu_open)
+			_check("empty, with a full bag: it stays, and that is said", not _crate.taken and Time.get_ticks_msec() < _power.no_room_until)
 			for i in Inventory.BAG:
 				_bag.slots[i] = null
 			_other_button()
-			_check("the other button with room: taken up, its screen never up", _crate.taken and not Inventory.menu_open and not Inventory.looting
-					and _bag.count_of("multitool") == 1 and _bag.count_of("univ_cargo") == 1)
+			_check("empty, with room: taken up, its screen never up", _crate.taken and not Inventory.menu_open and not Inventory.looting
+					and _bag.count_of("univ_cargo") == 1)
 			_check("that button was the chest's (the hand's blade stands aside)", Engine.get_process_frames() - Power.alt_frame <= 1)
 			# A storage box set down, with things in it.
 			_box = _power.set_down("univ_box", Transform3D(Basis(), Vector3(30, 0, 0)))
 			_box.slots[0] = ["berry", 7]
+			# (The crate just taken is in the hand's slot, a thing to be set down:
+			# the other button is the chest's with nothing of that kind in hand.)
+			_bag.selected = 5
 			_look(Vector3(30, 1.2, 2.6))
 			_wait = 4
 		3:
@@ -109,17 +115,21 @@ func _process(_d: float) -> bool:
 			_wait = 240
 		5:
 			_check("the screen shut: its lid is down", not _box.open and _box.lid.rotation.z < deg_to_rad(-80.0), "(lid at %.0f)" % rad_to_deg(_box.lid.rotation.z))
+			_other_button()
+			_check("the other button on it with something in it: it stays, with what it holds", _power.devices.size() == 1 and _box.slots[0] != null
+					and _bag.count_of("berry") == 0 and Time.get_ticks_msec() < _power.not_empty_until)
+			_check("nor is it moved", _power.move_at(from, dir) and _power.get(&"_moving") == null)
+			_box.slots[0] = null
 			for i in Inventory.BAG:
 				if _bag.slots[i] == null:
 					_bag.slots[i] = ["stone", Inventory.STACK]
 			_other_button()
-			_check("the other button with a full bag: it stays", _power.devices.size() == 1 and _box.slots[0] != null)
+			_check("empty, with a full bag: it stays", _power.devices.size() == 1)
 			for i in Inventory.BAG:
 				if _bag.slots[i] != null and String(_bag.slots[i][0]) == "stone":
 					_bag.slots[i] = null
 			_other_button()
-			_check("the other button with room: taken up, what was in it and itself, its screen never up", _power.devices.is_empty() and not Inventory.menu_open
-					and _bag.count_of("berry") == 7 and _bag.count_of("univ_box") == 1)
+			_check("empty, with room: taken up, its screen never up", _power.devices.is_empty() and not Inventory.menu_open and _bag.count_of("univ_box") == 1)
 			_other_button()
 			_check("the other button on nothing: nothing", _power.devices.is_empty() and _bag.count_of("univ_box") == 1)
 			print("chest: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))

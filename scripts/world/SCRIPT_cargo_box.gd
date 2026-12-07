@@ -14,8 +14,8 @@ extends StaticBody3D
 #
 # AND IT CAN BE TAKEN AWAY (the user: "make the found cargo containers
 # 'mine-able' / re-usable by the player, takeing up one inventory slot"): struck
-# with the hammer (`strike`, from SCRIPT_sword_play.gd), what is in it goes to
-# the bag and the box itself after it, as ONE THING IN ONE SLOT (the power
+# with the other button, once it has been emptied (only an empty chest is
+# moved), the box itself goes to the bag, as ONE THING IN ONE SLOT (the power
 # kit's "univ_cargo": set down again anywhere, it is a box to keep things in).
 # If the bag has not the room for all of that, the box stays where it lies with
 # what is left. Once taken it is gone from where it fell, and stays gone
@@ -149,7 +149,7 @@ func _process(delta: float) -> void:
 	var shown := cam != null and can_use(cam.global_position, -cam.global_basis.z) and not Inventory.menu_open and not TitleMenu.menu_open
 	_prompt.visible = shown
 	if shown:
-		_prompt.text = "%s   ·   %s: PICK UP" % [use_label(), Power.other_button()]
+		_prompt.text = use_label() if has_loot() else "%s   ·   %s: PICK UP" % [use_label(), Power.other_button()]
 
 
 ## Looked at from near enough.
@@ -196,15 +196,13 @@ func show_loot() -> void:
 		_swing()
 
 
-## STRUCK WITH THE HAMMER: emptied into the bag, then taken up itself. True if
-## the blow was on it (whether or not there was room to take it).
+## STRUCK WITH THE HAMMER (or the other button on it: Power.take_chest): taken
+## up, IF IT IS EMPTY (the user: "chests should only be able to be moved when
+## empty") and the bag has a slot for it. True if the blow was on it, whether
+## or not it was taken.
 func strike(from: Vector3, dir: Vector3) -> bool:
 	if taken or _bag == null or not can_use(from, dir):
 		return false
-	for i in slots.size():
-		if slots[i] != null:
-			var over := int(_bag.add(String(slots[i][0]), int(slots[i][1])))
-			slots[i] = [slots[i][0], over] if over > 0 else null
 	if has_loot() or int(_bag.add(AS_ITEM, 1)) > 0:
 		return true
 	MechDebris.burst(get_parent(), global_position + Vector3(0, MADE.y * size * 0.5, 0), 10, 4.0)

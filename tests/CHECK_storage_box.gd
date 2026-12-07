@@ -4,7 +4,7 @@ extends SceneTree
 # stuff"). It can be made from what the recipe says; set down, it has its slots
 # and no ports; used, its lid goes back and the loot screen comes up with its
 # slots over the bag's; what is put in it is in it, is kept over a save, and
-# comes back to the bag when the box is taken down.
+# the box is taken down only once it has been emptied.
 #
 #   godot --headless --path . --script res://tests/CHECK_storage_box.gd
 
@@ -74,9 +74,13 @@ func _process(_d: float) -> bool:
 					and String(_box.slots[0][0]) == "stone" and int(_box.slots[0][1]) == 40 and _box.slots[5] != null and int(_box.slots[5][1]) == 7)
 			_wait = 3
 		3:
-			_check("taken down", _power.strike(Vector3(0, 1.2, 2.6), Vector3(0, -0.25, -1).normalized()))
-			_check("what was in it is in the bag, and the box with it", _bag.count_of("stone") >= 40 and _bag.count_of("berry") == 7 and _bag.count_of("univ_box") == 1
-					and _power.devices.is_empty(), "(%d stone, %d berries, %d box)" % [_bag.count_of("stone"), _bag.count_of("berry"), _bag.count_of("univ_box")])
+			var from := Vector3(0, 1.2, 2.6)
+			var dir := Vector3(0, -0.25, -1).normalized()
+			_check("struck with things in it: it stays, with them (a chest is only moved empty)", _power.strike(from, dir) and _power.devices.size() == 1
+					and _box.slots[0] != null and _bag.count_of("berry") == 0)
+			for i in _box.slots.size():
+				_box.slots[i] = null
+			_check("emptied and struck: taken down, the box in the bag", _power.strike(from, dir) and _bag.count_of("univ_box") == 1 and _power.devices.is_empty())
 			print("storage box: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
 			quit(0 if _fails == 0 else 1)
 			return true

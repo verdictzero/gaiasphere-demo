@@ -1629,11 +1629,22 @@ func chest_at(from: Vector3, dir: Vector3) -> bool:
 	return dev != null and BOXES.has(dev.kind)
 
 
-## THE CHEST LOOKED AT, TAKEN UP: what is in it goes to the bag and the chest
-## after it, one thing in one slot. Without the room in the bag for all of that
-## it stays, with what is left, and that is said (`no_room_until`). True if it
-## was taken.
+## THE CHEST LOOKED AT, TAKEN UP, IF IT IS EMPTY: one thing in one slot of the
+## bag. With anything in it, it stays (`not_empty_until`: that is said), and so
+## it does without a slot in the bag for it (`no_room_until`). True if it was
+## taken.
 var no_room_until := 0
+var not_empty_until := 0
+
+
+## Is this a box with anything in it?
+func box_holds(dev: Dev) -> bool:
+	if dev == null or not BOXES.has(dev.kind):
+		return false
+	for stack: Variant in dev.slots:
+		if stack != null:
+			return true
+	return false
 
 
 func take_chest(from: Vector3, dir: Vector3) -> bool:
@@ -1641,14 +1652,15 @@ func take_chest(from: Vector3, dir: Vector3) -> bool:
 		return false
 	for crate: Node in get_tree().get_nodes_in_group(CargoBox.GROUP):
 		if bool(crate.call(&"can_use", from, dir)):
+			if bool(crate.call(&"has_loot")):
+				not_empty_until = Time.get_ticks_msec() + 2500
+				return false
 			crate.call(&"strike", from, dir)
 			if not bool(crate.get(&"taken")):
 				no_room_until = Time.get_ticks_msec() + 2500
 			return bool(crate.get(&"taken"))
 	var before := devices.size()
 	_strike(from, dir, reach)
-	if devices.size() == before:
-		no_room_until = Time.get_ticks_msec() + 2500
 	return devices.size() < before
 
 
@@ -1703,6 +1715,10 @@ func move_at(from: Vector3, dir: Vector3) -> bool:
 	if not hit.is_empty():
 		var dev := _device_of(hit["collider"])
 		if dev != null:
+			# (Nor is a box with anything in it moved.)
+			if box_holds(dev):
+				not_empty_until = Time.get_ticks_msec() + 2500
+				return true
 			_start_move(dev)
 			return true
 	var building := get_node_or_null(^"../Building")
@@ -1860,19 +1876,15 @@ func _strike(from: Vector3, dir: Vector3, far: float) -> bool:
 	var dev := _device_of(hit["collider"])
 	if dev == null:
 		return false
-	# (A storage box taken down: what is in it goes to the bag. If the bag has
-	# not the room for all of it, the box stays, with what is left.)
+	# A STORAGE BOX IS TAKEN DOWN ONLY EMPTY (the user: "chests should only be
+	# able to be moved when empty"): with anything in it, it stays, and that is
+	# said. Nor is it taken down if there is no slot for the box itself.
 	if BOXES.has(dev.kind) and _bag != null:
-		var left := false
-		for i in dev.slots.size():
-			if dev.slots[i] != null:
-				var over := int(_bag.add(String(dev.slots[i][0]), int(dev.slots[i][1])))
-				dev.slots[i] = [dev.slots[i][0], over] if over > 0 else null
-				left = left or over > 0
-		if left:
+		if box_holds(dev):
+			not_empty_until = Time.get_ticks_msec() + 2500
 			return true
-		# (Nor is it taken down if there is no slot for the box itself.)
 		if int(_bag.add(String(dev["kind"]), 1)) > 0:
+			no_room_until = Time.get_ticks_msec() + 2500
 			return true
 	elif _bag != null:
 		_bag.add(String(dev["kind"]), 1)
@@ -3053,7 +3065,9 @@ func _say() -> void:
 	if text == "" and cam != null and not _menus() and not carrying() and holding() == "" and _moving == null:
 		var hit := _ray(cam.global_position, -cam.global_basis.z, reach)
 		var looked: Dev = _device_of(hit["collider"]) if not hit.is_empty() else null
-		if looked != null and BOXES.has(looked.kind):
+		if box_holds(looked):
+			text = "EMPTY IT TO PICK IT UP OR MOVE IT"
+		elif looked != null and BOXES.has(looked.kind):
 			text = "%s: PICK UP   ·   %s: MOVE THE %s" % [other_button(), "RIGHT STICK" if PadNav.present() else ("MOVE" if DisplayServer.is_touchscreen_available() else "H"), String(KINDS[looked.kind]["name"])]
 		elif looked != null:
 			text = "%s: MOVE THE %s" % ["RIGHT STICK" if PadNav.present() else ("MOVE" if DisplayServer.is_touchscreen_available() else "H"), String(KINDS[looked.kind]["name"])]
@@ -3064,7 +3078,9 @@ func _say() -> void:
 	if cam == null or _menus():
 		_show_ghost_plug(Transform3D.IDENTITY, false)
 	if Time.get_ticks_msec() < no_room_until and not _menus():
-		text = "NO ROOM IN THE BAG FOR IT AND WHAT IS IN IT"
+		text = "NO ROOM IN THE BAG FOR IT"
+	if Time.get_ticks_msec() < not_empty_until and not _menus():
+		text = "EMPTY IT FIRST: A CHEST IS ONLY MOVED EMPTY"
 	_mark_line(picked)
 	_hint.text = text
 	_hint.visible = text != ""
