@@ -635,9 +635,9 @@ func _apply(dt: float) -> void:
 	horizon = horizon.lerp(zenith * 1.5, overcast * 0.65)
 	# ... and the whole sky behind the cloud is as dark as the cloud: thick cloud
 	# takes the light out of all of it.
-	var gloom := lerpf(1.0, 0.6, overcast * dim)
-	zenith *= gloom
-	horizon *= gloom
+	var overcast_dim := lerpf(1.0, 0.6, overcast * dim)
+	zenith *= overcast_dim
+	horizon *= overcast_dim
 	# The look: a cold green-grey cast over whatever the hour gives.
 	var cast := Color(0.84, 0.98, 1.0).lerp(Color.WHITE, 1.0 - spooky)
 	zenith *= cast
