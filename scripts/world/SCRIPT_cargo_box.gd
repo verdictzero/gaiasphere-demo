@@ -45,6 +45,9 @@ const FOOT := 1.1
 var place := Vector3.ZERO
 var yaw := 0.0
 var open := false
+## It has been opened once (its lamp no longer calls to be found).
+var found := false
+var _up := false             # its loot screen is up
 ## Knocked loose and carried off: nothing lies here any more.
 var taken := false
 ## What it holds: slots as the bag's are, each null or [id, count].
@@ -124,8 +127,10 @@ func _swing(at_once := false) -> void:
 	var to := deg_to_rad(14.0) if open else deg_to_rad(-90.0)
 	if at_once:
 		_lid.rotation.z = to
-	else:
+	elif open:
 		create_tween().tween_property(_lid, "rotation:z", to, 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	else:
+		create_tween().tween_property(_lid, "rotation:z", to, 0.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
 
 func _process(delta: float) -> void:
@@ -134,12 +139,17 @@ func _process(delta: float) -> void:
 	_t += delta
 	# (Two quick blinks and a rest until it has been opened; a dim glow after.)
 	var beat := fmod(_t, 1.6)
-	_lamp.light_energy = 0.1 if open else (2.2 if beat < 0.12 or (beat > 0.28 and beat < 0.4) else 0.15)
+	# SHUT AGAIN WHEN ITS SCREEN IS (the user: "animate chests open and closed").
+	if _up and not Inventory.looting:
+		_up = false
+		open = false
+		_swing()
+	_lamp.light_energy = 0.1 if found else (2.2 if beat < 0.12 or (beat > 0.28 and beat < 0.4) else 0.15)
 	var cam := get_viewport().get_camera_3d()
 	var shown := cam != null and can_use(cam.global_position, -cam.global_basis.z) and not Inventory.menu_open and not TitleMenu.menu_open
 	_prompt.visible = shown
 	if shown:
-		_prompt.text = use_label()
+		_prompt.text = "%s   ·   %s: PICK UP" % [use_label(), Power.other_button()]
 
 
 ## Looked at from near enough.
@@ -169,6 +179,7 @@ func try_use(from: Vector3, dir: Vector3) -> bool:
 	var wait := 0.05
 	if not open:
 		open = true
+		found = true
 		_swing()
 		wait = 0.45
 	get_tree().create_timer(wait).timeout.connect(show_loot)
@@ -179,6 +190,10 @@ func try_use(from: Vector3, dir: Vector3) -> bool:
 func show_loot() -> void:
 	if _bag != null and not Inventory.menu_open and not TitleMenu.menu_open:
 		_bag.open_loot("CARGO BOX", slots)
+		_up = true
+	elif open:
+		open = false
+		_swing()
 
 
 ## STRUCK WITH THE HAMMER: emptied into the bag, then taken up itself. True if
@@ -212,7 +227,7 @@ func _take_away() -> void:
 # ------------------------------------------------------------------ kept with the game
 
 func saved() -> Dictionary:
-	return {"slots": slots.duplicate(true), "open": open, "taken": taken}
+	return {"slots": slots.duplicate(true), "open": found, "taken": taken}
 
 
 ## As it was saved. A save from before it kept anything (`data` empty): the
@@ -229,10 +244,13 @@ func restore(data: Dictionary) -> void:
 		for i in HOLDS:
 			if slots[i] != null and not Inventory.ITEMS.has(String(slots[i][0])):
 				slots[i] = null
-		open = bool(data.get("open", false))
+		found = bool(data.get("open", false))
 	else:
 		_fill()
-		open = _bag != null and _bag.count_of("multitool") > 0
-		if open:
+		found = _bag != null and _bag.count_of("multitool") > 0
+		if found:
 			slots[0] = null
+	# (Found or not, it lies shut: its lid is back only while its screen is up.)
+	open = false
+	_up = false
 	_swing(true)

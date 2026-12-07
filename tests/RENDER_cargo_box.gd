@@ -114,7 +114,7 @@ func _process(_dt: float) -> bool:
 			_check("shut: no longer looting", not Inventory.menu_open and not Inventory.looting)
 			var kept: Dictionary = _box.saved()
 			_box.restore({})
-			_check("a save from before the box, with the tool: the box is empty and open", not _box.has_loot() and _box.open)
+			_check("a save from before the box, with the tool: the box is empty and found", not _box.has_loot() and _box.found)
 			_box.restore(kept)
 			var at := _box.global_position
 			_view(at + Vector3(0, 14.0, 0) + (at - (_scene.get_node("CrashedShuttle") as Node3D).global_position).normalized() * 30.0, at)

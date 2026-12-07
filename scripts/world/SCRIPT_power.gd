@@ -570,7 +570,7 @@ func _input(event: InputEvent) -> void:
 	# bag, in a puff of dust and a scatter of broken fittings.
 	if event.is_action_pressed(&"wv_delete") and not carrying():
 		var eye := get_viewport().get_camera_3d()
-		if eye != null and remove_at(eye.global_position, -eye.global_basis.z):
+		if eye != null and (take_chest(eye.global_position, -eye.global_basis.z) or remove_at(eye.global_position, -eye.global_basis.z)):
 			# (The multitool's hammer brought down for it: SCRIPT_sword_play.gd.)
 			var hand := get_node_or_null(^"../SwordPlay")
 			if hand != null and hand.has_method(&"knock"):
@@ -584,6 +584,23 @@ func _input(event: InputEvent) -> void:
 		var cable: Line = cable_at(cam.global_position, -cam.global_basis.z) if cam != null else null
 		if cable != null:
 			coil(cable)
+			alt_frame = Engine.get_process_frames()
+			get_viewport().set_input_as_handled()
+			return
+	# AND ON A CHEST (a storage box set down, the crate the shuttle dropped) THE
+	# OTHER BUTTON TAKES THE CHEST ITSELF UP (the user: "figure out a way for the
+	# player to 'farm harvest mine' the chests, turn them into items, without
+	# accessing their inventories, cuz right now clicking on them just goes to
+	# their inventories"): the use button opens it, as it did, and comes first
+	# (SCRIPT_sword_play.gd), so the hammer never reached it. The hammer is
+	# brought down for it, as for the remove button.
+	if event.is_action_pressed(&"wv_charge") and not carrying() and holding() == "":
+		var cam := get_viewport().get_camera_3d()
+		if cam != null and chest_at(cam.global_position, -cam.global_basis.z):
+			take_chest(cam.global_position, -cam.global_basis.z)
+			var hand := get_node_or_null(^"../SwordPlay")
+			if hand != null and hand.has_method(&"knock"):
+				hand.call(&"knock", "metal")
 			alt_frame = Engine.get_process_frames()
 			get_viewport().set_input_as_handled()
 			return
@@ -1601,6 +1618,45 @@ func _blazing(delta: float) -> void:
 			vitals.call(&"hurt", blast_fire_harm * worst * delta, "YOU BURNED")
 
 
+## IS A CHEST LOOKED AT (within reach)? A storage box set down, or the crate the
+## shuttle dropped where it fell.
+func chest_at(from: Vector3, dir: Vector3) -> bool:
+	for crate: Node in get_tree().get_nodes_in_group(CargoBox.GROUP):
+		if bool(crate.call(&"can_use", from, dir)):
+			return true
+	var hit := _ray(from, dir, reach)
+	var dev: Dev = _device_of(hit["collider"]) if not hit.is_empty() else null
+	return dev != null and BOXES.has(dev.kind)
+
+
+## THE CHEST LOOKED AT, TAKEN UP: what is in it goes to the bag and the chest
+## after it, one thing in one slot. Without the room in the bag for all of that
+## it stays, with what is left, and that is said (`no_room_until`). True if it
+## was taken.
+var no_room_until := 0
+
+
+func take_chest(from: Vector3, dir: Vector3) -> bool:
+	if not chest_at(from, dir):
+		return false
+	for crate: Node in get_tree().get_nodes_in_group(CargoBox.GROUP):
+		if bool(crate.call(&"can_use", from, dir)):
+			crate.call(&"strike", from, dir)
+			if not bool(crate.get(&"taken")):
+				no_room_until = Time.get_ticks_msec() + 2500
+			return bool(crate.get(&"taken"))
+	var before := devices.size()
+	_strike(from, dir, reach)
+	if devices.size() == before:
+		no_room_until = Time.get_ticks_msec() + 2500
+	return devices.size() < before
+
+
+## The other button's name, for a hint: by what is being played with.
+static func other_button() -> String:
+	return "LT" if PadNav.present() else ("DEL" if DisplayServer.is_touchscreen_available() else "RIGHT CLICK")
+
+
 ## What is looked at, taken away: true if anything was.
 var removed_what := "metal"      # what `remove_at` last took away: "metal" or "wood"
 
@@ -1815,7 +1871,10 @@ func _strike(from: Vector3, dir: Vector3, far: float) -> bool:
 				left = left or over > 0
 		if left:
 			return true
-	if _bag != null:
+		# (Nor is it taken down if there is no slot for the box itself.)
+		if int(_bag.add(String(dev["kind"]), 1)) > 0:
+			return true
+	elif _bag != null:
 		_bag.add(String(dev["kind"]), 1)
 	_wreckage(dev)
 	remove(dev)
@@ -2994,7 +3053,9 @@ func _say() -> void:
 	if text == "" and cam != null and not _menus() and not carrying() and holding() == "" and _moving == null:
 		var hit := _ray(cam.global_position, -cam.global_basis.z, reach)
 		var looked: Dev = _device_of(hit["collider"]) if not hit.is_empty() else null
-		if looked != null:
+		if looked != null and BOXES.has(looked.kind):
+			text = "%s: PICK UP   ·   %s: MOVE THE %s" % [other_button(), "RIGHT STICK" if PadNav.present() else ("MOVE" if DisplayServer.is_touchscreen_available() else "H"), String(KINDS[looked.kind]["name"])]
+		elif looked != null:
 			text = "%s: MOVE THE %s" % ["RIGHT STICK" if PadNav.present() else ("MOVE" if DisplayServer.is_touchscreen_available() else "H"), String(KINDS[looked.kind]["name"])]
 	if text == "" and holding() != "" and not _plan.is_empty() and bool(_plan.get("steep", false)):
 		text = "GROUND TOO STEEP"
@@ -3002,6 +3063,8 @@ func _say() -> void:
 		text = "PUMP MUST BE SUBMERGED"
 	if cam == null or _menus():
 		_show_ghost_plug(Transform3D.IDENTITY, false)
+	if Time.get_ticks_msec() < no_room_until and not _menus():
+		text = "NO ROOM IN THE BAG FOR IT AND WHAT IS IN IT"
 	_mark_line(picked)
 	_hint.text = text
 	_hint.visible = text != ""
