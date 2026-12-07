@@ -338,6 +338,8 @@ func _draw() -> void:
 		var on := _tapped.has(i)
 		if action == &"wv_fly" and _explorer != null:
 			on = on or bool(_explorer.get("flying"))
+		elif action == &"wv_light" and _explorer != null:
+			on = on or bool(_explorer.call(&"torch_on"))
 		elif action == &"wv_bag":
 			on = on or (Inventory.menu_open and not Inventory.crafting)
 		elif action == &"wv_craft":

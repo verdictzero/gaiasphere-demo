@@ -108,8 +108,15 @@ func _ready() -> void:
 	# The beam's shape is the cookie's: a hot centre, the reflector's rings and a
 	# dim spill out to the bezel. The cone itself is left nearly flat so the two do
 	# not fall off twice.
-	_torch.light_projector = load("res://assets/ui/flashlight_cookie.png")
-	_torch.light_energy = 90.0
+	#
+	# NOT ON A PHONE (the user: "flashlight not working on mobile"). A projector
+	# is read out of the renderer's decal atlas, and a phone's GPU can read it
+	# back black: the beam, multiplied by it, gives no light at all. There the
+	# cone does the shaping instead, falling off from a bright middle.
+	var cookie := not OS.has_feature("mobile")
+	if cookie:
+		_torch.light_projector = load("res://assets/ui/flashlight_cookie.png")
+	_torch.light_energy = 90.0 if cookie else 60.0
 	# NOT ON WHAT IS IN THE HAND. A torch held beside a blade half a metre from
 	# the eye lights it a hundred times brighter than anything it is pointed at,
 	# and the blade blooms into a white smear. Hand-held things are drawn on a
@@ -119,7 +126,7 @@ func _ready() -> void:
 	_torch.light_cull_mask = 0xFFFFF & ~(1 << 9)
 	_torch.spot_range = 60.0
 	_torch.spot_angle = 38.0
-	_torch.spot_angle_attenuation = 0.12
+	_torch.spot_angle_attenuation = 0.12 if cookie else 1.6
 	_torch.spot_attenuation = 0.9
 	_torch.shadow_enabled = not OS.has_feature("mobile")
 	_torch.position = Vector3(0.22, -0.18, 0.0)
@@ -141,6 +148,11 @@ func _ready() -> void:
 
 ## Put the body down at the start. The loading cover calls this once there is
 ## ground there to stand on.
+## Is the flashlight on (the LIGHT button on a touchscreen is lit while it is).
+func torch_on() -> bool:
+	return _torch != null and _torch.visible
+
+
 func arrive() -> void:
 	if driving != null:
 		driving.call(&"get_out")
