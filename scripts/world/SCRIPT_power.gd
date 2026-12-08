@@ -110,6 +110,18 @@ extends Node3D
 @export var ciws_cools := 140.0
 @export var ciws_cools_dry := 1.5
 @export var cooker_seconds := 5.0
+## THE LIGHT POLE: what it draws lit, kW; how bright its lamps' glow (the
+## emission's strength) and its light (energy, metres) at full; how quickly they
+## come up and go down (a second: 1 / this).
+@export var pole_kw := 0.4
+@export var pole_glow := 3.0
+@export var pole_energy := 2.6
+@export var pole_range := 17.0
+@export var pole_rate := 2.5
+## Where its light hangs, in the model's own frame (just under the head, the
+## four lamps round it at 1.27 m), and its colour (the lamps' emission's own).
+const POLE_LIGHT_AT := Vector3(0, 9.55, 0)
+const POLE_COLOR := Color(1.0, 0.94, 0.93)
 @export var cooker_kw := 8.0
 ## What it cooks: raw -> cooked.
 const COOKS := {"beef": "steak"}
@@ -150,6 +162,9 @@ func budget(key: String, parts: Array = []) -> Vector2:
 			"univ_cooker":
 				if key == "u_power" and dev.state == "cooking":
 					demand += cooker_kw
+			"univ_pole":
+				if key == "u_power" and dev.state == "lit":
+					demand += pole_kw
 			"univ_ciws":
 				if key == "u_power" and dev.has.has("u_power"):
 					demand += ciws_kw if dev.state == "gathering" or dev.state == "firing" else ciws_idle_kw
@@ -285,6 +300,14 @@ const KINDS := {
 	#                     hot. It shoots Watchers (see `ciws_range`).
 	"univ_ciws": {"name": "CIWS TURRET", "stand": 0.0, "box": [Vector3(2.5, 8.6, 2.5), Vector3(0, 4.3, 0)],
 		"plates": [[Vector3(0, 3.006, -1.3), Vector3(0, 0, -1), "in"], [Vector3(0, 3.006, 1.3), Vector3(0, 0, 1), "out"]]},
+	#   THE LIGHT POLE    POWER reaching its input lights its four lamps (the
+	#                     user: "set up linked omni light no shadow coordinated
+	#                     with the emission channel"): the lamps' glow (the
+	#                     pole's emission) and one omni light under its head,
+	#                     no shadows, come up and go down together (`_pole`).
+	#                     Power passes on from its output: poles in a row.
+	"univ_pole": {"name": "LIGHT POLE", "stand": 0.0, "box": [Vector3(2.0, 12.0, 2.0), Vector3(0, 6.0, 0)],
+		"plates": [[Vector3(0, 3.006, -1.3), Vector3(0, 0, -1), "in"], [Vector3(0, 3.006, 1.3), Vector3(0, 0, 1), "out"]]},
 	#   THE STORAGE BOX   (the user: "add this, player can make it, can use it to
 	#                     store stuff".) No plates: nothing is plugged into it.
 	#                     Looked at and used, its lid goes back and the loot
@@ -344,7 +367,7 @@ class Dev extends RefCounted:
 	var slots: Array = []         # a storage box: what is in it, as the bag's slots are
 	var lid: Node3D               # ... its lid, and whether it stands open
 	var open := false
-	var gun := {}                 # a CIWS turret: its ball, motes, beam and lights, and its timers
+	var gun := {}                 # a CIWS turret: its ball, motes, beam and lights, and its timers (a light pole: its glow, light and level)
 
 
 ## A line: its two ends (each {"dev", "socket"}, or {"hand"}, or {"at"} lying
@@ -781,6 +804,8 @@ func set_down(kind: String, at: Transform3D) -> Dev:
 		dev.depth = _water_depth(at.origin)
 	if kind == "univ_ciws":
 		_ciws_fit(dev)
+	if kind == "univ_pole":
+		_pole_fit(dev)
 	if BOXES.has(kind):
 		dev.slots.resize(int(BOXES[kind]))
 		dev.lid = body.find_child("box_lid", true, false) as Node3D
@@ -954,6 +979,9 @@ func _univ(dt: float) -> void:
 				# (Its state is its own business, every frame: `_ciws`.)
 				if dev.temp >= reactor_melts_at:
 					gone_up.append(dev)
+			"univ_pole":
+				dev.state = "lit" if dev.has.has("u_power") else "no power"
+				dev.note = "lit" if dev.state == "lit" else "no power reaching it"
 			"univ_cooler":
 				dev.state = "condensing" if dev.has.has("u_steam") else "idle"
 				dev.note = "condensing steam   ·   giving back %.1f L/s of water" % cooler_returns if dev.state == "condensing" else "no steam reaching it"
@@ -1066,6 +1094,63 @@ func _flare_for(dev: Dev, delta: float) -> void:
 		_flare.shine(cam.unproject_position(at), shown * flicker, Color(0.8, 0.5, 1.0))
 
 
+## A LIGHT POLE MADE READY: its pole's material its own (so its glow is its
+## own to turn up and down), out to start with, and its light under the head:
+## an omni light, no shadows, of the lamps' colour, faded out far off.
+func _pole_fit(dev: Dev) -> void:
+	var pole := dev.node.find_child("light_pole", true, false) as MeshInstance3D
+	if pole != null and pole.mesh != null:
+		var mat := pole.get_active_material(0)
+		if mat is BaseMaterial3D:
+			var own := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+			own.emission_enabled = true
+			own.emission_energy_multiplier = 0.0
+			pole.material_override = own
+			dev.gun["glow"] = own
+	var lamp := OmniLight3D.new()
+	lamp.name = "PoleLight"
+	lamp.light_color = POLE_COLOR
+	lamp.light_energy = 0.0
+	lamp.omni_range = pole_range
+	lamp.omni_attenuation = 1.1
+	lamp.shadow_enabled = false
+	lamp.distance_fade_enabled = true
+	lamp.distance_fade_begin = 110.0
+	lamp.distance_fade_length = 30.0
+	lamp.visible = false
+	var body := dev.node.find_child("Body", true, false) as Node3D
+	(body if body != null else dev.node).add_child(lamp)
+	lamp.position = POLE_LIGHT_AT
+	dev.gun["light"] = lamp
+	dev.gun["level"] = 0.0
+	dev.gun["strike"] = 0.0
+
+
+## THE LAMPS' GLOW AND THE LIGHT, AS ONE (the user: "linked omni light no
+## shadow coordinated with the emission channel"): one level, 0..1, toward lit
+## while power reaches it, and both read off it. Coming on, it catches with a
+## flicker or two, as a lamp does.
+func _pole(dev: Dev, delta: float) -> void:
+	var want := 1.0 if dev.state == "lit" else 0.0
+	var level := float(dev.gun.get("level", 0.0))
+	if want > level and level < 0.01:
+		dev.gun["strike"] = 0.45
+	level = move_toward(level, want, delta * pole_rate)
+	dev.gun["level"] = level
+	var shown := level
+	var strike := float(dev.gun.get("strike", 0.0))
+	if strike > 0.0:
+		dev.gun["strike"] = strike - delta
+		shown *= 0.25 if fmod(strike, 0.15) < 0.05 else 1.0
+	var glow: BaseMaterial3D = dev.gun.get("glow")
+	if glow != null:
+		glow.emission_energy_multiplier = pole_glow * shown
+	var lamp: OmniLight3D = dev.gun.get("light")
+	if lamp != null:
+		lamp.light_energy = pole_energy * shown
+		lamp.visible = shown > 0.005
+
+
 func _univ_show(delta: float) -> void:
 	for dev: Dev in devices:
 		if dev.kind == "univ_reactor":
@@ -1074,6 +1159,9 @@ func _univ_show(delta: float) -> void:
 		if dev.kind == "univ_ciws":
 			_ciws(dev, delta)
 			_strain(dev)
+			continue
+		if dev.kind == "univ_pole":
+			_pole(dev, delta)
 			continue
 		if dev.kind == "univ_cooker":
 			# (Steam off its top while it cooks.)
@@ -3203,6 +3291,10 @@ func _draw_meters() -> void:
 		"univ_tank":
 			rows.append(["WATER", "%d%%   ·   %d of %d L   %s" % [int(round(dev.fill * 100.0)), int(dev.fill * tank_litres), int(tank_litres), dev.state.to_upper()], dev.fill, blue])
 			rows.append(["WATER IN", "REACHING IT" if dev.has.has("u_water") else "NONE", -1.0, blue if dev.has.has("u_water") else Color(1, 1, 1, 0.4)])
+		"univ_pole":
+			var lit := dev.state == "lit"
+			rows.append(["STATE", dev.state.to_upper(), -1.0, green if lit else red])
+			rows.append(["POWER", "%.1f kW" % pole_kw if lit else "NONE REACHING IT", 1.0 if lit else 0.0, amber])
 		"univ_cooker":
 			var cooking := dev.state == "cooking"
 			rows.append(["STATE", dev.state.to_upper(), -1.0, green if cooking or dev.state == "ready" else (red if dev.state == "no power" else amber)])

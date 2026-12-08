@@ -7,7 +7,7 @@ extends SceneTree
 # Writes assets/ui/item_<part>.png (256 square).
 
 const ITEMS := ["uc_power", "uc_steam", "uc_waste", "uc_water",
-	"univ_pump", "univ_battery", "univ_junction", "univ_tank", "univ_reactor", "univ_magic", "univ_cooler", "univ_cooker", "univ_ciws", "univ_box", "univ_cargo"]
+	"univ_pump", "univ_battery", "univ_junction", "univ_tank", "univ_reactor", "univ_magic", "univ_cooler", "univ_cooker", "univ_pole", "univ_ciws", "univ_box", "univ_cargo"]
 
 var _i := 0
 var _port: SubViewport
@@ -40,8 +40,11 @@ func _initialize() -> void:
 	_cam = Camera3D.new()
 	_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	_port.add_child(_cam)
-	# (ICONS_FROM=univ_tank in the environment: only that one and those after it.)
+	# (ICONS_FROM=univ_tank in the environment: only that one and those after it.
+	# ICON_ONLY=univ_pole: only that one.)
 	_i = maxi(ITEMS.find(OS.get_environment("ICONS_FROM")), 0)
+	if ITEMS.has(OS.get_environment("ICON_ONLY")):
+		_i = ITEMS.find(OS.get_environment("ICON_ONLY"))
 	_next()
 
 
@@ -84,7 +87,7 @@ func _process(_d: float) -> bool:
 	square.save_png("res://assets/ui/item_%s.png" % ITEMS[_i])
 	print("icon: %s" % ITEMS[_i])
 	_i += 1
-	if _i >= ITEMS.size():
+	if _i >= ITEMS.size() or OS.get_environment("ICON_ONLY") != "":
 		return true
 	_next()
 	return false

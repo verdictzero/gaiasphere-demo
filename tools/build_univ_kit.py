@@ -17,13 +17,14 @@ the junction box, the water tank: univ_pump.glb, univ_battery.glb,
 univ_junction.glb, univ_tank.glb; the fusion reactor, univ_reactor.glb; and the
 magic reactor with its lightning globe, univ_magic.glb; the cooling unit,
 univ_cooler.glb; the multi cooker, univ_cooker.glb; the CIWS turret,
-univ_ciws.glb). These
+univ_ciws.glb; the light pole, univ_pole.glb). These
 keep THE STAND each is modelled on (textured, this time), and are moved so that
 each stands about its own middle (the battery was made at one corner of its
 four stands, the junction box seven metres off). As handed over each was over
 100 MB, more than a file here may be: `--stash FILE NAME` puts one in the inbox
 with its plates' pictures left out (they are the magic reactor's, byte for byte in
-what they show, and stay in its file), everything else in it untouched.
+what they show, and stay in its file), and its greeble cube's and stand's (the
+pump unit's), everything else in it untouched.
 
     python3 tools/build_univ_kit.py
     python3 tools/set_texture_imports.py && godot --headless --path . --import
@@ -76,6 +77,12 @@ FILES = {
     "univ_ciws_turret_lvl1": ("univ_ciws", ["univ_ciws_platform_normal", "univ_ciws_platform_basecolor", "univ_ciws_platform_orm",
                                             "univ_ciws_turret_normal", "univ_ciws_turret_basecolor", "univ_ciws_turret_orm",
                                             "univ_cube_normal", "univ_cube_basecolor", "univ_cube_orm"] + PLATES + STAND),
+    # THE LIGHT POLE (the user: "set up linked omni light no shadow coordinated
+    # with the emission channel"): on one stand, a plate in and out as the
+    # turret's, and a pole with a four-armed head whose lamps are lit by its
+    # emission map (`light_pole`).
+    "univ_light_pole": ("univ_pole", ["univ_cube_normal", "univ_cube_basecolor", "univ_cube_orm"] + PLATES[:2]
+                        + ["univ_pole_emission", "univ_pole_normal", "univ_pole_basecolor", "univ_pole_orm"] + PLATES[2:] + STAND),
     # THE CARGO BOX (handed over with no word of what it is for yet): a crate
     # (`box_box`), its lid (`box_lid`, about its hinge, modelled standing open)
     # and a cargo unit (`box_cargo`) lying beside it. No plates, no stand.
@@ -86,7 +93,7 @@ FILES = {
     "player_box": ("univ_box", ["univ_box_normal", "univ_box_basecolor", "univ_box_orm"]),
 }
 # The new equipment: it keeps its stand, and is moved by this much to stand about its own middle.
-MOVED = {"univ_magic": (0.0, 0.0, 0.0), "univ_reactor": (0.0, 0.0, 0.0), "univ_pump": (0.0, 0.0, 0.0), "univ_tank": (0.0, 0.0, 0.0), "univ_battery": (-1.0, 0.0, 1.0), "univ_junction": (0.0, 0.0, -7.0), "univ_cooler": (-1.0, 0.0, 0.0), "univ_cooker": (0.0, 0.0, 0.0), "univ_ciws": (0.0, 0.0, 0.0), "cargo_box": (0.0, 0.0, 0.0)}
+MOVED = {"univ_magic": (0.0, 0.0, 0.0), "univ_reactor": (0.0, 0.0, 0.0), "univ_pump": (0.0, 0.0, 0.0), "univ_tank": (0.0, 0.0, 0.0), "univ_battery": (-1.0, 0.0, 1.0), "univ_junction": (0.0, 0.0, -7.0), "univ_cooler": (-1.0, 0.0, 0.0), "univ_cooker": (0.0, 0.0, 0.0), "univ_ciws": (0.0, 0.0, 0.0), "univ_pole": (0.0, 0.0, 0.0), "cargo_box": (0.0, 0.0, 0.0)}
 QUALITY = 84
 
 
@@ -102,6 +109,12 @@ def stash(path, name):
             gone.add(image.pop("bufferView"))
             image.pop("mimeType", None)
             image["uri"] = "in univ_magic_reactor.glb"
+        # (And the greeble cube's and the stand's: the same in every part, and
+        # in the pump unit's file, which comes before any stashed this way.)
+        elif image.get("name", "").startswith(("new_equip_greeble_cube", "new_equip_stand")):
+            gone.add(image.pop("bufferView"))
+            image.pop("mimeType", None)
+            image["uri"] = "in univ_pump_unit.glb"
     write(SRC / (name + ".glb"), doc, blob, gone)
     print("%s: %d MB" % (name, (SRC / (name + ".glb")).stat().st_size >> 20))
 

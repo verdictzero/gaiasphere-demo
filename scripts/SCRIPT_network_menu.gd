@@ -26,7 +26,7 @@ const PANEL := Color(0.06, 0.07, 0.085, 0.94)
 const INK := Color(0.93, 0.95, 0.97)
 const DIM := Color(0.93, 0.95, 0.97, 0.45)
 const SHORT := {"univ_reactor": "FUSION", "univ_magic": "MAGIC", "univ_pump": "PUMP", "univ_battery": "BATTERY",
-	"univ_tank": "TANK", "univ_junction": "JUNCTION", "univ_cooler": "COOLER", "univ_cooker": "COOKER", "univ_ciws": "CIWS"}
+	"univ_tank": "TANK", "univ_junction": "JUNCTION", "univ_cooler": "COOLER", "univ_cooker": "COOKER", "univ_pole": "POLE", "univ_ciws": "CIWS"}
 
 var power: Power
 var _view: Control
