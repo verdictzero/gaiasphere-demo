@@ -738,21 +738,24 @@ func _place_trees(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 			var surface := String(s.get("surface", ""))
 			var from_stone := Vector2(x, z).distance_to(_islet)
 			var want := lerpf(0.16, 0.9, float(s.get("forest", 0.0))) * density
+			# (At the edge of the world the wood closes in: `rim_of`.)
+			var rim := rim_of(s)
 			if from_stone < _islet_radius:
 				# The islet is deep wood whatever the field makes of its ground.
 				if from_stone < _clearing:
 					continue
 				want = 0.95 * density
-			elif surface == "rock" or surface == "sand" or float(s.get("flatten", 0.0)) > 0.3 \
+			elif (surface == "rock" and rim < 0.5) or surface == "sand" or float(s.get("flatten", 0.0)) > 0.3 \
 					or float(s.get("flow_weight", 0.0)) > 0.3:
 				continue
-			if float(s.get("slope", 0.0)) > STEEP or CliffRocks.covers(x, z, 1.5):
+			want = maxf(want, 0.97 * rim * density)
+			if float(s.get("slope", 0.0)) > STEEP * (1.6 if rim > 0.5 else 1.0) or CliffRocks.covers(x, z, 1.5):
 				continue
 			# (And not out by the island's edge: EDGE.)
 			if float(s.get("mask", 1.0)) < EDGE * (0.85 + 0.5 * _hash(cx, cz, 9)):
 				continue
 			# Meadows are open: the wood thins at their edge and stops inside.
-			if from_stone >= _islet_radius and _hash(cx, cz, 8) < meadow(x, z) * 1.15:
+			if from_stone >= _islet_radius and rim < 0.5 and _hash(cx, cz, 8) < meadow(x, z) * 1.15:
 				continue
 			if _hash(cx, cz, 3) > want:
 				continue
@@ -763,8 +766,49 @@ func _place_trees(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 				continue
 			var basis := Basis(Vector3.UP, _hash(cx, cz, 6) * TAU)
 			basis = Basis(Vector3(1, 0, 0), (_hash(cx, cz, 7) - 0.5) * 0.07) * basis
-			_push(bufs[kind], basis.scaled(Vector3.ONE * size), Vector3(x, float(s["height"]) - 0.25, z))
+			_push(bufs[kind], basis.scaled(Vector3.ONE * size), Vector3(x, float(s["height"]) - 0.25 - float(s.get("slope", 0.0)) * 5.0, z))
+	_place_rim(f, bufs, pair, x0, z0, tile)
 	return bufs
+
+
+## How far into the wood at the island's edge a sample is, 0..1 (`RIM_*`).
+static func rim_of(s: Dictionary) -> float:
+	if not bool(s.get("on_land", false)) or float(s.get("mask", 1.0)) > RIM_MASK:
+		return 0.0
+	var h := float(s["height"])
+	var inward := 1.0 - smoothstep(RIM_MASK * 0.8, RIM_MASK, float(s.get("mask", 1.0)))
+	return inward * (1.0 - smoothstep(RIM_SEA + RIM_TOP * 0.5, RIM_SEA + RIM_TOP, h)) \
+			* (1.0 - smoothstep(RIM_SEA - RIM_UNDER * 0.6, RIM_SEA - RIM_UNDER, h))
+
+
+## THE RIM'S OWN TREES, on the closer grid, between the ordinary ones: where
+## the wood at the edge is (`rim_of`), all but every spot that is not a path,
+## water, a rock or a trunk already.
+func _place_rim(f: IslandField, bufs: Array, pair: Array, x0: float, z0: float, tile: float) -> void:
+	var grid := RIM_GRID
+	for cz in range(int(floor(z0 / grid)), int(floor((z0 + tile) / grid)) + 1):
+		for cx in range(int(floor(x0 / grid)), int(floor((x0 + tile) / grid)) + 1):
+			var x := (float(cx) + 0.1 + 0.8 * _hash(cx, cz, 71)) * grid
+			var z := (float(cz) + 0.1 + 0.8 * _hash(cx, cz, 72)) * grid
+			if x < x0 or x >= x0 + tile or z < z0 or z >= z0 + tile:
+				continue
+			if _on_path(x, z, 1.3):
+				continue
+			var s := f.sample(x, z)
+			var rim := rim_of(s)
+			if rim <= 0.0 or _hash(cx, cz, 73) > rim * 0.92 * density:
+				continue
+			if float(s.get("flatten", 0.0)) > 0.3 or float(s.get("flow_weight", 0.0)) > 0.3 \
+					or String(s.get("surface", "")) == "sand" or float(s.get("slope", 0.0)) > STEEP * 1.6 \
+					or CliffRocks.covers(x, z, 1.5):
+				continue
+			var kind: int = pair[0] if _hash(cx, cz, 74) < 0.6 else pair[1]
+			var size := 0.8 + 0.4 * _hash(cx, cz, 75)
+			if _hits(ROCKS, f, x, z, float(TRUNKS[kind]) * size + 0.25):
+				continue
+			var basis := Basis(Vector3.UP, _hash(cx, cz, 76) * TAU)
+			basis = Basis(Vector3(1, 0, 0), (_hash(cx, cz, 77) - 0.5) * 0.07) * basis
+			_push(bufs[kind], basis.scaled(Vector3.ONE * size), Vector3(x, float(s["height"]) - 0.25 - float(s.get("slope", 0.0)) * 5.0, z))
 
 
 func _place_ferns(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
@@ -1273,6 +1317,20 @@ const STEEP := 0.113
 ## about this, in the field's mask units (0 at the edge, 1 at the middle: 0.05 of
 ## a 1250 m island is 60 m), the line ragged and the grass thinning out to it.
 const EDGE := 0.004
+## THE WOOD AT THE EDGE OF THE WORLD (the user: "make the edges very very tree
+## thick, before the player stops existing, so the trees fade into the cloud
+## sea"). Round the outside of the island, where the ground comes down to the
+## cloud deck (CloudSea.sea_altitude, `RIM_SEA` here: the planting is worked out
+## without the scene), the wood closes in: from `RIM_TOP` metres over the deck it
+## thickens, all but solid down the slope, and on down `RIM_UNDER` metres into
+## the cloud, where it is lost. Only where the island is near its edge (its mask
+## under `RIM_MASK`: an inland hollow as low is not the edge). A second, closer
+## grid of trees (`RIM_GRID` metres) fills it in between the ordinary ones.
+const RIM_SEA := -30.0
+const RIM_TOP := 32.0
+const RIM_UNDER := 16.0
+const RIM_MASK := 0.34
+const RIM_GRID := 7.5
 const SOURCES := [
 	"res://scripts/world/SCRIPT_flora.gd",
 	"res://scripts/world/SCRIPT_island_field.gd",

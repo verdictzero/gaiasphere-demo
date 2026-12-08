@@ -10,7 +10,9 @@ extends SceneTree
 #   - far out: gone (CrtMenu.detune 1), and with the set switched off it is on
 #     for it, fading in;
 #   - held there: the words come up, and then the player is back at the start
-#     and the picture comes back.
+#     and the picture comes back;
+#   - walked down into the cloud just past the shore: the same, the quicker,
+#     and the explorer's own "fell into the cloud sea" leaves it to this.
 #
 #   godot --headless --path . --script res://tests/CHECK_signal_edge.gd
 
@@ -108,6 +110,24 @@ func _process(dt: float) -> bool:
 			_check("and the picture comes back", CrtMenu.detune < 0.05, "(%.2f)" % CrtMenu.detune)
 			var pass_rect := _crt.get(&"_pass") as ColorRect
 			_check("and the set switched off is off again", not pass_rect.visible)
+			# Down into the cloud, just past the shore.
+			var field2: IslandField = _scene.get_node("GaiaSphere").call(&"get_field")
+			var shore := float(_edge.call(&"_shore_at", 0))
+			_ex.global_position = Vector3(field2.hub_center.x + shore + 15.0, -40.0, field2.hub_center.y) - _off
+			_step = 4
+			_t = 0.0
+		4:
+			if _t < 2.0:
+				return false
+			_check("down in the cloud past the shore, the words come quicker", (_edge.get(&"_label") as Label).visible, "(%.2f)" % CrtMenu.detune)
+			_step = 5
+			_t = 0.0
+		5:
+			if _t < 4.5:
+				return false
+			var field3: IslandField = _scene.get_node("GaiaSphere").call(&"get_field")
+			var home2 := Vector2(_ex.global_position.x + _off.x, _ex.global_position.z + _off.z).distance_to(field3.hub_center)
+			_check("and back at the start", home2 < 1000.0, "(%.0f m from the middle)" % home2)
 			print("signal edge: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
 			quit(0 if _fails == 0 else 1)
 			return true

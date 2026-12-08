@@ -334,11 +334,13 @@ func _walk(move: Vector2, rise: float, fast: bool, delta: float) -> void:
 # Off the island's edge and into the cloud sea: back to the start after a
 # moment under it. Flying is left alone; the sea is worth seeing from inside.
 func _fell_off(delta: float) -> void:
-	var sea := -45.0
+	var sea := -30.0
 	if _sea != null and _sea.has_method(&"surface_y"):
 		sea = float(_sea.call(&"surface_y"))
 	# (Not down in the cave, which goes far under the sea's level inside the island.)
-	if flying or global_position.y > sea - 4.0 or Cave.inside:
+	# (Nor where the edge of the world is watched: SCRIPT_signal_edge.gd takes
+	# the fall into the cloud, YOU STOPPED EXISTING.)
+	if flying or global_position.y > sea - 4.0 or Cave.inside or SignalEdge.watching:
 		_under = 0.0
 		return
 	_under += delta

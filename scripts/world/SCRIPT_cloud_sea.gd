@@ -21,7 +21,9 @@ extends Node3D
 ## World Y of the cloud-sea surface. Pushed to the material's `sea_top` so the quad
 ## and the marched slab share one altitude. Keep it well below the island shore so the
 ## landmass rises cleanly out of the cloud rather than the cloud clipping through it.
-@export var sea_altitude := -45.0
+## (Brought up from -45 (the user: "also bring the cloud sea up a bit"): the
+## coast's wood, Flora's RIM, runs down into it from above.)
+@export var sea_altitude := -30.0
 ## Edge length of the quad in metres. The material's `rim_fade_end` must stay under
 ## half of this or the geometric edge shows.
 @export var deck_size := 12000.0

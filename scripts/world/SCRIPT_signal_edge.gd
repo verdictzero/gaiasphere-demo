@@ -7,15 +7,22 @@ extends Node
 # you get the message ... YOU STOPPED EXISTING").
 #
 # How far past the island's shore the eye is, along its own bearing from the
-# island's middle (the coast wobbles, so the shore is found for each bearing,
-# once, by walking out along it): from `from` metres inside the shore the
+# island's middle. The shore here is where the ground goes down under the
+# cloud deck (the coast wobbles, so it is found for each bearing, once, by
+# walking out along it), in the thick of the wood at the edge (Flora's RIM):
+# from `from` metres inside the shore the
 # channel starts to drift (CrtMenu.detune; the set comes on for it if it was
 # switched off), and by `lost` metres out there is nothing but snow. Held there
 # for `hold` seconds, the words come up over the snow, and a little after, the
 # player is back at the start, and the picture comes back.
+#
+# DOWN INTO THE CLOUD, out at the edge (walked down through the wood and into
+# it): the same, only quicker. (SCRIPT_explorer.gd's own "fell into the cloud
+# sea" leaves it to this, `watching`.)
 
 @export var world_path: NodePath = ^"../GaiaSphere"
 @export var explorer_path: NodePath = ^"../Explorer"
+@export var sea_path: NodePath = ^"../CloudSea"
 ## Metres from the shore (minus: inland) where the picture starts to go, and
 ## where it is gone.
 @export var from := -30.0
@@ -24,8 +31,11 @@ extends Node
 @export var hold := 0.6
 @export var said_for := 3.5
 const WORDS := "YOU STOPPED EXISTING"
+## There is an edge to the world here: the fall into the cloud is this one's.
+static var watching := false
 
 var _field: IslandField
+var _sea_y := -30.0
 var _world: Node
 var _explorer: Node3D
 var _shore := {}            # whole degrees of bearing -> metres from the middle to the shore
@@ -43,6 +53,10 @@ func _ready() -> void:
 	_explorer = get_node_or_null(explorer_path) as Node3D
 	if _world != null and _world.has_method(&"get_field"):
 		_field = _world.call(&"get_field")
+	var sea := get_node_or_null(sea_path)
+	if sea != null and sea.has_method(&"surface_y"):
+		_sea_y = float(sea.call(&"surface_y"))
+	watching = _field != null
 	_layer = CanvasLayer.new()
 	_layer.layer = 240
 	add_child(_layer)
@@ -63,10 +77,11 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	CrtMenu.detune = 0.0
+	watching = false
 
 
 ## Metres from the island's middle to its shore along `deg` (whole degrees),
-## found once: the last land walking out along it.
+## found once: the last ground over the cloud deck walking out along it.
 func _shore_at(deg: int) -> float:
 	deg = posmod(deg, 360)
 	if _shore.has(deg):
@@ -78,7 +93,8 @@ func _shore_at(deg: int) -> float:
 	var r := reach * 0.5
 	while r < reach * 1.5:
 		var p := mid + dir * r
-		if _field.mask_at(p.x, p.y, _field.islands_at(p.x, p.y)) > 0.0:
+		var at := _field.sample(p.x, p.y)
+		if bool(at.get("on_land", false)) and float(at["height"]) > _sea_y:
 			last = r
 		r += 6.0
 	_shore[deg] = last
@@ -111,8 +127,13 @@ func _process(dt: float) -> void:
 	var off: Vector3 = _world.call(&"origin_offset") if _world.has_method(&"origin_offset") else Vector3.ZERO
 	past = past_shore(_explorer.global_position + off)
 	_to = smoothstep(from, lost, past)
+	# Down in the cloud (not in the cave, which goes under its level inside):
+	# gone, the quicker.
+	var sunk := _explorer.global_position.y < _sea_y - 4.0 and not Cave.inside
+	if sunk:
+		_to = 1.0
 	# (Toward the edge at the rate it is gone; back the quicker.)
-	CrtMenu.detune = move_toward(CrtMenu.detune, _to, dt * (0.8 if _to > CrtMenu.detune else 1.5))
+	CrtMenu.detune = move_toward(CrtMenu.detune, _to, dt * (1.6 if sunk else (0.8 if _to > CrtMenu.detune else 1.5)))
 	_gone = _gone + dt if CrtMenu.detune >= 0.999 else 0.0
 	if _gone >= hold:
 		_saying = 0.0

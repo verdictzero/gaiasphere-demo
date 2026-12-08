@@ -870,7 +870,7 @@ func _settle(delta: float) -> void:
 ## Off the island and into the cloud sea: the truck waits on its hill again, and
 ## whoever was in it goes back to the start as if they had fallen on foot.
 func _fell_off(delta: float) -> void:
-	var sea := -45.0
+	var sea := -30.0
 	if _sea != null and _sea.has_method(&"surface_y"):
 		sea = float(_sea.call(&"surface_y"))
 	if body.global_position.y > sea - 4.0:
