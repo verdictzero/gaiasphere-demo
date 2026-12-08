@@ -103,6 +103,13 @@ var _swing: Tween
 var _multi: Node3D
 var _turning: Tween           # the multitool turning over from one mode to the next
 var _knock := 0.0            # seconds the hammer is still out after the remove button
+## A MENU'S CLICK IS THE MENU'S. While a menu is up, and after, until the button
+## that may have shut it is let go, nothing in the world is used, swung at or
+## set down (`_mouse_ready`). (The user: "the first chest you encounter wont
+## close long enough to let you take it, keeps reopening": a click outside the
+## loot screen shuts it, and the same click, the box still in view, opened it
+## again.)
+var _eaten := false
 var _hand_light: OmniLight3D
 var _berries: MeshInstance3D
 var _munch := 0.0
@@ -196,7 +203,10 @@ func _process(delta: float) -> void:
 		return
 	_sway(delta)
 	if Inventory.menu_open or GraphicsMenu.menu_open or EnvironmentMenu.menu_open or CrtMenu.menu_open or OptionsMenu.menu_open or MapMenu.menu_open or NetworkMenu.menu_open or TitleMenu.menu_open:
+		_eaten = true
 		return
+	if _eaten and not Input.is_action_pressed(&"wv_attack") and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_eaten = false
 	# Something to be worked comes first: a door in front of you is opened, not hit.
 	if Input.is_action_just_pressed(&"wv_attack") and _mouse_ready():
 		for thing in get_tree().get_nodes_in_group(&"usable"):
@@ -425,6 +435,8 @@ func _sway(delta: float) -> void:
 
 ## A click that is only capturing the mouse is not a swing.
 func _mouse_ready() -> bool:
+	if _eaten:
+		return false
 	return DisplayServer.is_touchscreen_available() or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
 			or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 
