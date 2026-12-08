@@ -1,0 +1,114 @@
+extends SceneTree
+
+# THE EDGE OF THE WORLD IS THE EDGE OF THE SIGNAL (the user: "as the player gets
+# toward the edge of the island, reduce the CRT quality like you're slowly
+# de-tuning the channel to the point it is impossible to see, if you keep going
+# you get the message ... YOU STOPPED EXISTING"). The eye moved out from the
+# island's middle due east, 60 m a step:
+#   - well inland: the channel is clear;
+#   - from near the shore, it drifts, more the further out (never less);
+#   - far out: gone (CrtMenu.detune 1), and with the set switched off it is on
+#     for it, fading in;
+#   - held there: the words come up, and then the player is back at the start
+#     and the picture comes back.
+#
+#   godot --headless --path . --script res://tests/CHECK_signal_edge.gd
+
+var _scene: Node
+var _edge: SignalEdge
+var _ex: Node3D
+var _crt: CrtMenu
+var _fails := 0
+var _step := 0
+var _t := 0.0
+var _r := 0.0
+var _read: Array = []        # [past shore, detune]
+var _off := Vector3.ZERO
+
+
+func _check(what: String, ok: bool, detail := "") -> void:
+	print("signal edge: %s %s %s" % ["ok  " if ok else "FAIL", what, detail])
+	if not ok:
+		_fails += 1
+
+
+func _initialize() -> void:
+	_scene = (load("res://scenes/SCENE_gaiasphere_demo.tscn") as PackedScene).instantiate()
+	root.add_child(_scene)
+
+
+func _put(r: float) -> void:
+	var field: IslandField = _scene.get_node("GaiaSphere").call(&"get_field")
+	_ex.global_position = Vector3(field.hub_center.x + r, 60.0, field.hub_center.y) - _off
+
+
+func _process(dt: float) -> bool:
+	_t += dt
+	match _step:
+		0:
+			if Time.get_ticks_msec() < 30000:
+				return false
+			_edge = _scene.get_node("SignalEdge") as SignalEdge
+			_ex = _scene.get_node("Explorer") as Node3D
+			_crt = _scene.get_node("CrtMenu") as CrtMenu
+			_off = _scene.get_node("GaiaSphere").call(&"origin_offset")
+			_ex.process_mode = Node.PROCESS_MODE_DISABLED
+			_ex.set(&"flying", true)
+			_crt.set(&"on", false)
+			_crt.call(&"_push")
+			_r = 300.0
+			_put(_r)
+			_step = 1
+			_t = 0.0
+		1:
+			# (Each step held long enough for the channel to catch up.)
+			if _t < 1.6:
+				return false
+			_read.append([_edge.past, CrtMenu.detune])
+			# (Out until the picture is gone, and no further: held there, the
+			# words come.)
+			if CrtMenu.detune < 0.999 and _r < 1900.0:
+				_r += 60.0
+				_put(_r)
+				_t = 0.0
+				return false
+			var line := ""
+			var worse := 0
+			for i in _read.size():
+				line += " %.0f:%.2f" % _read[i]
+				if i > 0 and float(_read[i][1]) < float(_read[i - 1][1]) - 0.01:
+					worse += 1
+			print("signal edge: past shore:detune%s" % line)
+			_check("well inland, the channel is clear", float(_read[0][1]) < 0.01, "(%.0f m inside the shore)" % -float(_read[0][0]))
+			var near := 0.0
+			for r: Array in _read:
+				if absf(float(r[0]) - 60.0) < 35.0:
+					near = float(r[1])
+			_check("past the shore, it drifts", near > 0.05 and near < 0.6, "(%.2f about 60 m out)" % near)
+			_check("the further out, the more (never less)", worse == 0)
+			var pass_rect := _crt.get(&"_pass") as ColorRect
+			var mat := _crt.get(&"_mat") as ShaderMaterial
+			_check("far out, gone", float(_read[-1][1]) > 0.99 and float(_read[-1][0]) > 150.0, "(%.2f at %.0f m out)" % [_read[-1][1], _read[-1][0]])
+			_check("with the set switched off, it is on for it", pass_rect.visible and float(mat.get_shader_parameter(&"strength")) > 0.99)
+			_step = 2
+			_t = 0.0
+		2:
+			var words := (_edge.get(&"_label") as Label)
+			if _t < 0.8:
+				return false
+			_check("held there, the words come up", words.visible and words.text == "YOU STOPPED EXISTING")
+			_step = 3
+			_t = 0.0
+		3:
+			if _t < 5.0:
+				return false
+			var field: IslandField = _scene.get_node("GaiaSphere").call(&"get_field")
+			var home := Vector2(_ex.global_position.x + _off.x, _ex.global_position.z + _off.z).distance_to(field.hub_center)
+			_check("and then the player is back on the island", home < 1000.0 and not (_edge.get(&"_label") as Label).visible, "(%.0f m from the middle)" % home)
+			_check("and the picture comes back", CrtMenu.detune < 0.05, "(%.2f)" % CrtMenu.detune)
+			var pass_rect := _crt.get(&"_pass") as ColorRect
+			_check("and the set switched off is off again", not pass_rect.visible)
+			print("signal edge: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
+			quit(0 if _fails == 0 else 1)
+			return true
+	return false

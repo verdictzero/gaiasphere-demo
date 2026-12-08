@@ -21,6 +21,15 @@ shader_type canvas_item;
 //   the jitter     each line a fraction of a pixel off, never the same twice.
 // And the phosphor and the bloom (bright things spill light), and the lens of
 // the glass (red and blue pulled apart, more toward the sides).
+//
+// OFF THE CHANNEL (`detune`, 0..1; SCRIPT_signal_edge.gd's, the user: "as the
+// player gets toward the edge of the island, reduce the CRT quality like you're
+// slowly de-tuning the channel to the point it is impossible to see"): the lines
+// slip and tear, the picture loses its hold and rolls, the colour goes, the ghost
+// and the hum come up, and the snow comes in over all of it until it is all there
+// is. And `strength`: how much of the set there is at all (1; with the set
+// switched off, 0, and brought in as the channel goes: "fade the CRT in if it is
+// turned off by the user").
 
 uniform float curve = 0.048;
 uniform float scan = 0.2;
@@ -44,6 +53,8 @@ uniform float glow_threshold = 0.7;
 uniform float aberration = 1.0;
 uniform float bloom = 0.2;
 uniform float saturation = 1.0;
+uniform float detune : hint_range(0.0, 1.0) = 0.0;
+uniform float strength : hint_range(0.0, 1.0) = 1.0;
 
 uniform sampler2D screen_tex : hint_screen_texture, repeat_disable, filter_nearest;
 uniform sampler2D screen_lin : hint_screen_texture, repeat_disable, filter_linear;
@@ -80,15 +91,17 @@ vec3 crt_signal(vec3 rgb, vec2 frag, vec2 res) {
 	float ph = frag.x / u * 2.0944 + floor(frag.y / u) * 3.14159 + TIME * crawl_speed;
 	chroma += vec3(cos(ph), cos(ph + 2.0944), cos(ph + 4.1888)) * edge * crawl;
 	vec3 o = vec3(y) + chroma;
+	float d = detune;
 	// The glass's lens: red read from the outer side, blue from the inner.
 	float side = clamp(uv.x, -1.0, 1.0);
 	float k = aberration * abs(side);
 	o.r = mix(o.r, side > 0.0 ? r1.r : l1.r, k);
 	o.b = mix(o.b, side > 0.0 ? l1.b : r1.b, k);
 	// The ghost: what is `ghost_offset` pixels to the left, faintly, again.
-	if (ghost > 0.0005) {
-		vec3 echo = textureLod(screen_lin, (frag + vec2(-ghost_offset * u, 0.0)) * px, 0.0).rgb;
-		o = mix(o, echo, ghost);
+	float gh = max(ghost, d * 0.45);
+	if (gh > 0.0005) {
+		vec3 echo = textureLod(screen_lin, (frag + vec2(-(ghost_offset + d * 34.0) * u, 0.0)) * px, 0.0).rgb;
+		o = mix(o, echo, gh);
 	}
 	// The phosphor: bright neighbours spill sideways.
 	o += max(blur - glow_threshold, vec3(0.0)) * phosphor;
@@ -100,10 +113,16 @@ vec3 crt_signal(vec3 rgb, vec2 frag, vec2 res) {
 		o += max(round_about - glow_threshold, vec3(0.0)) * bloom;
 	}
 	// The colour knob of the set.
-	o = mix(vec3(dot(o, W)), o, saturation);
-	// The snow, and the hum bar.
-	o += (crt_hash(frag + fract(TIME) * vec2(91.7, 37.3)) - 0.5) * noise;
-	o *= 1.0 + hum * sin(uv.y * 2.6 + TIME * hum_speed);
+	o = mix(vec3(dot(o, W)), o, saturation * (1.0 - smoothstep(0.1, 0.7, d)));
+	// The snow, and the hum bar (off the channel: more of both, the bar faster,
+	// and the picture flickering as the set loses it).
+	vec2 grain = floor(frag / u);
+	float snow = crt_hash(grain + fract(TIME) * vec2(91.7, 37.3));
+	o += (snow - 0.5) * (noise + d * d * 0.9);
+	o *= 1.0 + (hum + d * 0.45) * sin(uv.y * (2.6 + d * 3.0) + TIME * (hum_speed + d * 4.0));
+	o *= 1.0 - d * d * 0.35 * crt_hash(vec2(floor(TIME * 14.0), 3.7));
+	// And at the last, nothing but the snow.
+	o = mix(o, vec3(snow * 0.85 + 0.05), smoothstep(0.6, 1.0, d));
 	return o;
 }
 
@@ -127,8 +146,20 @@ void fragment() {
 	vec2 frag = crt_warp(FRAGCOORD.xy, res);
 	// The jitter: each line a fraction of a pixel off, new every frame.
 	float u = max(res.y / 1080.0, 1.0);
-	frag.x += (crt_hash(vec2(floor(frag.y / (2.0 * u)), floor(TIME * 30.0))) - 0.5) * jitter * u;
+	float d = detune;
+	frag.x += (crt_hash(vec2(floor(frag.y / (2.0 * u)), floor(TIME * 30.0))) - 0.5) * (jitter + d * d * 18.0) * u;
+	// Off the channel: bands of lines torn sideways, and the picture losing its
+	// hold and rolling up the screen.
+	if (d > 0.001) {
+		float band = floor(frag.y / (36.0 * u) + TIME * 1.7);
+		float tear = crt_hash(vec2(band, floor(TIME * 9.0)));
+		frag.x += (tear - 0.5) * step(0.55 - d * 0.4, tear) * d * d * 160.0 * u;
+		frag.y = mod(frag.y + res.y * fract(TIME * 0.35 * d) * smoothstep(0.45, 0.85, d), res.y);
+	}
 	vec3 rgb = texture(screen_tex, frag * SCREEN_PIXEL_SIZE).rgb;
 	float row = max(round(res.y / 1080.0), 1.0);
-	COLOR = vec4(crt_face(crt_signal(rgb, frag, res), frag, res, row), 1.0);
+	vec3 tube = crt_face(crt_signal(rgb, frag, res), frag, res, row);
+	// (The set switched off: the plain picture, the set coming in over it.)
+	vec3 plain = texture(screen_tex, SCREEN_UV).rgb;
+	COLOR = vec4(mix(plain, tube, strength), 1.0);
 }

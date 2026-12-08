@@ -146,13 +146,13 @@ func _ready() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-## Put the body down at the start. The loading cover calls this once there is
-## ground there to stand on.
 ## Is the flashlight on (the LIGHT button on a touchscreen is lit while it is).
 func torch_on() -> bool:
 	return _torch != null and _torch.visible
 
 
+## Put the body down at the start. The loading cover calls this once there is
+## ground there to stand on.
 func arrive() -> void:
 	if driving != null:
 		driving.call(&"get_out")

@@ -66,6 +66,10 @@ const INK := Color(0.93, 0.95, 0.97)
 
 ## True while the panel is up: the sword stands down.
 static var menu_open := false
+## OFF THE CHANNEL, 0..1 (SCRIPT_signal_edge.gd's: the island's edge). The set
+## comes on for it if it was switched off, fading in as the signal goes.
+static var detune := 0.0
+var _detune_shown := -1.0
 
 ## On the title screen this panel has to stand over the title's own layer.
 @export var over_all := false
@@ -128,9 +132,18 @@ func _ready() -> void:
 
 ## The pass as the values stand.
 func _push() -> void:
-	_pass.visible = on
 	for key: String in values:
 		_mat.set_shader_parameter(key, float(values[key]))
+	_push_detune()
+
+
+## The channel as it stands: how far off it, and (the set switched off) how
+## much of the set is let in for it.
+func _push_detune() -> void:
+	_detune_shown = detune
+	_pass.visible = on or detune > 0.001
+	_mat.set_shader_parameter(&"detune", detune)
+	_mat.set_shader_parameter(&"strength", 1.0 if on else smoothstep(0.0, 0.4, detune))
 
 
 func _keep() -> void:
@@ -147,6 +160,8 @@ func _exit_tree() -> void:
 
 
 func _process(_delta: float) -> void:
+	if detune != _detune_shown and _mat != null:
+		_push_detune()
 	if menu_open:
 		_pad()
 

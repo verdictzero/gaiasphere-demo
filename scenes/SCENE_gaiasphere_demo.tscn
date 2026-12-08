@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/SCRIPT_explorer.gd" id="explorer"]
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_light_culler.gd" id="light_culler"]
+[ext_resource type="Script" path="res://scripts/world/SCRIPT_signal_edge.gd" id="signal_edge"]
 [ext_resource type="Script" path="res://scripts/SCRIPT_touch_controls.gd" id="touch"]
 [ext_resource type="Script" path="res://scripts/SCRIPT_loading_cover.gd" id="cover"]
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_gaiasphere.gd" id="world"]
@@ -77,6 +78,9 @@ rocks_path = NodePath("../CliffRocks")
 
 [node name="LightCuller" type="Node3D" parent="."]
 script = ExtResource("light_culler")
+
+[node name="SignalEdge" type="Node" parent="."]
+script = ExtResource("signal_edge")
 
 [node name="AmbientOcclusion" type="MeshInstance3D" parent="."]
 script = ExtResource("ao")
