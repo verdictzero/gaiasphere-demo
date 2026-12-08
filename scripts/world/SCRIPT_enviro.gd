@@ -128,6 +128,12 @@ const WEATHER_NEXT := {
 ## flashlight"); the sky's light on everything, the sun's and the fog's own
 ## glow go down by it.
 static var gloom := 0.0
+## UNDER ROCK, NO SUN (0: open sky, 1: the roof is over the eye; SCRIPT_cave.gd's).
+## Apart from `gloom`, which fades by depth: the sky's glow may still be had a
+## way in, but the sun's light, if let in at all, shines through the rock where
+## its shadow map ends and leaves hard shadows standing still on the walls (the
+## user: "weird shadows in caves ... the shadows were static").
+static var buried := 0.0
 
 
 func _ready() -> void:
@@ -616,7 +622,7 @@ func _apply(dt: float) -> void:
 	var tint := sun_tint if use_sun else moon_tint
 	light_color = Color(tint.r * energy, tint.g * energy, tint.b * energy)
 	_light.light_color = tint
-	_light.light_energy = energy * (1.0 - gloom)
+	_light.light_energy = energy * (1.0 - maxf(gloom, buried))
 	if light_dir.y > 0.02:
 		_light.global_basis = Basis.looking_at(-light_dir, Vector3.UP)
 	_light.shadow_enabled = energy > 0.02 and shadows

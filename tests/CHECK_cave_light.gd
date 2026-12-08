@@ -65,7 +65,9 @@ func _process(_d: float) -> bool:
 		var lamps := []
 		for c in cave.get_children():
 			if c is OmniLight3D and String(c.name).begins_with("CaveLamp"):
-				lamps.append([float(c.get_meta(&"depth")), (c as Light3D).light_energy])
+				# (Its own energy: the light culler fades a lamp out of sight to nothing.)
+				var st: Dictionary = (_scene.get_node("LightCuller").get(&"_state") as Dictionary).get(c, {})
+				lamps.append([float(c.get_meta(&"depth")), float(st.get("base", (c as Light3D).light_energy))])
 		lamps.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
 		var worse := 0
 		for i in range(1, lamps.size()):
@@ -79,19 +81,23 @@ func _process(_d: float) -> bool:
 		if _frames == 1:
 			explorer.global_position = (_spots[_k][1] as Vector3) + cave.position - Vector3.UP * cam.position.y
 		if _frames == 12:
-			_read.append([float(_spots[_k][0]), float(cave.get(&"_gloom_to"))])
+			_read.append([float(_spots[_k][0]), float(cave.get(&"_gloom_to")), float(cave.get(&"_buried_to"))])
 			_k += 1
 			_frames = 0
 		return false
 	var line := ""
 	var lighter := 0
 	for i in _read.size():
-		line += " %.0fm:%.2f" % _read[i]
+		line += " %.0fm:%.2f" % [_read[i][0], _read[i][1]]
 		if i > 0 and float(_read[i][1]) < float(_read[i - 1][1]) - 0.03:
 			lighter += 1
 	print("cave light: depth:gloom%s" % line)
 	_check("just inside, much of the sky's light is still there", float(_read[0][1]) < 0.45, "(%.2f at %.0f m)" % [_read[0][1], _read[0][0]])
 	_check("the deeper, the darker", lighter == 0 and float(_read[-1][1]) > float(_read[0][1]) + 0.4)
+	var sun := 0
+	for r: Array in _read:
+		sun += 1 if float(r[2]) < 0.99 else 0
+	_check("under the roof, no sun anywhere, however shallow (it would stand hard shadows on the walls)", sun == 0, "(%d of %d points)" % [sun, _read.size()])
 	_check("at the bottom it is all but gone", float(_read[-1][1]) > 0.9, "(%.2f at %.0f m)" % [_read[-1][1], _read[-1][0]])
 	print("cave light: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
 	quit(0 if _fails == 0 else 1)

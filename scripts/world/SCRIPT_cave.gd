@@ -84,6 +84,7 @@ var deep := false
 ## the cloud sea's level in here is not having fallen off the island.
 static var inside := false
 var _gloom_to := 0.0
+var _buried_to := 0.0
 var _mouth_y := 0.0          # the first mouth's ground: depth is read from it
 ## THE DARK, BY DEPTH (the user: "make the caves have lighting again, but make
 ## them darker and darker as you descend"): how much of the sky's light is
@@ -480,6 +481,8 @@ func _process(dt: float) -> void:
 	# under (`_gloom_to`, below), over a moment, not at a step.
 	if Enviro.gloom != _gloom_to:
 		Enviro.gloom = move_toward(Enviro.gloom, _gloom_to, dt * 0.6)
+	if Enviro.buried != _buried_to:
+		Enviro.buried = move_toward(Enviro.buried, _buried_to, dt * 0.6)
 	# (And in the dark with the torch off, how to light it is said.)
 	if _hint != null:
 		var eye := get_viewport().get_camera_3d()
@@ -500,7 +503,8 @@ func _process(dt: float) -> void:
 	inside = _field.cave_inside(p.x, p.y, p.z, 1.5)
 	if inside:
 		cover = maxf(_field.height_at(p.x, p.z, p.y) - p.y, 0.0)
-	_gloom_to = smoothstep(3.0, 12.0, cover) * gloom_at(_mouth_y - p.y)
+	_buried_to = smoothstep(3.0, 12.0, cover)
+	_gloom_to = _buried_to * gloom_at(_mouth_y - p.y)
 	var now := cover > deep_under
 	if now == deep:
 		return
@@ -608,6 +612,7 @@ func _walls_in(made: Array, pieces: Array, origin: Vector3, took: int) -> void:
 
 func _exit_tree() -> void:
 	Enviro.gloom = 0.0
+	Enviro.buried = 0.0
 	inside = false
 	if _thread != null:
 		_thread.wait_to_finish()

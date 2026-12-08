@@ -50,6 +50,16 @@ func _process(_d: float) -> bool:
 	if _frames == 30:
 		var back := _read()
 		_check("and out again: all back", absf(float(back[0]) - float(_out[0])) < 0.01 and float(back[1]) > 0.99)
+		# Just under the roof: the sky's glow mostly there, but no sun at all
+		# (it would shine through the rock where its shadow map ends, and stand
+		# hard shadows on the walls: "the shadows were static").
+		Enviro.gloom = 0.3
+		Enviro.buried = 1.0
+	if _frames == 40:
+		var under := _read()
+		_check("just under the roof: the sky's glow, no sun", float(under[0]) > 0.4 and float(under[2]) < 0.001, "(sky's light %.2f, sky %.2f, sun %.2f)" % under)
+		Enviro.gloom = 0.0
+		Enviro.buried = 0.0
 		print("gloom: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
 		quit(0 if _fails == 0 else 1)
 		return true
