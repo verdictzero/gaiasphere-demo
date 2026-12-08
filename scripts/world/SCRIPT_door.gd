@@ -5,7 +5,7 @@ extends Node3D
 #
 # Two panels of the plank kit (assets/build/plank_kit): the wall with the framed
 # opening, and the ledged and braced leaf that hangs in it on its hinge edge.
-# Look at it from within `reach` and press the use button (the same one that
+# Look at the door itself from within `reach` and press the use button (the same one that
 # swings: left mouse, E, the big touch button) and it swings open, away from
 # whoever opened it; again, and it shuts. Open, you walk through; shut, you do
 # not: the leaf carries its own collider round with it.
@@ -62,11 +62,35 @@ func _ready() -> void:
 	body.add_child(lcs)
 
 
-## Whether someone at `from`, looking along `dir`, is at the door and facing it.
+## Whether someone at `from`, looking along `dir`, is looking at the door: the
+## line of sight meets the leaf itself (shut in its opening, or swung open),
+## within `reach`. (It was "facing the doorway, within 44 degrees", which took in
+## the wall to either side and the gaps beside it: the user, "its hard to place
+## walls next to a door because the door will open".)
 func can_use(from: Vector3, dir: Vector3) -> bool:
-	var middle := to_global(Vector3(0.0, 1.1, 0.0))
-	var to := middle - from
-	return to.length() <= reach and dir.normalized().dot(to.normalized()) > 0.72
+	if _hinge == null:
+		return false
+	# Into the leaf's own frame (it hangs off the hinge, so open or shut alike),
+	# and through its box, a few centimetres either way bigger than the boards.
+	var inv := _hinge.global_transform.affine_inverse()
+	var o := inv * from
+	var d := (inv.basis * dir).normalized()
+	var lo := Vector3(-0.04, -0.02, -0.05)
+	var hi := Vector3(LEAF + 0.04, HEIGHT, 0.09)
+	var t0 := 0.0
+	var t1 := 1e9
+	for i in 3:
+		if absf(d[i]) < 1e-6:
+			if o[i] < lo[i] or o[i] > hi[i]:
+				return false
+			continue
+		var a := (lo[i] - o[i]) / d[i]
+		var b := (hi[i] - o[i]) / d[i]
+		t0 = maxf(t0, minf(a, b))
+		t1 = minf(t1, maxf(a, b))
+		if t0 > t1:
+			return false
+	return (_hinge.global_transform * (o + d * t0)).distance_to(from) <= reach
 
 
 func use_label() -> String:
