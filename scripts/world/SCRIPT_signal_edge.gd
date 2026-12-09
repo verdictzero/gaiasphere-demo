@@ -6,15 +6,23 @@ extends Node
 # de-tuning the channel to the point it is impossible to see, if you keep going
 # you get the message ... YOU STOPPED EXISTING").
 #
+# A WARNING, NOT A TRAP (the user: "a slow build through layers of CRT TV
+# channel failure, no instant death ... the player should be able to back out
+# of the static situation, meant to serve more as a warning than an instakill;
+# but it will kill you").
+#
 # How far past the island's shore the eye is, along its own bearing from the
 # island's middle. The shore here is where the ground goes down under the
 # cloud deck (the coast wobbles, so it is found for each bearing, once, by
-# walking out along it), in the thick of the wood at the edge (Flora's RIM):
-# from `from` metres inside the shore the
-# channel starts to drift (CrtMenu.detune; the set comes on for it if it was
-# switched off), and by `lost` metres out there is nothing but snow. Held there
-# for `hold` seconds, the words come up over the snow, and a little after, the
-# player is back at the start, and the picture comes back.
+# walking out along it), in the thick of the wood at the edge (Flora's RIM).
+# From `from` metres inside the shore the channel starts to go
+# (CrtMenu.detune; the set comes on for it if it was switched off), failure
+# after failure, evenly with the distance (SHADER_crt's stages), and by `lost`
+# metres out there is nothing but snow. It goes no faster than `builds`
+# a second however quickly the edge is come at, and comes back as the player
+# turns back. In nothing but the snow for `grace` seconds, they stop existing:
+# Vitals' death, its screen (black, the words in white) as for the Watcher's
+# ray, the static going to black under it; and they are back at the start.
 #
 # DOWN INTO THE CLOUD, out at the edge (walked down through the wood and into
 # it): the same, only quicker. (SCRIPT_explorer.gd's own "fell into the cloud
@@ -22,14 +30,21 @@ extends Node
 
 @export var world_path: NodePath = ^"../GaiaSphere"
 @export var explorer_path: NodePath = ^"../Explorer"
+@export var vitals_path: NodePath = ^"../Vitals"
 @export var sea_path: NodePath = ^"../CloudSea"
 ## Metres from the shore (minus: inland) where the picture starts to go, and
 ## where it is gone.
 @export var from := -30.0
 @export var lost := 280.0
-## Seconds with no picture before the words, and the words before the start.
-@export var hold := 0.6
-@export var said_for := 3.5
+## How fast the channel may go, a share a second (going out; coming back, the
+## faster `recovers`), and in the cloud.
+@export var builds := 0.12
+@export var recovers := 0.4
+@export var sinks := 0.25
+## Seconds in nothing but snow before the end (to turn back in).
+@export var grace := 5.0
+## Seconds for the static to go under the dark, at the end.
+@export var goes_black := 0.7
 const WORDS := "YOU STOPPED EXISTING"
 ## There is an edge to the world here: the fall into the cloud is this one's.
 static var watching := false
@@ -38,12 +53,11 @@ var _field: IslandField
 var _sea_y := -30.0
 var _world: Node
 var _explorer: Node3D
+var _vitals: Node
 var _shore := {}            # whole degrees of bearing -> metres from the middle to the shore
 var _to := 0.0              # how far off the channel it should be
 var _gone := 0.0            # seconds with no picture
-var _saying := -1.0         # seconds the words have been up (-1: not up)
-var _label: Label
-var _layer: CanvasLayer
+var _ending := -1.0         # seconds since the end came (-1: it has not)
 ## (For tests.) How far past the shore the eye last was, metres.
 var past := 0.0
 
@@ -51,28 +65,13 @@ var past := 0.0
 func _ready() -> void:
 	_world = get_node_or_null(world_path)
 	_explorer = get_node_or_null(explorer_path) as Node3D
+	_vitals = get_node_or_null(vitals_path)
 	if _world != null and _world.has_method(&"get_field"):
 		_field = _world.call(&"get_field")
 	var sea := get_node_or_null(sea_path)
 	if sea != null and sea.has_method(&"surface_y"):
 		_sea_y = float(sea.call(&"surface_y"))
 	watching = _field != null
-	_layer = CanvasLayer.new()
-	_layer.layer = 240
-	add_child(_layer)
-	_label = Label.new()
-	_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_label.text = WORDS
-	_label.add_theme_font_override(&"font", load("res://branding/fonts/RobotoCondensed-Regular.ttf"))
-	_label.add_theme_font_size_override(&"font_size", 72)
-	_label.add_theme_color_override(&"font_color", Color(1, 1, 1))
-	_label.add_theme_color_override(&"font_outline_color", Color(0, 0, 0, 0.9))
-	_label.add_theme_constant_override(&"outline_size", 10)
-	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_label.visible = false
-	_layer.add_child(_label)
 
 
 func _exit_tree() -> void:
@@ -113,29 +112,35 @@ func past_shore(at: Vector3) -> float:
 func _process(dt: float) -> void:
 	if _field == null or _explorer == null:
 		return
-	if _saying >= 0.0:
-		_saying += dt
-		CrtMenu.detune = 1.0
-		# (The words flicker in the snow.)
-		_label.modulate.a = 0.75 + 0.25 * sin(_saying * 40.0) if _saying > 0.2 else _saying / 0.2
-		if _saying >= said_for:
-			_saying = -1.0
-			_label.visible = false
-			_gone = 0.0
-			_explorer.call(&"arrive")
-		return
+	# THE END: the static goes to black under Vitals' dark, and stays off
+	# until they are back at the start.
+	if _ending >= 0.0:
+		_ending += dt
+		CrtMenu.detune = move_toward(CrtMenu.detune, 0.0, dt / goes_black)
+		if _ending < goes_black + 3.0:
+			return
+		_ending = -1.0
+		_gone = 0.0
 	var off: Vector3 = _world.call(&"origin_offset") if _world.has_method(&"origin_offset") else Vector3.ZERO
 	past = past_shore(_explorer.global_position + off)
-	_to = smoothstep(from, lost, past)
+	_to = clampf((past - from) / (lost - from), 0.0, 1.0)
 	# Down in the cloud (not in the cave, which goes under its level inside):
 	# gone, the quicker.
 	var sunk := _explorer.global_position.y < _sea_y - 4.0 and not Cave.inside
 	if sunk:
 		_to = 1.0
-	# (Toward the edge at the rate it is gone; back the quicker.)
-	CrtMenu.detune = move_toward(CrtMenu.detune, _to, dt * (1.6 if sunk else (0.8 if _to > CrtMenu.detune else 1.5)))
+	var rate := sinks if sunk else (builds if _to > CrtMenu.detune else recovers)
+	CrtMenu.detune = move_toward(CrtMenu.detune, _to, dt * rate)
 	_gone = _gone + dt if CrtMenu.detune >= 0.999 else 0.0
-	if _gone >= hold:
-		_saying = 0.0
-		_label.visible = true
-		_label.modulate.a = 0.0
+	if _gone >= grace:
+		_end()
+
+
+## THEY STOP EXISTING: Vitals' death (its screen: black, the words in white),
+## and back at the start. (Not to be killed, in debug: only put back.)
+func _end() -> void:
+	_ending = 0.0
+	if _vitals != null and _vitals.has_method(&"die") and not Vitals.debug:
+		_vitals.call(&"die", DeathNote.new(WORDS, "TURN BACK FROM THE STATIC"))
+	else:
+		_explorer.call(&"arrive")

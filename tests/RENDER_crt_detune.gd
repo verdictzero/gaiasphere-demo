@@ -1,7 +1,8 @@
 extends SceneTree
 
 # THE CHANNEL GOING (SHADER_crt.gdshader's `detune`), drawn: a test card under the
-# set at 0, 0.3, 0.6, 0.85 and 1 off the channel, and with the set switched off
+# set at 0, 0.15, 0.35, 0.55, 0.72, 0.85 and 1 off the channel (one stage of
+# failure after another), and with the set switched off
 # (`strength` 0) and coming in. Pictures to --out=DIR. A shader that does not
 # compile shows as SHADER ERROR in the log.
 #
@@ -11,7 +12,7 @@ var _mat: ShaderMaterial
 var _f := 0
 var _k := 0
 var _out := "user://"
-const SHOTS := [[0.0, 1.0], [0.3, 1.0], [0.6, 1.0], [0.85, 1.0], [1.0, 1.0], [0.0, 0.0], [0.15, 0.37]]
+const SHOTS := [[0.0, 1.0], [0.15, 1.0], [0.35, 1.0], [0.55, 1.0], [0.72, 1.0], [0.85, 1.0], [1.0, 1.0], [0.0, 0.0], [0.15, 0.37]]
 
 
 func _initialize() -> void:

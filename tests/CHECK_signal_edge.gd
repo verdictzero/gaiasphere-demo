@@ -9,10 +9,14 @@ extends SceneTree
 #   - from near the shore, it drifts, more the further out (never less);
 #   - far out: gone (CrtMenu.detune 1), and with the set switched off it is on
 #     for it, fading in;
-#   - held there: the words come up, and then the player is back at the start
-#     and the picture comes back;
-#   - walked down into the cloud just past the shore: the same, the quicker,
-#     and the explorer's own "fell into the cloud sea" leaves it to this.
+#   - it builds no faster than SignalEdge.builds, however fast the edge is come at;
+#   - in nothing but snow, a while: still alive (a warning); backed out of it,
+#     the picture comes back and nothing happens;
+#   - out there again, and stayed: they die (Vitals' screen, YOU STOPPED
+#     EXISTING), are back at the start, and the picture comes back;
+#   - walked down into the cloud just past the shore: the same, the quicker
+#     (but not at once), and the explorer's own "fell into the cloud sea" leaves
+#     it to this.
 #
 #   godot --headless --path . --script res://tests/CHECK_signal_edge.gd
 
@@ -26,6 +30,10 @@ var _t := 0.0
 var _r := 0.0
 var _read: Array = []        # [past shore, detune]
 var _off := Vector3.ZERO
+
+
+func _init() -> void:
+	Vitals.debug = false
 
 
 func _check(what: String, ok: bool, detail := "") -> void:
@@ -64,7 +72,7 @@ func _process(dt: float) -> bool:
 			_t = 0.0
 		1:
 			# (Each step held long enough for the channel to catch up.)
-			if _t < 1.6:
+			if _t < 2.2:
 				return false
 			_read.append([_edge.past, CrtMenu.detune])
 			# (Out until the picture is gone, and no further: held there, the
@@ -95,18 +103,52 @@ func _process(dt: float) -> bool:
 			_step = 2
 			_t = 0.0
 		2:
-			var words := (_edge.get(&"_label") as Label)
-			if _t < 0.8:
+			# In nothing but snow a while: a warning, not yet the end.
+			if _t < 2.5:
 				return false
-			_check("held there, the words come up", words.visible and words.text == "YOU STOPPED EXISTING")
+			var vitals := _scene.get_node("Vitals")
+			_check("in nothing but snow a while, still there", not bool(vitals.get(&"_dead")) and CrtMenu.detune > 0.99, "(%.2f)" % CrtMenu.detune)
+			# Backed out of it.
+			_r -= 420.0
+			_put(_r)
 			_step = 3
 			_t = 0.0
 		3:
-			if _t < 5.0:
+			if _t < 1.0:
+				return false
+			var mid := CrtMenu.detune
+			_check("backing out, it comes back slowly", mid > 0.3 and mid < 0.9, "(%.2f a second after)" % mid)
+			_step = 31
+			_t = 0.0
+		31:
+			if _t < 3.0:
+				return false
+			var vitals := _scene.get_node("Vitals")
+			_check("backed out, the picture is back and nothing happened", CrtMenu.detune < 0.05 and not bool(vitals.get(&"_dead")), "(%.2f)" % CrtMenu.detune)
+			# Straight out to where it is gone, and stayed there.
+			_r += 900.0
+			_put(_r)
+			_step = 32
+			_t = 0.0
+		32:
+			if _t < 2.0:
+				return false
+			_check("come at all at once, it still builds slowly", CrtMenu.detune < 0.3, "(%.2f after 2 s)" % CrtMenu.detune)
+			_step = 33
+			_t = 0.0
+		33:
+			var vitals := _scene.get_node("Vitals")
+			if not bool(vitals.get(&"_dead")) and _t < 20.0:
+				return false
+			_check("stayed in the snow, they stop existing", bool(vitals.get(&"_dead")) and (vitals.get(&"_epitaph") as Label).text == "YOU STOPPED EXISTING", "(after %.1f s more)" % _t)
+			_step = 34
+			_t = 0.0
+		34:
+			if _t < 4.5:
 				return false
 			var field: IslandField = _scene.get_node("GaiaSphere").call(&"get_field")
 			var home := Vector2(_ex.global_position.x + _off.x, _ex.global_position.z + _off.z).distance_to(field.hub_center)
-			_check("and then the player is back on the island", home < 1000.0 and not (_edge.get(&"_label") as Label).visible, "(%.0f m from the middle)" % home)
+			_check("and then the player is back on the island", home < 1000.0, "(%.0f m from the middle)" % home)
 			_check("and the picture comes back", CrtMenu.detune < 0.05, "(%.2f)" % CrtMenu.detune)
 			var pass_rect := _crt.get(&"_pass") as ColorRect
 			_check("and the set switched off is off again", not pass_rect.visible)
@@ -119,10 +161,18 @@ func _process(dt: float) -> bool:
 		4:
 			if _t < 2.0:
 				return false
-			_check("down in the cloud past the shore, the words come quicker", (_edge.get(&"_label") as Label).visible, "(%.2f)" % CrtMenu.detune)
+			var vitals := _scene.get_node("Vitals")
+			_check("down in the cloud, it goes quicker, but not at once", CrtMenu.detune > 0.3 and not bool(vitals.get(&"_dead")), "(%.2f after 2 s)" % CrtMenu.detune)
 			_step = 5
 			_t = 0.0
 		5:
+			var vitals := _scene.get_node("Vitals")
+			if not bool(vitals.get(&"_dead")) and _t < 15.0:
+				return false
+			_check("and in the end they stop existing", bool(vitals.get(&"_dead")), "(after %.1f s more)" % _t)
+			_step = 6
+			_t = 0.0
+		6:
 			if _t < 4.5:
 				return false
 			var field3: IslandField = _scene.get_node("GaiaSphere").call(&"get_field")
@@ -132,3 +182,4 @@ func _process(dt: float) -> bool:
 			quit(0 if _fails == 0 else 1)
 			return true
 	return false
+

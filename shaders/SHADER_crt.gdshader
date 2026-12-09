@@ -24,10 +24,15 @@ shader_type canvas_item;
 //
 // OFF THE CHANNEL (`detune`, 0..1; SCRIPT_signal_edge.gd's, the user: "as the
 // player gets toward the edge of the island, reduce the CRT quality like you're
-// slowly de-tuning the channel to the point it is impossible to see"): the lines
-// slip and tear, the picture loses its hold and rolls, the colour goes, the ghost
-// and the hum come up, and the snow comes in over all of it until it is all there
-// is. And `strength`: how much of the set there is at all (1; with the set
+// slowly de-tuning the channel to the point it is impossible to see"; "a slow
+// build through layers of CRT TV channel failure"). One failure after another,
+// each coming in over its own stretch of `detune`:
+//   0.00-0.30  the signal weakens: the hum bar and the ghost come up, a little
+//              snow, the lines start to shiver;
+//   0.20-0.50  the colour goes, and the picture flickers;
+//   0.40-0.70  the horizontal hold goes: bands of lines torn sideways;
+//   0.60-0.85  the vertical hold goes: the picture rolls up the screen;
+//   0.75-1.00  the snow comes in over all of it until it is all there is. And `strength`: how much of the set there is at all (1; with the set
 // switched off, 0, and brought in as the channel goes: "fade the CRT in if it is
 // turned off by the user").
 
@@ -92,15 +97,17 @@ vec3 crt_signal(vec3 rgb, vec2 frag, vec2 res) {
 	chroma += vec3(cos(ph), cos(ph + 2.0944), cos(ph + 4.1888)) * edge * crawl;
 	vec3 o = vec3(y) + chroma;
 	float d = detune;
+	float weak = smoothstep(0.0, 0.3, d);
+	float pale = smoothstep(0.2, 0.5, d);
 	// The glass's lens: red read from the outer side, blue from the inner.
 	float side = clamp(uv.x, -1.0, 1.0);
 	float k = aberration * abs(side);
 	o.r = mix(o.r, side > 0.0 ? r1.r : l1.r, k);
 	o.b = mix(o.b, side > 0.0 ? l1.b : r1.b, k);
 	// The ghost: what is `ghost_offset` pixels to the left, faintly, again.
-	float gh = max(ghost, d * 0.45);
+	float gh = max(ghost, weak * 0.45);
 	if (gh > 0.0005) {
-		vec3 echo = textureLod(screen_lin, (frag + vec2(-(ghost_offset + d * 34.0) * u, 0.0)) * px, 0.0).rgb;
+		vec3 echo = textureLod(screen_lin, (frag + vec2(-(ghost_offset + weak * 34.0) * u, 0.0)) * px, 0.0).rgb;
 		o = mix(o, echo, gh);
 	}
 	// The phosphor: bright neighbours spill sideways.
@@ -113,16 +120,16 @@ vec3 crt_signal(vec3 rgb, vec2 frag, vec2 res) {
 		o += max(round_about - glow_threshold, vec3(0.0)) * bloom;
 	}
 	// The colour knob of the set.
-	o = mix(vec3(dot(o, W)), o, saturation * (1.0 - smoothstep(0.1, 0.7, d)));
+	o = mix(vec3(dot(o, W)), o, saturation * (1.0 - pale));
 	// The snow, and the hum bar (off the channel: more of both, the bar faster,
 	// and the picture flickering as the set loses it).
 	vec2 grain = floor(frag / u);
 	float snow = crt_hash(grain + fract(TIME) * vec2(91.7, 37.3));
-	o += (snow - 0.5) * (noise + d * d * 0.9);
-	o *= 1.0 + (hum + d * 0.45) * sin(uv.y * (2.6 + d * 3.0) + TIME * (hum_speed + d * 4.0));
-	o *= 1.0 - d * d * 0.35 * crt_hash(vec2(floor(TIME * 14.0), 3.7));
+	o += (snow - 0.5) * (noise + weak * 0.25 + smoothstep(0.5, 0.9, d) * 0.65);
+	o *= 1.0 + (hum + weak * 0.3 + pale * 0.15) * sin(uv.y * (2.6 + d * 3.0) + TIME * (hum_speed + d * 4.0));
+	o *= 1.0 - pale * 0.35 * crt_hash(vec2(floor(TIME * 14.0), 3.7));
 	// And at the last, nothing but the snow.
-	o = mix(o, vec3(snow * 0.85 + 0.05), smoothstep(0.6, 1.0, d));
+	o = mix(o, vec3(snow * 0.85 + 0.05), smoothstep(0.75, 1.0, d));
 	return o;
 }
 
@@ -147,14 +154,15 @@ void fragment() {
 	// The jitter: each line a fraction of a pixel off, new every frame.
 	float u = max(res.y / 1080.0, 1.0);
 	float d = detune;
-	frag.x += (crt_hash(vec2(floor(frag.y / (2.0 * u)), floor(TIME * 30.0))) - 0.5) * (jitter + d * d * 18.0) * u;
-	// Off the channel: bands of lines torn sideways, and the picture losing its
-	// hold and rolling up the screen.
+	frag.x += (crt_hash(vec2(floor(frag.y / (2.0 * u)), floor(TIME * 30.0))) - 0.5) * (jitter + smoothstep(0.0, 0.3, d) * 3.0 + smoothstep(0.4, 0.7, d) * 15.0) * u;
+	// Off the channel: the horizontal hold goes (bands of lines torn sideways),
+	// then the vertical (the picture rolling up the screen).
 	if (d > 0.001) {
+		float hold_h = smoothstep(0.4, 0.7, d);
 		float band = floor(frag.y / (36.0 * u) + TIME * 1.7);
 		float tear = crt_hash(vec2(band, floor(TIME * 9.0)));
-		frag.x += (tear - 0.5) * step(0.55 - d * 0.4, tear) * d * d * 160.0 * u;
-		frag.y = mod(frag.y + res.y * fract(TIME * 0.35 * d) * smoothstep(0.45, 0.85, d), res.y);
+		frag.x += (tear - 0.5) * step(0.8 - hold_h * 0.5, tear) * hold_h * 160.0 * u;
+		frag.y = mod(frag.y + res.y * fract(TIME * 0.35 * d) * smoothstep(0.6, 0.85, d), res.y);
 	}
 	vec3 rgb = texture(screen_tex, frag * SCREEN_PIXEL_SIZE).rgb;
 	float row = max(round(res.y / 1080.0), 1.0);
