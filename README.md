@@ -140,8 +140,8 @@ hand, use a machine's free mouth, then the ground wherever the belt should
 bend (each a pin it goes by way of), then a free mouth of the other sort on
 another machine; the other button gives it up. The remove button takes a
 machine or a belt away. The producer makes cola cans from nothing and the
-consumer takes them. `tests/CHECK_conveyor_build.gd` does all of that in the
-game's own scene.
+consumer takes them. `tests/CHECK_conveyor_build.gd` does all of that on a
+bare floor, with the use button itself.
 
 There is also a test yard of its own, not on the island: `scenes/SCENE_conveyor_test.tscn`
 (open it in the editor and run the scene, or
