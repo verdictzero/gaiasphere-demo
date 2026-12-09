@@ -36,6 +36,9 @@ import sys
 from pathlib import Path
 
 from PIL import Image
+import math
+
+import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "assets" / "_inbox"
@@ -119,6 +122,93 @@ def stash(path, name):
     print("%s: %d MB" % (name, (SRC / (name + ".glb")).stat().st_size >> 20))
 
 
+# HARD EDGES (the user: "harden the normals on the CIWS at 30.03 degrees"): the
+# models named here have their normals made again, each corner of a face taking
+# the faces round that point (the same place, whatever its UVs) that turn from
+# it by no more than the angle, and no others: an edge sharper than it is hard,
+# one gentler is smooth. Degrees.
+HARDEN = {"univ_ciws": 30.03}
+
+
+def _read(doc, blob, i):
+    a = doc["accessors"][i]
+    v = doc["bufferViews"][a["bufferView"]]
+    kinds = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
+    width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[a["type"]]
+    dt = np.dtype(kinds[a["componentType"]])
+    start = v.get("byteOffset", 0) + a.get("byteOffset", 0)
+    stride = v.get("byteStride", dt.itemsize * width)
+    end = start + stride * (a["count"] - 1) + dt.itemsize * width
+    chunk = np.frombuffer(bytes(blob[start:end]), dtype=np.uint8)
+    rows = np.lib.stride_tricks.as_strided(chunk,
+                                           shape=(a["count"], dt.itemsize * width), strides=(stride, 1))
+    return np.ascontiguousarray(rows).view(dt).reshape(a["count"], width) if width > 1 else np.ascontiguousarray(rows).view(dt).reshape(-1)
+
+
+def harden(doc, blob, degrees):
+    """Every primitive's normals made again, hard past `degrees`; the geometry is
+    written anew at the end of the blob (returned), the old views left behind."""
+    blob = bytearray(blob)
+    least = math.cos(math.radians(degrees))
+    used_before = set()
+    for mesh in doc["meshes"]:
+        for prim in mesh["primitives"]:
+            at = prim["attributes"]
+            for i in list(at.values()) + [prim["indices"]]:
+                used_before.add(doc["accessors"][i]["bufferView"])
+            pos = _read(doc, blob, at["POSITION"]).astype(np.float64)
+            tri = _read(doc, blob, prim["indices"]).astype(np.int64).reshape(-1, 3)
+            other = {k: _read(doc, blob, v) for k, v in at.items() if k not in ("POSITION", "NORMAL", "TANGENT")}
+            face = np.cross(pos[tri[:, 1]] - pos[tri[:, 0]], pos[tri[:, 2]] - pos[tri[:, 0]])
+            length = np.linalg.norm(face, axis=1, keepdims=True)
+            unit = face / np.maximum(length, 1e-20)
+            corners = tri.reshape(-1)
+            corner_face = np.repeat(np.arange(len(tri)), 3)
+            # (The same place: positions welded, whatever else differs.)
+            _, place = np.unique(np.round(pos * 1e5).astype(np.int64), axis=0, return_inverse=True)
+            place = place.reshape(-1)[corners]
+            normal = np.zeros((len(corners), 3))
+            order = np.argsort(place, kind="stable")
+            bounds = np.flatnonzero(np.diff(place[order])) + 1
+            for group in np.split(order, bounds):
+                f = corner_face[group]
+                near = unit[f] @ unit[f].T >= least
+                normal[group] = near.astype(np.float64) @ face[f]
+            bad = np.linalg.norm(normal, axis=1) < 1e-20
+            normal[bad] = unit[corner_face[bad]]
+            normal /= np.linalg.norm(normal, axis=1, keepdims=True)
+            # One vertex for each old vertex and normal it is given.
+            key = np.concatenate([corners[:, None], np.round(normal * 1e4).astype(np.int64)], axis=1)
+            _, first, new_index = np.unique(key, axis=0, return_index=True, return_inverse=True)
+            src = corners[first]
+            out = {"POSITION": pos[src].astype(np.float32), "NORMAL": normal[first].astype(np.float32)}
+            for k, values in other.items():
+                out[k] = values[src]
+            for k, values in out.items():
+                acc = doc["accessors"][at[k]]
+                at[k] = _put(doc, blob, values, acc["componentType"], acc["type"], 34962, k == "POSITION")
+            prim["attributes"] = at
+            prim["indices"] = _put(doc, blob, new_index.reshape(-1).astype(np.uint32), 5125, "SCALAR", 34963, False)
+    still = {a["bufferView"] for a in doc["accessors"] if "bufferView" in a and a.get("_live")}
+    for a in doc["accessors"]:
+        a.pop("_live", None)
+    return bytes(blob), used_before - still
+
+
+def _put(doc, blob, values, component, kind, target, bounds):
+    while len(blob) % 4:
+        blob.append(0)
+    raw = np.ascontiguousarray(values).tobytes()
+    doc["bufferViews"].append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(raw), "target": target})
+    blob += raw
+    acc = {"bufferView": len(doc["bufferViews"]) - 1, "componentType": component, "count": len(values), "type": kind, "_live": True}
+    if bounds:
+        acc["min"] = values.min(axis=0).tolist()
+        acc["max"] = values.max(axis=0).tolist()
+    doc["accessors"].append(acc)
+    return len(doc["accessors"]) - 1
+
+
 def write(to, doc, blob, taken):
     """`doc` written as a GLB with what is left of `blob` once the views in `taken` are out."""
     views = doc["bufferViews"]
@@ -189,6 +279,17 @@ def main():
             drop = [i for i, node in enumerate(doc["nodes"]) if node.get("name", "").startswith("standard_platform")]
             for scene in doc.get("scenes", []):
                 scene["nodes"] = [i for i in scene["nodes"] if i not in drop]
+        if name in HARDEN:
+            blob, old = harden(doc, blob, HARDEN[name])
+            taken |= old
+            # (The old accessors go with their views: what is left is renumbered.)
+            live = sorted({i for m in doc["meshes"] for p in m["primitives"] for i in list(p["attributes"].values()) + [p["indices"]]})
+            renumber = {old_i: new_i for new_i, old_i in enumerate(live)}
+            doc["accessors"] = [doc["accessors"][i] for i in live]
+            for m in doc["meshes"]:
+                for p in m["primitives"]:
+                    p["attributes"] = {k: renumber[v] for k, v in p["attributes"].items()}
+                    p["indices"] = renumber[p["indices"]]
         write(OUT / (name + ".glb"), doc, blob, taken)
         print("%s: %d KB of geometry, %d nodes" % (name, (OUT / (name + ".glb")).stat().st_size // 1024, len(doc["nodes"])))
 
