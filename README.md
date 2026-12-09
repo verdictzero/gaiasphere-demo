@@ -132,7 +132,18 @@ scale it. Each asset folder has its own README and is rebuilt by a script in
 
 **Conveyor belts** (`scripts/world/SCRIPT_conveyor.gd`, `assets/conveyor/`)
 
-A test yard of its own, not on the island: `scenes/SCENE_conveyor_test.tscn`
+In the game they are built by hand, and cost nothing: the crafting menu's
+BELTS tab makes a Magical Producer, a Magical Consumer, a Belt Splitter and the
+Conveyor Belt. A machine in hand is shown where it would go, its mouth toward
+you (the turn key turns it), and the use button sets it down. With the belt in
+hand, use a machine's free mouth, then the ground wherever the belt should
+bend (each a pin it goes by way of), then a free mouth of the other sort on
+another machine; the other button gives it up. The remove button takes a
+machine or a belt away. The producer makes cola cans from nothing and the
+consumer takes them. `tests/CHECK_conveyor_build.gd` does all of that in the
+game's own scene.
+
+There is also a test yard of its own, not on the island: `scenes/SCENE_conveyor_test.tscn`
 (open it in the editor and run the scene, or
 `godot --path . res://scenes/SCENE_conveyor_test.tscn`). A producer makes cola
 cans onto a belt, a splitter sends them turn about down two more, and two

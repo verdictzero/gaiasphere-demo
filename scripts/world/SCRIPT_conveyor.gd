@@ -32,6 +32,18 @@ extends Node3D
 # the rest close up behind it and wait too, back to whatever feeds the belt,
 # which then cannot put another on. So a slow consumer backs its belt up, and a
 # splitter with one way out blocked sends everything the other way.
+#
+# BUILT BY HAND, in the game (`explorer_path` and `inventory_path` given). The
+# three machines and the BELT are things in the bag, made for nothing.
+#   A MACHINE in hand is shown where it would go, its way-in mouth toward you
+#   (the turn key turns it), and the use button sets it down.
+#   THE BELT in hand: look at a free mouth and use it, and a belt runs from
+#   there to where you look. Use the ground to PIN it there (as many pins as
+#   wanted: the belt goes by way of them, at its own height over each), use a
+#   free mouth of the other sort on another machine to finish it, and the other
+#   button to give it up. The belt in the bag is never used up.
+#   THE REMOVE BUTTON on a machine puts it back in the bag, and its belts go
+#   with it; on a belt, takes the belt away.
 
 const KIT := "res://assets/conveyor/conveyor_kit.glb"
 const ITEM := "res://assets/conveyor/wolf_cola.glb"
@@ -40,16 +52,33 @@ const BELT_SHADER := "res://shaders/SHADER_conveyor_belt.gdshader"
 const PRODUCER := &"producer"
 const CONSUMER := &"consumer"
 const SPLITTER := &"splitter"
+## What each is in the bag (SCRIPT_inventory.gd), and the belt.
+const PART_ITEMS := {"conv_producer": PRODUCER, "conv_consumer": CONSUMER, "conv_splitter": SPLITTER}
+const BELT_ITEM := "conv_belt"
+## Each machine's body, as boxes ([size, middle]), and how much ground it wants round its middle.
+const BODIES := {
+	PRODUCER: [[Vector3(2.0, 3.3, 2.6), Vector3(0, 1.65, 0)]],
+	CONSUMER: [[Vector3(2.0, 3.3, 2.6), Vector3(0, 1.65, 0)]],
+	SPLITTER: [[Vector3(2.0, 3.3, 2.6), Vector3(0, 1.65, 0)], [Vector3(2.0, 3.3, 5.2), Vector3(2.0, 1.65, 0)]],
+}
+const WIDE := {PRODUCER: 1.7, CONSUMER: 1.7, SPLITTER: 3.3}
+const PIECE_OF := {PRODUCER: "magicalObjectProducer", CONSUMER: "magicalObjectConsumer", SPLITTER: "magicalBeltSplitter"}
 
 ## The node asked for the ground's height (`height_at`), for the legs to stand
 ## on. With none, the ground is this node's own y = 0.
 @export var world_path: NodePath
+@export var explorer_path: NodePath
+@export var inventory_path: NodePath
+## How far off a machine can be set down, a mouth used, or a belt pinned.
+@export var reach := 16.0
+## The longest belt there can be, metres.
+@export var belt_most := 200.0
 ## Metres a second every belt runs at.
 @export var belt_speed := 2.5
 ## The least distance between two things on a belt, centre to centre.
-@export var item_gap := 0.9
+@export var item_gap := 0.5
 ## How tall a thing stands on the belt, metres (the can is scaled to it).
-@export var item_height := 1.15
+@export var item_height := 0.575
 ## A leg under the belt every this many metres.
 @export var support_every := 4.0
 ## No leg this close to either end of a belt (the ends are inside machines).
@@ -94,6 +123,7 @@ class Part:
 class Belt:
 	var from: Port
 	var to: Port
+	var via := PackedVector3Array()
 	var pts: PackedVector3Array      # the path, a point every `step`
 	var tans: PackedVector3Array
 	var step := 0.25
@@ -131,10 +161,50 @@ var _item_xf := Transform3D()
 var _belt_mat: ShaderMaterial
 var _travel := 0.0
 var _ready_done := false
+var _explorer: Node3D
+var _bag: Inventory
+var _turns := 0
+var _ghost: Node3D
+var _ghost_of := ""
+var _ghost_ok: StandardMaterial3D
+var _ghost_no: StandardMaterial3D
+var _plan := {}
+var _from: Port                  # the mouth the belt in hand runs from
+var _pins := PackedVector3Array()
+var _preview: MeshInstance3D
+var _preview_key := ""
+var _preview_ok := false
+var _hint: Label
 
 
 func _ready() -> void:
 	_setup()
+	_explorer = get_node_or_null(explorer_path) as Node3D
+	_bag = get_node_or_null(inventory_path) as Inventory
+	if _bag == null:
+		return
+	_ghost_ok = Building._ghost_material(Color(0.5, 0.85, 1.0, 0.42))
+	_ghost_no = Building._ghost_material(Color(1.0, 0.25, 0.2, 0.42))
+	_preview = MeshInstance3D.new()
+	_preview.name = "BeltPreview"
+	_preview.visible = false
+	add_child(_preview)
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	_hint = Label.new()
+	_hint.add_theme_font_override(&"font", load("res://branding/fonts/RobotoCondensed-Regular.ttf"))
+	_hint.add_theme_font_size_override(&"font_size", 20)
+	_hint.add_theme_color_override(&"font_color", Color(0.93, 0.95, 0.97, 0.85))
+	_hint.add_theme_color_override(&"font_outline_color", Color(0, 0, 0, 0.6))
+	_hint.add_theme_constant_override(&"outline_size", 5)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_hint.offset_top = -214.0
+	_hint.offset_bottom = -188.0
+	_hint.offset_left = -500.0
+	_hint.offset_right = 500.0
+	_hint.visible = false
+	layer.add_child(_hint)
 
 
 func _setup() -> void:
@@ -219,16 +289,20 @@ func add_part(kind: StringName, xf: Transform3D) -> Part:
 	_setup()
 	var p := Part.new()
 	p.kind = kind
-	p.node = Node3D.new()
+	var solid := StaticBody3D.new()
+	for box: Array in BODIES[kind]:
+		var shape := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = box[0]
+		shape.shape = bs
+		shape.position = box[1]
+		solid.add_child(shape)
+	solid.set_meta(&"conveyor_part", true)
+	p.node = solid
 	p.node.name = "%s%d" % [String(kind).capitalize(), parts.size()]
 	p.node.transform = xf
 	add_child(p.node)
-	var piece := _find({PRODUCER: "magicalObjectProducer", CONSUMER: "magicalObjectConsumer", SPLITTER: "magicalBeltSplitter"}[kind] as String)
-	var body := piece.duplicate() as MeshInstance3D
-	# (Where the piece stood in the kit, and which way it was turned there, is
-	# the kit's layout and not the machine's: only its height off the floor is.)
-	body.transform = Transform3D(Basis(), Vector3(0, piece.position.y, 0))
-	p.node.add_child(body)
+	p.node.add_child(part_model(kind))
 	match kind:
 		PRODUCER:
 			p.rate = producer_rate
@@ -242,6 +316,27 @@ func add_part(kind: StringName, xf: Transform3D) -> Part:
 			_port(p, Vector3(1.5, _belt_top, 1.3), Vector3.RIGHT, true)
 	parts.append(p)
 	return p
+
+
+## A machine's body alone, as the kit has it, standing on its floor.
+func part_model(kind: StringName) -> MeshInstance3D:
+	_setup()
+	var piece := _find(PIECE_OF[kind] as String)
+	var body := piece.duplicate() as MeshInstance3D
+	# (Where the piece stood in the kit, and which way it was turned there, is
+	# the kit's layout and not the machine's: only its height off the floor is.)
+	body.transform = Transform3D(Basis(), Vector3(0, piece.position.y, 0))
+	return body
+
+
+## A straight length of belt by itself (the bag's picture of it).
+func belt_model(length := 3.0) -> MeshInstance3D:
+	_setup()
+	var b := Belt.new()
+	_route(b, PackedVector3Array([Vector3(-length * 0.5, _belt_top, 0), Vector3(length * 0.5, _belt_top, 0)]))
+	var mi := MeshInstance3D.new()
+	mi.mesh = _belt_mesh(b)
+	return mi
 
 
 func _port(p: Part, at: Vector3, out: Vector3, gives: bool) -> void:
@@ -267,13 +362,8 @@ func add_belt(from: Port, to: Port, via := PackedVector3Array()) -> Belt:
 	var b := Belt.new()
 	b.from = from
 	b.to = to
-	var ctrl := PackedVector3Array()
-	ctrl.append(from.place())
-	ctrl.append(from.place() + from.heading() * port_lead)
-	ctrl.append_array(via)
-	ctrl.append(to.place() + to.heading() * port_lead)
-	ctrl.append(to.place())
-	_route(b, ctrl)
+	b.via = via
+	_route(b, _corners(from, to, via, Vector3.ZERO))
 	b.node = MeshInstance3D.new()
 	b.node.name = "Belt%d" % belts.size()
 	b.node.mesh = _belt_mesh(b)
@@ -283,6 +373,51 @@ func add_belt(from: Port, to: Port, via := PackedVector3Array()) -> Belt:
 	belts.append(b)
 	_supports_stale = true
 	return b
+
+
+# A belt's corners: out of `from`'s mouth, by way of `via`, into `to`'s (or, with
+# no `to`, as far as `loose`). (Straight out of a mouth for `port_lead`, or for
+# less where the next corner is nearer than that.)
+func _corners(from: Port, to: Port, via: PackedVector3Array, loose: Vector3) -> PackedVector3Array:
+	var a := from.place()
+	var b := to.place() if to != null else loose
+	var next := via[0] if not via.is_empty() else b
+	var prev := via[via.size() - 1] if not via.is_empty() else a
+	var ctrl := PackedVector3Array()
+	ctrl.append(a)
+	ctrl.append(a + from.heading() * minf(port_lead, a.distance_to(next) * 0.45))
+	ctrl.append_array(via)
+	if to != null:
+		ctrl.append(b + to.heading() * minf(port_lead, b.distance_to(prev) * 0.45))
+	ctrl.append(b)
+	return ctrl
+
+
+## A belt taken away, and whatever was on it.
+func remove_belt(b: Belt) -> void:
+	if not belts.has(b):
+		return
+	belts.erase(b)
+	b.node.queue_free()
+	b.from.belt = null
+	b.to.belt = null
+	b.from = null
+	b.to = null
+	_supports_stale = true
+
+
+## A machine taken away, and the belts at its mouths.
+func remove_part(p: Part) -> void:
+	if not parts.has(p):
+		return
+	for port: Port in p.ins + p.outs:
+		if port.belt != null:
+			remove_belt(port.belt)
+		port.part = null
+	p.ins.clear()
+	p.outs.clear()
+	p.node.queue_free()
+	parts.erase(p)
 
 
 ## Everything taken away.
@@ -564,6 +699,8 @@ func _process(delta: float) -> void:
 	if not paused:
 		advance(minf(delta, 0.1))
 	_show_items()
+	if _bag != null:
+		_build()
 
 
 ## Everything moved on by `dt` seconds.
@@ -652,3 +789,281 @@ func _show_items() -> void:
 			xf.basis = xf.basis * Basis(Vector3.UP, float(b.ids[i] * 2654435761 % 628) * 0.01)
 			mm.set_instance_transform(at, xf * _item_xf)
 			at += 1
+
+
+# ---- built by hand ----
+
+func _menus() -> bool:
+	return Inventory.menu_open or GraphicsMenu.menu_open or EnvironmentMenu.menu_open or CrtMenu.menu_open or OptionsMenu.menu_open or MapMenu.menu_open or NetworkMenu.menu_open or TitleMenu.menu_open or UniTruck.driving
+
+
+## What of the conveyor's is in hand: a machine's item, the belt's, or "".
+func holding() -> String:
+	if _bag == null or _bag.slots[_bag.selected] == null:
+		return ""
+	var id := String(_bag.slots[_bag.selected][0])
+	return id if PART_ITEMS.has(id) or id == BELT_ITEM else ""
+
+
+func _ray(from: Vector3, dir: Vector3, far: float) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir.normalized() * far)
+	if _explorer is CollisionObject3D:
+		q.exclude = [(_explorer as CollisionObject3D).get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(q)
+
+
+func _part_of(body: Object) -> Part:
+	for p in parts:
+		if p.node == body:
+			return p
+	return null
+
+
+## Where a machine would go: {} if nowhere, else "at" (in this node) and "free".
+func aim_part(kind: StringName, from: Vector3, dir: Vector3) -> Dictionary:
+	var hit := _ray(from, dir, reach)
+	if hit.is_empty():
+		return {}
+	var at := to_local(hit["position"] as Vector3)
+	var free: bool = (hit["normal"] as Vector3).y > Building.FLAT_NORMAL
+	var on := hit["collider"] as Object
+	if on != null and (on.has_meta(&"conveyor_part") or on.has_meta(&"power_device")):
+		free = false
+	for p in parts:
+		if p.node.position.distance_to(at) < float(WIDE[kind]) + float(WIDE[p.kind]):
+			free = false
+	# Its way-in side (the mouth of a producer or a consumer) toward whoever sets it down.
+	var flat := Vector3(dir.x, 0, dir.z).normalized()
+	var yaw := atan2(-flat.z, flat.x) + float(_turns) * deg_to_rad(15.0)
+	return {"at": Transform3D(Basis(Vector3.UP, yaw), at), "free": free}
+
+
+## The free mouth looked at (one that gives, or takes, if `gives` is 1 or 0; of
+## a machine other than `but`), or null.
+func port_at(from: Vector3, dir: Vector3, gives := -1, but: Part = null) -> Port:
+	var best: Port = null
+	var best_d := 1.6
+	dir = dir.normalized()
+	for p in parts:
+		if p == but:
+			continue
+		for port: Port in p.ins + p.outs:
+			if port.belt != null or (gives >= 0 and port.gives != (gives == 1)):
+				continue
+			# (The mouth's opening, not its back wall.)
+			var mouth := to_global(port.place() + port.heading() * 1.3)
+			var t := (mouth - from).dot(dir)
+			if t < 0.0 or t > reach + 2.0:
+				continue
+			var d := mouth.distance_to(from + dir * t)
+			if d < best_d:
+				best_d = d
+				best = port
+	return best
+
+
+func _build() -> void:
+	var item := holding()
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or _menus():
+		item = ""
+	if item != BELT_ITEM:
+		_from = null
+		_pins.clear()
+		_preview.visible = false
+	if not PART_ITEMS.has(item) and _ghost != null:
+		_ghost.visible = false
+	_hint.visible = item != ""
+	if item == "":
+		return
+	var from := cam.global_position
+	var dir := -cam.global_basis.z
+	var hand := get_node_or_null(^"../SwordPlay")
+	var click := Input.is_action_just_pressed(&"wv_attack") and (hand == null or bool(hand.call(&"_mouse_ready")))
+	if PART_ITEMS.has(item):
+		_build_part(item, from, dir, click)
+	else:
+		_build_belt(from, dir, click)
+
+
+func _build_part(item: String, from: Vector3, dir: Vector3, click: bool) -> void:
+	var kind: StringName = PART_ITEMS[item]
+	if _ghost == null or _ghost_of != item:
+		if _ghost != null:
+			_ghost.queue_free()
+		_ghost = part_model(kind)
+		var holder := Node3D.new()
+		holder.add_child(_ghost)
+		_ghost = holder
+		_ghost_of = item
+		add_child(_ghost)
+	_plan = aim_part(kind, from, dir)
+	_ghost.visible = not _plan.is_empty()
+	_hint.text = "USE: SET IT DOWN   ·   THE TURN KEY TURNS IT"
+	if _plan.is_empty():
+		_hint.text = "TOO FAR"
+		return
+	_ghost.transform = _plan["at"]
+	(_ghost.get_child(0) as MeshInstance3D).material_override = _ghost_ok if bool(_plan["free"]) else _ghost_no
+	if not bool(_plan["free"]):
+		_hint.text = "NOT HERE: IT WANTS LEVEL GROUND, CLEAR OF OTHER MACHINES"
+	elif click and (Vitals.debug or _bag.take_selected()):
+		set_down(kind, _plan["at"])
+
+
+## A machine set down by hand: `add_part`, and the ground cleared under it.
+func set_down(kind: StringName, at: Transform3D) -> Part:
+	var p := add_part(kind, at)
+	for grower in [get_node_or_null(^"../Flora"), get_node_or_null(^"../BerryBushes"), get_node_or_null(^"../Understory")]:
+		if grower != null and grower.has_method(&"clear_ground"):
+			grower.call(&"clear_ground", global_transform * at, Vector2.ONE * (float(WIDE[kind]) + 1.0))
+	return p
+
+
+func _build_belt(from: Vector3, dir: Vector3, click: bool) -> void:
+	if _from != null and not parts.has(_from.part):
+		_from = null
+		_pins.clear()
+	if _from == null:
+		_preview.visible = false
+		var start := port_at(from, dir)
+		_hint.text = "USE: RUN A BELT FROM THIS MOUTH" if start != null else "LOOK AT A MACHINE'S FREE MOUTH TO RUN A BELT FROM IT"
+		if start != null and click:
+			_from = start
+			_pins.clear()
+		return
+	var to := port_at(from, dir, 0 if _from.gives else 1, _from.part)
+	var loose := Vector3.ZERO
+	var hit := {}
+	if to == null:
+		hit = _ray(from, dir, reach)
+		if hit.is_empty() or (hit["collider"] as Object).has_meta(&"conveyor_part"):
+			_preview.visible = false
+			_hint.text = "LOOK AT THE GROUND TO PIN THE BELT, OR AT A MOUTH TO FINISH IT   ·   %s: GIVE IT UP" % Power.other_button()
+			return
+		loose = to_local(hit["position"] as Vector3) + Vector3.UP * _belt_top
+	var key := "%s %s %d" % [to.get_instance_id() if to != null else 0, loose.snappedf(0.2), _pins.size()]
+	if key != _preview_key:
+		_preview_key = key
+		var b := Belt.new()
+		_route(b, _corners(_from, to, _pins, loose))
+		_preview.mesh = _belt_mesh(b)
+		_preview_ok = b.length <= belt_most
+	_preview.visible = true
+	_preview.material_override = _ghost_ok if _preview_ok else _ghost_no
+	if not _preview_ok:
+		_hint.text = "TOO LONG"
+	elif to != null:
+		_hint.text = "USE: FINISH THE BELT HERE   ·   %s: GIVE IT UP" % Power.other_button()
+	else:
+		_hint.text = "USE: PIN THE BELT HERE   ·   %s: GIVE IT UP" % Power.other_button()
+	if not click or not _preview_ok:
+		return
+	if to == null:
+		_pins.append(loose)
+		return
+	# (Run from either end: the belt goes from the mouth that gives.)
+	if _from.gives:
+		add_belt(_from, to, _pins.duplicate())
+	else:
+		var back := _pins.duplicate()
+		back.reverse()
+		add_belt(to, _from, back)
+	_from = null
+	_pins.clear()
+	_preview.visible = false
+	_preview_key = ""
+
+
+func _input(event: InputEvent) -> void:
+	if _bag == null or _menus():
+		return
+	var item := holding()
+	if item == BELT_ITEM and _from != null and event.is_action_pressed(&"wv_charge"):
+		_from = null
+		_pins.clear()
+		_preview_key = ""
+		Power.alt_frame = Engine.get_process_frames()
+		get_viewport().set_input_as_handled()
+		return
+	if PART_ITEMS.has(item):
+		if event.is_action_pressed(&"wv_turn_back"):
+			_turns -= 1
+			get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed(&"wv_turn"):
+			_turns += -1 if (event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_WHEEL_DOWN) else 1
+			get_viewport().set_input_as_handled()
+			return
+	if event.is_action_pressed(&"wv_delete"):
+		var eye := get_viewport().get_camera_3d()
+		if eye != null and remove_at(eye.global_position, -eye.global_basis.z):
+			var hand := get_node_or_null(^"../SwordPlay")
+			if hand != null and hand.has_method(&"knock"):
+				hand.call(&"knock", "metal")
+			get_viewport().set_input_as_handled()
+
+
+## What of the conveyor's is looked at, taken away (a machine back into the
+## bag): true if anything was.
+func remove_at(from: Vector3, dir: Vector3) -> bool:
+	dir = dir.normalized()
+	var hit := _ray(from, dir, reach)
+	var far := reach if hit.is_empty() else from.distance_to(hit["position"] as Vector3)
+	var p: Part = null if hit.is_empty() else _part_of(hit["collider"])
+	if p != null:
+		var at := p.node.global_position + Vector3.UP * 1.6
+		for id: String in PART_ITEMS:
+			if PART_ITEMS[id] == p.kind and _bag != null:
+				_bag.add(id, 1)
+		remove_part(p)
+		_puff(at)
+		return true
+	var best: Belt = null
+	var best_d := 1.1
+	var best_at := Vector3.ZERO
+	for b in belts:
+		for i in range(0, b.pts.size(), 2):
+			var q := to_global(b.pts[i])
+			var t := (q - from).dot(dir)
+			if t < 0.0 or t > far + 1.0:
+				continue
+			var d := q.distance_to(from + dir * t)
+			if d < best_d:
+				best_d = d
+				best = b
+				best_at = q
+	if best == null:
+		return false
+	remove_belt(best)
+	_puff(best_at)
+	return true
+
+
+func _puff(at: Vector3) -> void:
+	MechDebris.burst(self, at, 9, 4.0)
+	Fx.spawn(self, "dust_cloud", at, 1.3)
+
+
+# ---- kept with the game ----
+
+## The machines and the belts, to be kept (what was riding the belts is not).
+func saved() -> Dictionary:
+	var out := {"parts": [], "belts": []}
+	for p in parts:
+		(out["parts"] as Array).append([String(p.kind), p.node.transform, p.rate, p.jammed])
+	for b in belts:
+		(out["belts"] as Array).append([parts.find(b.from.part), b.from.part.outs.find(b.from),
+				parts.find(b.to.part), b.to.part.ins.find(b.to), b.via])
+	return out
+
+
+func restore(data: Dictionary) -> void:
+	clear()
+	for row: Array in data.get("parts", []):
+		var p := add_part(StringName(row[0]), row[1])
+		p.rate = float(row[2])
+		p.jammed = bool(row[3])
+	for row: Array in data.get("belts", []):
+		if int(row[0]) < parts.size() and int(row[2]) < parts.size() and int(row[0]) >= 0 and int(row[2]) >= 0:
+			add_belt(parts[int(row[0])].outs[int(row[1])], parts[int(row[2])].ins[int(row[3])], row[4])
