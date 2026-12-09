@@ -492,8 +492,12 @@ func _ensure_hand() -> void:
 	_multi.add_child(model)
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		(mi as MeshInstance3D).layers = 1 << (WorldReflection.MIRROR_LAYER - 1)      # the steel mirrors the world too
+		(mi as MeshInstance3D).layers = 1 << (WorldReflection.MIRROR_LAYER - 1)
 		(mi as MeshInstance3D).material_overlay = _glow
+		# (And over the glow, what the steel mirrors: SHADER_steel_sky.)
+		var base := (mi as MeshInstance3D).mesh.surface_get_material(0) as BaseMaterial3D
+		if base != null and base.metallic_texture != null:
+			_glow.next_pass = WorldReflection.steel_material(base.metallic_texture)
 	_multi.visible = false
 	_pose("blade", false)
 	_pivot.add_child(_multi)
