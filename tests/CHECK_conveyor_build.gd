@@ -1,28 +1,20 @@
 extends SceneTree
 
-# THE CONVEYOR BUILT BY HAND, in the game itself: the things are made for
-# nothing, a producer and a consumer are set down facing each other where the
-# eye's ray lands, the belt in hand finds their mouths and runs between them by
-# way of a pin, cans cross it, the whole is saved and brought back, and the
-# remove button takes it away again (the machines back into the bag).
-# With --out=DIR, a picture of it standing on the island.
+# THE CONVEYOR BUILT BY HAND, as the game does it but on a bare floor (no
+# island: a slab, a bag, an eye): the things are made for nothing; a producer
+# and a consumer in hand are set down where the eye looks, with the use button;
+# the belt in hand is run from the one's mouth, pinned to the ground, and
+# finished at the other's; cans cross it; it is kept and brought back; and the
+# remove button's work takes belt and machine away (the machine into the bag).
 #
 #   godot --headless --path . --script res://tests/CHECK_conveyor_build.gd
 
-var _scene: Node
-var _step := 0
+var _c: Conveyor
+var _bag: Inventory
+var _cam: Camera3D
 var _fails := 0
-var _a := Vector3.ZERO
-var _b := Vector3.ZERO
-var _out := ""
-
-
-func _initialize() -> void:
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--out="):
-			_out = a.substr(6) + "/"
-	_scene = (load("res://scenes/SCENE_gaiasphere_demo.tscn") as PackedScene).instantiate()
-	root.add_child(_scene)
+var _step := 0
+var _wait := 0
 
 
 func _check(what: String, ok: bool) -> void:
@@ -31,86 +23,124 @@ func _check(what: String, ok: bool) -> void:
 		_fails += 1
 
 
-func _facing(from: Vector3, to: Vector3) -> Basis:
-	var d := (from - to).normalized()      # the machine's own +x: away from what it faces
-	return Basis(Vector3.UP, atan2(-d.z, d.x))
+func _initialize() -> void:
+	if not InputMap.has_action(&"wv_attack"):
+		InputMap.add_action(&"wv_attack")
+	var floor_body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var slab := BoxShape3D.new()
+	slab.size = Vector3(200, 2, 200)
+	shape.shape = slab
+	shape.position = Vector3(0, -1, 0)
+	floor_body.add_child(shape)
+	root.add_child(floor_body)
+	_bag = Inventory.new()
+	_bag.name = "Inventory"
+	root.add_child(_bag)
+	_cam = Camera3D.new()
+	root.add_child(_cam)
+	_cam.make_current()
+	_c = Conveyor.new()
+	_c.name = "Conveyor"
+	_c.inventory_path = ^"../Inventory"
+	root.add_child(_c)
+
+
+func _hold(id: String) -> void:
+	for i in _bag.slots.size():
+		if _bag.slots[i] != null and String(_bag.slots[i][0]) == id:
+			_bag.selected = i
+
+
+# The eye put somewhere and looking somewhere, and the use button pressed for a frame.
+func _use(from: Vector3, at: Vector3) -> void:
+	_cam.look_at_from_position(from, at)
+	Input.action_press(&"wv_attack")
+	_wait = 3
+
+
+func _hint() -> String:
+	return (_c.get(&"_hint") as Label).text
 
 
 func _process(_d: float) -> bool:
-	var ex: CharacterBody3D = _scene.get_node("Explorer")
-	if not ex.arrived or _scene.has_node("LoadingCover"):
+	if Input.is_action_pressed(&"wv_attack") and _wait < 3:
+		Input.action_release(&"wv_attack")
+	_wait -= 1
+	if _wait > 0:
 		return false
-	var c: Conveyor = _scene.get_node("Conveyor")
-	var bag: Inventory = _scene.get_node("Inventory")
-	var title: TitleMenu = _scene.get_node("TitleMenu")
 	_step += 1
-	if _step == 5:
-		Vitals.debug = false
-		var made := 0
-		for i in Inventory.RECIPES.size():
-			if String(Inventory.RECIPES[i]["makes"]).begins_with("conv_") and (Inventory.RECIPES[i]["needs"] as Dictionary).is_empty() and bag.craft(i):
-				made += 1
-		_check("the four things made for nothing (%d)" % made, made == 4 and bag.count_of("conv_belt") == 1 and bag.count_of("conv_splitter") == 1)
-		# Held, each for a few frames: its ghost, or the belt's hint, with the game's own eye.
-		for i in bag.slots.size():
-			if bag.slots[i] != null and String(bag.slots[i][0]) == "conv_splitter":
-				bag.selected = i
-	if _step == 9:
-		_check("a machine in hand: %s" % c.holding(), c.holding() == "conv_splitter" and c.get(&"_ghost") != null)
-		for i in bag.slots.size():
-			if bag.slots[i] != null and String(bag.slots[i][0]) == "conv_belt":
-				bag.selected = i
-	if _step == 13:
-		_check("the belt in hand: \"%s\"" % (c.get(&"_hint") as Label).text, c.holding() == "conv_belt" and (c.get(&"_hint") as Label).visible)
-		# Two spots on the ground near the start, found as the eye would find them.
-		var here := ex.global_position
-		var plan_a := c.aim_part(Conveyor.PRODUCER, here + Vector3(4, 12, 0), Vector3.DOWN)
-		var plan_b := c.aim_part(Conveyor.CONSUMER, here + Vector3(4, 12, 16), Vector3.DOWN)
-		_check("the eye's ray finds ground for both", not plan_a.is_empty() and not plan_b.is_empty())
-		_a = (plan_a["at"] as Transform3D).origin
-		_b = (plan_b["at"] as Transform3D).origin
-		var maker := c.set_down(Conveyor.PRODUCER, Transform3D(_facing(_a, _b), _a))
-		var taker := c.set_down(Conveyor.CONSUMER, Transform3D(_facing(_b, _a), _b))
-		var crowded := c.aim_part(Conveyor.CONSUMER, _a + Vector3(1, 12, 0), Vector3.DOWN)
-		_check("no machine on top of another", not crowded.is_empty() and not bool(crowded["free"]))
-		# The belt: each mouth found by looking at it from between the two.
-		var mid := (_a + _b) * 0.5 + Vector3(3, 2.2, 0)
-		var from_port := c.port_at(mid, (_a + Vector3.UP * 2.2 - mid), -1)
-		var to_port := c.port_at(mid, (_b + Vector3.UP * 2.2 - mid), 0, maker)
-		_check("both mouths found by looking", from_port == maker.outs[0] and to_port == taker.ins[0])
-		var pin := (_a + _b) * 0.5 + Vector3(2.5, 1.75, 0)
-		var belt := c.add_belt(from_port, to_port, PackedVector3Array([pin]))
-		_check("a belt by way of a pin (%.1f m)" % belt.length, belt != null and belt.length > 15.0 and c.port_at(mid, (_a + Vector3.UP * 2.2 - mid)) == null)
-	if _step == 14 and _out != "":
-		var cam := Camera3D.new()
-		_scene.add_child(cam)
-		cam.look_at_from_position((_a + _b) * 0.5 + Vector3(15, 7, -3), (_a + _b) * 0.5 + Vector3(0, 1.5, 0))
-		cam.make_current()
-		for i in 60 * 12:
-			c.advance(1.0 / 60.0)
-	if _step == 30:
-		if _out != "":
-			root.get_texture().get_image().save_png(_out + "conveyor_in_game.png")
-		for i in 60 * 30:
-			c.advance(1.0 / 60.0)
-		_check("cans cross it: made %d, taken %d, riding %d" % [c.made, c.parts[1].count, c.riding()], c.parts[1].count > 20 and c.made == c.parts[1].count + c.riding())
-		var legs: MultiMesh = (c.get(&"_supports") as MultiMeshInstance3D).multimesh
-		_check("legs under it (%d)" % legs.instance_count, legs.instance_count >= 2)
-		_check("saved", title.save_game())
-		c.clear()
-	if _step == 34:
-		_check("cleared", c.parts.is_empty() and c.belts.is_empty())
-		_check("loaded", title.load_game())
-	if _step == 38:
-		_check("back: %d machines, %d belt" % [c.parts.size(), c.belts.size()], c.parts.size() == 2 and c.belts.size() == 1 and c.belts[0].via.size() == 1)
-		var had := bag.count_of("conv_producer")
-		var eye := (_a + _b) * 0.5 + Vector3(6, 2.5, 0)
-		_check("remove: the belt", c.remove_at(eye, (_a + _b) * 0.5 + Vector3(2.5, 1.75, 0) - eye) and c.belts.is_empty() and c.parts.size() == 2)
-		_check("remove: the producer, back in the bag", c.remove_at(eye, _a + Vector3.UP * 1.5 - eye) and c.parts.size() == 1 and bag.count_of("conv_producer") == had + 1)
-		_check("nothing more there to remove", not c.remove_at(eye, _a + Vector3.UP * 1.5 - eye))
-	if _step == 42:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(TitleMenu.SAVE))
-		print("conveyor build: %s" % ("all fine" if _fails == 0 else "%d FAILED" % _fails))
-		quit(1 if _fails > 0 else 0)
-		return true
+	match _step:
+		1:
+			_wait = 4
+		2:
+			Vitals.debug = false
+			var made := 0
+			for i in Inventory.RECIPES.size():
+				if String(Inventory.RECIPES[i]["makes"]).begins_with("conv_") and (Inventory.RECIPES[i]["needs"] as Dictionary).is_empty() and _bag.craft(i):
+					made += 1
+			var pictures := true
+			for id: String in ["conv_producer", "conv_consumer", "conv_splitter", "conv_belt"]:
+				pictures = pictures and ResourceLoader.exists(String(Inventory.ITEMS[id]["icon"]))
+			_check("the four things made for nothing, each with its picture", made == 4 and pictures and Inventory.TABS.has("BELTS"))
+			_hold("conv_producer")
+			_use(Vector3(0, 6, 0), Vector3(8, 0, 0))
+		3:
+			var ok := _c.parts.size() == 1 and _c.parts[0].kind == Conveyor.PRODUCER and _bag.count_of("conv_producer") == 0
+			# Its mouth toward where it was set down from.
+			ok = ok and (_c.parts[0].outs[0].heading().dot(Vector3.LEFT) > 0.99) and _c.parts[0].node.position.distance_to(Vector3(8, 0, 0)) < 0.1
+			_check("a producer in hand, set down with the use button, its mouth toward the eye", ok)
+			_hold("conv_consumer")
+			_use(Vector3(0, 6, 0), Vector3(9, 0, 0.5))
+		4:
+			_check("not on top of another: \"%s\"" % _hint(), _c.parts.size() == 1 and _bag.count_of("conv_consumer") == 1)
+			_use(Vector3(-2, 6, 0), Vector3(-10, 0, 0))
+		5:
+			_check("a consumer set down facing it", _c.parts.size() == 2 and _c.parts[1].ins[0].heading().dot(Vector3.RIGHT) > 0.99)
+			_hold("conv_belt")
+			_cam.look_at_from_position(Vector3(0, 3, 6), Vector3(0, 0, 3))
+			_wait = 3
+		6:
+			_check("the belt in hand, no mouth looked at: \"%s\"" % _hint(), _hint().begins_with("LOOK AT"))
+			_use(Vector3(0, 3, 6), Vector3(7.2, 1.75, 0))
+		7:
+			_check("the producer's mouth used: a belt begun", _c.get(&"_from") == _c.parts[0].outs[0])
+			_use(Vector3(0, 3, 6), Vector3(0, 0, 3))
+		8:
+			var pins: PackedVector3Array = _c.get(&"_pins")
+			_check("the ground used: pinned there, at the belt's height (\"%s\")" % _hint(), pins.size() == 1 and absf(pins[0].y - 1.75) < 0.01
+					and (_c.get(&"_preview") as MeshInstance3D).visible and _c.belts.is_empty())
+			_use(Vector3(0, 3, 6), Vector3(-9.2, 1.75, 0))
+		9:
+			var ok := _c.belts.size() == 1 and _c.get(&"_from") == null and _bag.count_of("conv_belt") == 1
+			_check("the consumer's mouth used: the belt is there (%.1f m), and still in the bag" % (_c.belts[0].length if ok else 0.0),
+					ok and _c.belts[0].from.part == _c.parts[0] and _c.belts[0].to.part == _c.parts[1] and _c.belts[0].length > 18.0)
+			_wait = 3
+		10:
+			_c.set_process(false)
+			for i in 60 * 40:
+				_c.advance(1.0 / 60.0)
+			_check("cans cross it: made %d, taken %d, riding %d" % [_c.made, _c.parts[1].count, _c.riding()],
+					_c.parts[1].count > 30 and _c.made == _c.parts[1].count + _c.riding())
+			_check("legs under it (%d)" % (_c.get(&"_supports") as MultiMeshInstance3D).multimesh.instance_count,
+					(_c.get(&"_supports") as MultiMeshInstance3D).multimesh.instance_count >= 3)
+			var kept := _c.saved()
+			_c.clear()
+			_check("cleared", _c.parts.is_empty() and _c.belts.is_empty())
+			_c.restore(kept)
+			_check("kept and brought back: %d machines, %d belt, its pin" % [_c.parts.size(), _c.belts.size()],
+					_c.parts.size() == 2 and _c.belts.size() == 1 and _c.belts[0].via.size() == 1 and _c.belts[0].length > 18.0)
+			_c.set_process(true)
+			_wait = 4
+		11:
+			var eye := Vector3(0, 3, 8)
+			_check("remove: the belt", _c.remove_at(eye, Vector3(0, 1.75, 3) - eye) and _c.belts.is_empty() and _c.parts.size() == 2)
+			_check("remove: the producer, back in the bag", _c.remove_at(eye, Vector3(8, 1.5, 0) - eye) and _c.parts.size() == 1
+					and _c.parts[0].kind == Conveyor.CONSUMER and _bag.count_of("conv_producer") == 1)
+			_check("nothing more there to remove", not _c.remove_at(eye, Vector3(8, 1.5, 0) - eye))
+			_wait = 4
+		12:
+			print("conveyor build: %s" % ("all fine" if _fails == 0 else "%d FAILED" % _fails))
+			quit(1 if _fails > 0 else 0)
+			return true
 	return false
