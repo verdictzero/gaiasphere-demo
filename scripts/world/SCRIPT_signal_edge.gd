@@ -141,6 +141,6 @@ func _process(dt: float) -> void:
 func _end() -> void:
 	_ending = 0.0
 	if _vitals != null and _vitals.has_method(&"die") and not Vitals.debug:
-		_vitals.call(&"die", DeathNote.new(WORDS, "TURN BACK FROM THE STATIC"))
+		_vitals.call(&"die", WORDS)
 	else:
 		_explorer.call(&"arrive")
