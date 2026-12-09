@@ -55,11 +55,16 @@ const ITEMS := {
 	"uc_steam": {"name": "Steam Line", "icon": "res://assets/ui/item_uc_steam.png"},
 	"uc_waste": {"name": "Waste Line", "icon": "res://assets/ui/item_uc_waste.png"},
 	"uc_water": {"name": "Water Line", "icon": "res://assets/ui/item_uc_water.png"},
+	# The conveyor's (SCRIPT_conveyor.gd).
+	"conv_producer": {"name": "Magical Producer", "icon": "res://assets/ui/item_conv_producer.png"},
+	"conv_consumer": {"name": "Magical Consumer", "icon": "res://assets/ui/item_conv_consumer.png"},
+	"conv_splitter": {"name": "Belt Splitter", "icon": "res://assets/ui/item_conv_splitter.png"},
+	"conv_belt": {"name": "Conveyor Belt", "icon": "res://assets/ui/item_conv_belt.png"},
 }
 
 ## What can be made, in the order the list shows it, and what each takes.
 ## The crafting menu's tabs, in order; each recipe says which it is under ("tab").
-const TABS := ["BUILDING", "POWER", "WATER"]
+const TABS := ["BUILDING", "POWER", "WATER", "BELTS"]
 const RECIPES := [
 	{"makes": "wall", "tab": 0, "needs": {"log": 4}},
 	{"makes": "doorway", "tab": 0, "needs": {"log": 6}},
@@ -89,6 +94,11 @@ const RECIPES := [
 	{"makes": "univ_pump", "tab": 2, "needs": {"log": 4, "stone": 10}},
 	{"makes": "univ_tank", "tab": 2, "needs": {"log": 6, "stone": 14}},
 	{"makes": "uc_water", "tab": 2, "needs": {"log": 1, "stone": 1}},
+	# The conveyor (SCRIPT_conveyor.gd): made for nothing (the user: "make it costless").
+	{"makes": "conv_belt", "tab": 3, "needs": {}},
+	{"makes": "conv_producer", "tab": 3, "needs": {}},
+	{"makes": "conv_splitter", "tab": 3, "needs": {}},
+	{"makes": "conv_consumer", "tab": 3, "needs": {}},
 ]
 
 const PANEL := Color(0.075, 0.085, 0.1, 0.9)

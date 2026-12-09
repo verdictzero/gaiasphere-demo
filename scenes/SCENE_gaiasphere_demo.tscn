@@ -40,6 +40,7 @@
 [ext_resource type="Script" path="res://scripts/SCRIPT_map_menu.gd" id="mapmenu"]
 [ext_resource type="Script" path="res://scripts/SCRIPT_title_menu.gd" id="titlemenu"]
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_power.gd" id="power"]
+[ext_resource type="Script" path="res://scripts/world/SCRIPT_conveyor.gd" id="conveyor"]
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_understory.gd" id="understory"]
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_wildfire.gd" id="wildfire"]
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_gazebotanium.gd" id="gazebotanium"]
@@ -123,6 +124,12 @@ script = ExtResource("understory")
 
 [node name="Power" type="Node3D" parent="."]
 script = ExtResource("power")
+
+[node name="Conveyor" type="Node3D" parent="."]
+script = ExtResource("conveyor")
+world_path = NodePath("../GaiaSphere")
+explorer_path = NodePath("../Explorer")
+inventory_path = NodePath("../Inventory")
 
 [node name="CowHerds" type="Node3D" parent="."]
 script = ExtResource("cows")
