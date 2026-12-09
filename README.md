@@ -130,6 +130,20 @@ scale it. Each asset folder has its own README and is rebuilt by a script in
 - `scripts/world/SCRIPT_underwater_view.gd`, `shaders/SHADER_underwater.gdshader`:
   the view from below the surface, unchanged from the original project.
 
+**Conveyor belts** (`scripts/world/SCRIPT_conveyor.gd`, `assets/conveyor/`)
+
+A test yard of its own, not on the island: `scenes/SCENE_conveyor_test.tscn`
+(open it in the editor and run the scene, or
+`godot --path . res://scenes/SCENE_conveyor_test.tscn`). A producer makes cola
+cans onto a belt, a splitter sends them turn about down two more, and two
+consumers take them, one of them slowly, so its belt backs up and the splitter
+sends the rest the other way. Each belt is the outline of the kit's slice
+swept along a path with rounded corners, with a leg under it every few metres.
+W A S D and the mouse fly; `[` `]` the belts' speed, `-` `=` the producer's
+rate, `B` jams the slow consumer, `P` stops everything, `R` starts over.
+`tests/CHECK_conveyor.gd` checks the counting, `tests/RENDER_conveyor.gd`
+draws it.
+
 **Checking it without playing**
 
     godot --path . --script res://tests/RENDER_tour.gd -- --out=/some/folder [--hour=17.3] [--weather=storm]
