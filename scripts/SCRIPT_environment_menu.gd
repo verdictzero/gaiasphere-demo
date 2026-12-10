@@ -26,6 +26,7 @@ const ROWS := [
 	["flare_strength", "Sun flare", "slide", 0.0, 2.0, 0.05, "%"],
 	["cinematic_grade", "Film grade", "slide", 0.0, 1.0, 0.05, "%"],
 	["spooky", "Cold cast", "slide", 0.0, 1.0, 0.05, "%"],
+	["haunt", "Fog that never lifts", "slide", 0.0, 1.0, 0.05, "%"],
 ]
 const BUTTONS := [["DAWN", 6.2], ["NOON", 12.5], ["GOLDEN HOUR", 17.3], ["DUSK", 19.4], ["MIDNIGHT", 0.0], ["DEFAULTS", -1.0]]
 
@@ -109,7 +110,7 @@ func _write(key: String, value: Variant) -> void:
 			_enviro.weather_minutes = Vector2(minf(_enviro.weather_minutes.x, longest * 0.5), longest)
 		_:
 			_enviro.set(key, value)
-			if key == "spooky" or key == "cinematic_grade" or key == "letterbox":
+			if key == "spooky" or key == "haunt" or key == "cinematic_grade" or key == "letterbox":
 				_enviro.apply_look()
 
 

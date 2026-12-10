@@ -50,7 +50,15 @@ const WEATHER_KEYS := ["golden_fog", "clear", "cloudy", "overcast", "foggy", "ra
 ## 0 low, 1 medium, 2 high: cloud march steps, god-ray samples, shadow reach.
 @export_range(0, 2) var quality := 1
 ## Cold, slightly drained colour: the look of the place. 0 turns the grade off.
-@export_range(0.0, 1.0) var spooky := 0.5
+@export_range(0.0, 1.0) var spooky := 0.85
+## THE FOG NEVER LIFTS (the user: "i want everything to be spookier, foggier,
+## more desaturated ... keep day night weather etc ... but shift it to fit the
+## spooky fogginess ... persistent spooky fogginess"). Every weather comes and
+## goes as before, by day and by night, but over all of them lies a fog that
+## does not go: the weather's own fog is thickened, and never thinner than a
+## floor of it; a mist lies on the ground; the fog and the sky are drained
+## toward grey and the dusk's gold is mostly gone out of them. 0: as it was.
+@export_range(0.0, 1.0) var haunt := 0.85
 ## Share of the screen's resolution the 3D world is drawn at on a phone.
 @export_range(0.25, 1.0) var mobile_render_scale := 0.5
 ## The film grade (a 3D colour lookup table built in _grade_lut): 0 off, 1 full.
@@ -185,6 +193,20 @@ func _front_cover() -> float:
 	return lerpf(float(_to["coverage"]), _front_was, smoothstep(-FRONT_WIDE, FRONT_WIDE, -at))
 
 
+## The fog that never lifts: at `haunt` 1, the weather's own fog this much
+## thicker, and never thinner than the floor (metres^-1); and the ground mist's
+## floor.
+const HAUNT_THICKER := 1.8
+const HAUNT_FLOOR := 0.0026
+const HAUNT_MIST := 0.014
+
+
+## The fog in the air now: the weather's, haunted.
+func haunted_fog() -> float:
+	var fog := float(_now["fog"]) * lerpf(1.0, HAUNT_THICKER, haunt)
+	return maxf(fog, HAUNT_FLOOR * haunt)
+
+
 ## How foggy it is, 0 (clear air) to 1 (the thickest preset).
 func fog_amount() -> float:
 	return clampf(float(_now["fog"]) / 0.0042, 0.0, 1.0)
@@ -226,7 +248,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func apply_look() -> void:
 	if _env == null:
 		return
-	_env.adjustment_saturation = lerpf(1.0, 0.94, spooky)
+	_env.adjustment_saturation = lerpf(1.0, 0.94, spooky) * lerpf(1.0, 0.62, haunt)
 	if absf(cinematic_grade - _graded) > 0.001:
 		_graded = cinematic_grade
 		_env.adjustment_color_correction = _grade_lut(cinematic_grade) if cinematic_grade > 0.0 else null
@@ -365,7 +387,7 @@ func _build_environment() -> void:
 	# The pooled mist lies below the island's rim, on the cloud sea, not over the wall.
 	_env.fog_height = -30.0
 	_env.adjustment_enabled = true
-	_env.adjustment_saturation = lerpf(1.0, 0.94, spooky)
+	_env.adjustment_saturation = lerpf(1.0, 0.94, spooky) * lerpf(1.0, 0.62, haunt)
 	_env.adjustment_contrast = 1.0
 	if cinematic_grade > 0.0:
 		_env.adjustment_color_correction = _grade_lut(cinematic_grade)
@@ -648,6 +670,10 @@ func _apply(dt: float) -> void:
 	var cast := Color(0.84, 0.98, 1.0).lerp(Color.WHITE, 1.0 - spooky)
 	zenith *= cast
 	horizon *= cast
+	# (Haunted: the sky drained toward grey, and its horizon lost in the fog,
+	# nearer the colour overhead.)
+	zenith = zenith.lerp(Color.from_hsv(0.0, 0.0, zenith.get_luminance()), 0.5 * haunt)
+	horizon = horizon.lerp(Color.from_hsv(0.0, 0.0, horizon.get_luminance()), 0.55 * haunt).lerp(zenith, 0.25 * haunt)
 
 	var ambient := horizon.lerp(zenith, 0.45)
 	# Light from the whole sky is nearer white than the blue overhead.
@@ -660,9 +686,12 @@ func _apply(dt: float) -> void:
 	fog_color += Color(tint.r, tint.g, tint.b) * energy * (0.05 + 0.06 * dusk)
 	# Golden hour: the air itself goes gold. Fog keeps its brightness and takes the
 	# low sun's colour, more the lower the sun and the more of it gets through.
-	var gold := clampf(dusk * direct * fog_warmth, 0.0, 1.0)
+	var gold := clampf(dusk * direct * fog_warmth * lerpf(1.0, 0.3, haunt), 0.0, 1.0)
 	var fog_lum := (fog_color.r + fog_color.g + fog_color.b) / 3.0
 	fog_color = fog_color.lerp(Color(1.0, 0.68, 0.36) * fog_lum * 1.5, gold)
+	# (Haunted: the fog a cold grey, a little green, whatever the hour.)
+	fog_lum = (fog_color.r + fog_color.g + fog_color.b) / 3.0
+	fog_color = fog_color.lerp(Color(0.92, 1.0, 0.98) * fog_lum, 0.7 * haunt)
 
 	_env.ambient_light_color = ambient + Color(0.03, 0.045, 0.075) * night_ambient * (1.0 - day) + Color(0.012, 0.016, 0.02) + Color(0.7, 0.75, 1.0) * _flash * 0.6
 	_env.ambient_light_energy = ambient_energy
@@ -672,8 +701,8 @@ func _apply(dt: float) -> void:
 	var view_cam := get_viewport().get_camera_3d()
 	if view_cam != null:
 		cam_y = view_cam.global_position.y
-	_env.fog_density = float(_now["fog"]) * lerpf(1.0, 0.07, smoothstep(70.0, 420.0, cam_y))
-	_env.fog_height_density = float(_now["mist"])
+	_env.fog_density = haunted_fog() * lerpf(1.0, 0.07, smoothstep(70.0, 420.0, cam_y))
+	_env.fog_height_density = float(_now["mist"]) * lerpf(1.0, 2.0, haunt) + HAUNT_MIST * haunt
 	_env.fog_sun_scatter = 0.22 * direct
 	# (Nor is the sky mirrored in wet rock down there.)
 	_env.background_energy_multiplier = 1.0 - gloom
