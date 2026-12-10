@@ -16,7 +16,7 @@ uniform float fringe : hint_range(0.0, 0.01) = 0.0011;
 // Clumps of silver some `grain_size` pixels across at 1080 lines (as big on
 // any screen), a new frame of them `grain_fps` times a second (film's 24, not
 // the screen's own rate), most in the shadows and the mid-tones.
-uniform float grain : hint_range(0.0, 0.3) = 0.09;
+uniform float grain : hint_range(0.0, 0.3) = 0.0;
 uniform float grain_size : hint_range(0.5, 4.0) = 1.6;
 uniform float grain_fps = 24.0;
 // Black bars for a wide cinema frame: the picture's width over its height (0 = none).

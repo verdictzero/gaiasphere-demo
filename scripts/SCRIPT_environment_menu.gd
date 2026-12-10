@@ -27,7 +27,6 @@ const ROWS := [
 	["cinematic_grade", "Film grade", "slide", 0.0, 1.0, 0.05, "%"],
 	["spooky", "Cold cast", "slide", 0.0, 1.0, 0.05, "%"],
 	["haunt", "Extra Fog", "slide", 0.0, 1.0, 0.05, "%"],
-	["film_grain", "Film grain", "slide", 0.0, 0.3, 0.01, "%"],
 ]
 const BUTTONS := [["DAWN", 6.2], ["NOON", 12.5], ["GOLDEN HOUR", 17.3], ["DUSK", 19.4], ["MIDNIGHT", 0.0], ["DEFAULTS", -1.0]]
 
