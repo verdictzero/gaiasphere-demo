@@ -71,6 +71,8 @@ const WEATHER_KEYS := ["golden_fog", "clear", "cloudy", "overcast", "foggy", "ra
 @export var depth_of_field := true
 @export var eye_adaptation := true
 @export var lens_effects := true
+## Film grain over the picture (under the CRT), 0 none; SHADER_lens's `grain`.
+@export_range(0.0, 0.3) var film_grain := 0.09
 ## Black bars for a 2.39:1 cinema frame.
 @export var letterbox := false
 ## The anamorphic lens flare on the sun (0 turns it off).
@@ -254,6 +256,7 @@ func apply_look() -> void:
 		_env.adjustment_color_correction = _grade_lut(cinematic_grade) if cinematic_grade > 0.0 else null
 	if _lens_mat != null:
 		_lens_mat.set_shader_parameter("letterbox_aspect", 2.39 if letterbox else 0.0)
+		_lens_mat.set_shader_parameter("grain", film_grain)
 
 
 ## What the menu starts from: the state this machine was given at start-up.
@@ -425,6 +428,7 @@ func _build_environment() -> void:
 		var lens := ShaderMaterial.new()
 		lens.shader = load("res://shaders/SHADER_lens.gdshader")
 		lens.set_shader_parameter("letterbox_aspect", 2.39 if letterbox else 0.0)
+		lens.set_shader_parameter("grain", film_grain)
 		_lens_mat = lens
 		if quality == 0:
 			lens.set_shader_parameter("fringe", 0.0)
