@@ -196,8 +196,8 @@ func _front_cover() -> float:
 ## The fog that never lifts: at `haunt` 1, the weather's own fog this much
 ## thicker, and never thinner than the floor (metres^-1); and the ground mist's
 ## floor.
-const HAUNT_THICKER := 1.8
-const HAUNT_FLOOR := 0.0026
+const HAUNT_THICKER := 2.5
+const HAUNT_FLOOR := 0.011
 const HAUNT_MIST := 0.014
 
 
@@ -703,6 +703,8 @@ func _apply(dt: float) -> void:
 		cam_y = view_cam.global_position.y
 	_env.fog_density = haunted_fog() * lerpf(1.0, 0.07, smoothstep(70.0, 420.0, cam_y))
 	_env.fog_height_density = float(_now["mist"]) * lerpf(1.0, 2.0, haunt) + HAUNT_MIST * haunt
+	# (Haunted: the sky too is behind the fog, not painted over it.)
+	_env.fog_sky_affect = 0.55 * haunt
 	_env.fog_sun_scatter = 0.22 * direct
 	# (Nor is the sky mirrored in wet rock down there.)
 	_env.background_energy_multiplier = 1.0 - gloom
