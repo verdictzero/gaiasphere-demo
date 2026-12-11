@@ -51,15 +51,6 @@ const WEATHER_KEYS := ["golden_fog", "clear", "cloudy", "overcast", "foggy", "ra
 @export_range(0, 2) var quality := 1
 ## Cold, slightly drained colour: the look of the place. 0 turns the grade off.
 @export_range(0.0, 1.0) var spooky := 0.5
-## THE FOG NEVER LIFTS (the user: "i want everything to be spookier, foggier,
-## more desaturated ... keep day night weather etc ... but shift it to fit the
-## spooky fogginess ... persistent spooky fogginess"). Every weather comes and
-## goes as before, by day and by night, but over all of them lies a fog that
-## does not go: the weather's own fog is thickened, and never thinner than a
-## floor of it; a mist lies on the ground; the sky is behind it. Only the fog:
-## its colours are the hour's and the weather's, as they were (the user: "undo
-## desaturation"). 0: as it was.
-@export_range(0.0, 1.0) var haunt := 0.85
 ## Share of the screen's resolution the 3D world is drawn at on a phone.
 @export_range(0.25, 1.0) var mobile_render_scale := 0.5
 ## The film grade (a 3D colour lookup table built in _grade_lut): 0 off, 1 full.
@@ -195,20 +186,6 @@ func _front_cover() -> float:
 		return float(_now.get("coverage", 0.4))
 	var at := lerpf(-FRONT_FROM, FRONT_FROM, _front)
 	return lerpf(float(_to["coverage"]), _front_was, smoothstep(-FRONT_WIDE, FRONT_WIDE, -at))
-
-
-## The fog that never lifts: at `haunt` 1, the weather's own fog this much
-## thicker, and never thinner than the floor (metres^-1); and the ground mist's
-## floor.
-const HAUNT_THICKER := 2.5
-const HAUNT_FLOOR := 0.011
-const HAUNT_MIST := 0.014
-
-
-## The fog in the air now: the weather's, haunted.
-func haunted_fog() -> float:
-	var fog := float(_now["fog"]) * lerpf(1.0, HAUNT_THICKER, haunt)
-	return maxf(fog, HAUNT_FLOOR * haunt)
 
 
 ## How foggy it is, 0 (clear air) to 1 (the thickest preset).
@@ -700,10 +677,8 @@ func _apply(dt: float) -> void:
 	var view_cam := get_viewport().get_camera_3d()
 	if view_cam != null:
 		cam_y = view_cam.global_position.y
-	_env.fog_density = haunted_fog() * lerpf(1.0, 0.07, smoothstep(70.0, 420.0, cam_y))
-	_env.fog_height_density = float(_now["mist"]) * lerpf(1.0, 2.0, haunt) + HAUNT_MIST * haunt
-	# (Haunted: the sky too is behind the fog, not painted over it.)
-	_env.fog_sky_affect = 0.55 * haunt
+	_env.fog_density = float(_now["fog"]) * lerpf(1.0, 0.07, smoothstep(70.0, 420.0, cam_y))
+	_env.fog_height_density = float(_now["mist"])
 	_env.fog_sun_scatter = 0.22 * direct
 	# (Nor is the sky mirrored in wet rock down there.)
 	_env.background_energy_multiplier = 1.0 - gloom
