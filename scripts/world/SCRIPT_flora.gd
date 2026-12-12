@@ -52,6 +52,8 @@ const BOULDERS := ["boulder_a", "boulder_b", "boulder_c", "boulder_d", "boulder_
 ## The first of the boulder layer's fresh-dug kinds (the crash's debris): the same
 ## five shapes over again in pale, mossless stone.
 const DEBRIS_KIND := 5
+## Crash debris smaller than this (its scale) has no collider: gravel.
+const GRAVEL := 0.45
 
 ## Stages of the planting that later ones keep off (`_spots_of`).
 const ROCKS := 0
@@ -1536,6 +1538,9 @@ func _rebuild_colliders(layer: Dictionary, cam_tile: Vector2i) -> void:
 				for i in range(0, buf.size(), stride):
 					var basis := Basis(Vector3(buf[i], buf[i + 4], buf[i + 8]), Vector3(buf[i + 1], buf[i + 5], buf[i + 9]),
 							Vector3(buf[i + 2], buf[i + 6], buf[i + 10]))
+					# (The crash's gravel stops nothing: too small to, and too many.)
+					if k >= DEBRIS_KIND and basis.get_scale().x < GRAVEL:
+						continue
 					var cs := CollisionShape3D.new()
 					cs.shape = shape
 					cs.transform = Transform3D(basis, Vector3(buf[i + 3], buf[i + 7], buf[i + 11])

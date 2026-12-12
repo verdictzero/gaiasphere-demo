@@ -2,7 +2,8 @@ extends SceneTree
 
 # THE CRASHED SHUTTLE: what the player sees on coming to inside it, then the
 # wreck from up the slope behind its door, from the side with its bubbles, and
-# from over the water.
+# from over the water; down the gouge, the divot and its rock, before the
+# nose, and the whole of it from high over.
 #
 #   godot --path . --script res://tests/RENDER_shuttle.gd -- --out=/some/folder
 
@@ -99,6 +100,19 @@ func _process(_dt: float) -> bool:
 			_wait = 40
 		6:
 			_shot("6_divot_and_rocks")
+			# In front of the nose, looking back at it over the bank it shoved up.
+			_look(explorer, t * Vector3(0, 3.0, 19.0) + up * 1.5, t * Vector3(0, 0.0, 4.0))
+			_wait = 40
+		7:
+			_shot("7_before_the_nose")
+			# The whole of it from high over the divot: the wreck, its bank, the skid.
+			var back3: Vector3 = -t.basis.z.normalized()
+			back3.y = 0.0
+			back3 = back3.normalized()
+			_look(explorer, t.origin + up * 75.0 - back3 * 30.0, t.origin + back3 * 25.0)
+			_wait = 40
+		8:
+			_shot("8_from_high_over")
 			print("shuttle: ok" if not _failed else "shuttle: FAILED")
 			quit(1 if _failed else 0)
 			return true
