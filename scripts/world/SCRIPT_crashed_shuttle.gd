@@ -306,7 +306,7 @@ static func debris(field: IslandField, at: Vector2, back: Vector2) -> Array:
 		var swing := rng.randf_range(-PI, PI) * (0.45 if rng.randf() < 0.6 else 1.0)
 		var reach := bowl * 2.2 * sqrt(rng.randf())
 		_stone(out, field, rng, at, fore, at + fore.rotated(swing) * reach, rng.randf_range(0.12, 0.4))
-	for i in 4500:
+	for i in 2250:
 		var d := FlowTerrain.CRASH_GOUGE * 0.95 * pow(rng.randf(), 1.3)
 		var wide := lerpf(FlowTerrain.CRASH_WIDE, FlowTerrain.CRASH_WIDE * 0.6, d / FlowTerrain.CRASH_GOUGE)
 		var wander := 1.2 * sin(d * 0.16) + 2.0 * sin(d * 0.037)
