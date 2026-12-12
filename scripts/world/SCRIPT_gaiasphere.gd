@@ -247,6 +247,14 @@ const GROUP := &"island_world"
 ## How steep (rise over run) the steepest ground in a chunk must be for it to be
 ## given the coarser of the near levels (x) and the finest (y): `_finest_for`.
 @export var near_steep := Vector2(0.22, 0.42)
+## NO NEAR LEVELS AT SPEED. They are meshed in script on the workers, seconds a
+## chunk, and the truck crosses a chunk every four or five: so at speed they were
+## never ready before they were passed (tests/TIME_drive.gd), and the work kept
+## the workers from the grass and the trees. Faster than `near_speed.x` (m/s,
+## smoothed) the finest is not asked for, and faster than `near_speed.y` neither
+## near level is: the ground is the 2 m grid, which is built already. Levels
+## already standing are not taken away for it; slowing down asks for them again.
+@export var near_speed := Vector2(10.0, 20.0)
 ## Upper distance bound for each LOD level; beyond the last entry the coarsest
 ## level is used. Must be ascending.
 ##
@@ -453,6 +461,9 @@ var _pool_mutex := Mutex.new()
 
 var _origin_offset := Vector3.ZERO
 var _frame := 0
+var _speed := 0.0               # how fast the eye is going over the ground, smoothed (`near_speed`)
+var _last_eye := Vector3.INF
+var _near_floor := 0            # the finest level the scan may ask for at this speed
 
 ## Where this world's terrain came from, as `open_with_disk` answered: `"memory"`
 ## when the last scene left a store behind, the bake's path when it was read off
@@ -613,6 +624,16 @@ func _process(_delta: float) -> void:
 	var eye := cam.global_position + _origin_offset
 
 	_frame += 1
+	if _last_eye != Vector3.INF and _delta > 0.0:
+		var v := Vector2(eye.x - _last_eye.x, eye.z - _last_eye.z).length() / _delta
+		# (A jump, a respawn or a teleport, is not speed.)
+		_speed = 0.0 if v > 150.0 else lerpf(_speed, v, clampf(_delta * 2.0, 0.0, 1.0))
+	_last_eye = eye
+	_near_floor = 0
+	if _speed > near_speed.y:
+		_near_floor = near_levels
+	elif _speed > near_speed.x:
+		_near_floor = mini(1, near_levels)
 	_drain_classified()
 	if _frame % maxi(rescan_interval, 1) == 0:
 		_scan(eye)
@@ -869,6 +890,11 @@ func _scan_island(state: Dictionary, eye: Vector3, wanted: Array) -> void:
 		elif not coastal and lod < near_levels:
 			# A NEAR LEVEL ONLY WHERE THE GROUND WANTS ONE: `_finest_for`.
 			lod = maxi(lod, _finest_for(state, ck, x0, z0))
+			# And not at speed (`near_speed`), unless one is standing there already.
+			var floor_lod := _near_floor
+			if not live.is_empty() and int(live["lod"]) >= lod:
+				floor_lod = mini(floor_lod, int(live["lod"]))
+			lod = maxi(lod, floor_lod)
 		var want_col := _collides_at(lod)
 		# AND IT STANDS ON THE 64-CELL LEVEL'S COLLISION, which is in the cache
 		# already and agrees with it at every vertex they share (`_install`).

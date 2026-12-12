@@ -1482,7 +1482,7 @@ func _drain(limit: int) -> void:
 		(layer["asked"] as Dictionary).erase(item[1])
 		if not _cleared.is_empty():
 			_sweep(layer, item[1], _cleared)       # (ground built on stays bare as it streams in)
-		layer["cam_tile"] = Vector2i(1 << 30, 0)       # look again: a tile arrived
+		layer["relook"] = true       # look again: a tile arrived (and is only drawn, see _update_layer)
 
 
 func _process(_dt: float) -> void:
@@ -1498,8 +1498,30 @@ func _process(_dt: float) -> void:
 		return
 	_drain(24)
 	var at := cam.global_position
+	_track_heading(at, _dt)
 	for li in _layers.size():
 		_update_layer(li, at)
+
+
+## WHERE THE CAMERA IS GOING, metres a second, smoothed: tiles are asked for
+## nearest to where it will be `LEAD` seconds from now (`_update_layer`). A jump
+## (a teleport, a respawn) starts it again from nothing.
+const LEAD := 1.5
+## Tiles of one streamed layer being placed at once (see `_update_layer`).
+const MAX_ASKED := 16
+var _heading := Vector3.ZERO
+var _last_at := Vector3.INF
+
+
+func _track_heading(at: Vector3, dt: float) -> void:
+	if _last_at != Vector3.INF and dt > 0.0:
+		var v := (at - _last_at) / dt
+		v.y = 0.0
+		if v.length() > 120.0:
+			_heading = Vector3.ZERO
+		else:
+			_heading = _heading.lerp(v, clampf(dt * 3.0, 0.0, 1.0))
+	_last_at = at
 
 
 static func _tile_distance(key: Vector2i, tile: float, at: Vector3) -> float:
@@ -1511,8 +1533,15 @@ static func _tile_distance(key: Vector2i, tile: float, at: Vector3) -> float:
 
 ## WHAT CAN BE WALKED INTO. Tree trunks and boulders get collision, but only the
 ## ones in the tile the camera is in and the eight round it: a few dozen shapes on
-## one static body, rebuilt when the camera crosses into another tile. Seventeen
-## thousand trunks in the physics world would buy nothing.
+## one static body. Seventeen thousand trunks in the physics world would buy nothing.
+##
+## TILE BY TILE. Crossing into another tile used to free every shape and make
+## them all again; now the three tiles left behind go and the three come into are
+## made, and those a couple a frame (`COL_TILES_A_FRAME`): the wreck's rock heaps
+## are hundreds of shapes a tile, and at truck speed a tile is crossed a second.
+const COL_TILES_A_FRAME := 2
+
+
 func _rebuild_colliders(layer: Dictionary, cam_tile: Vector2i) -> void:
 	var body: StaticBody3D = layer.get("body")
 	if body == null:
@@ -1520,32 +1549,55 @@ func _rebuild_colliders(layer: Dictionary, cam_tile: Vector2i) -> void:
 		body.name = "Colliders"
 		(layer["holder"] as Node3D).add_child(body)
 		layer["body"] = body
-	for c in body.get_children():
-		c.queue_free()
+	var held: Dictionary = layer.get("col_tiles", {})
+	layer["col_tiles"] = held
+	for key in held.keys():
+		var d: Vector2i = key - cam_tile
+		if absi(d.x) <= 1 and absi(d.y) <= 1:
+			continue
+		for c in held[key]:
+			if is_instance_valid(c):
+				(c as Node).queue_free()
+		held.erase(key)
 	var cache: Dictionary = layer["cache"]
 	var stride := int(layer["stride"])
 	var kinds: Array = layer["kinds"]
-	for dz in range(-1, 2):
-		for dx in range(-1, 2):
-			var bufs: Variant = cache.get(cam_tile + Vector2i(dx, dz))
-			if bufs == null:
+	var budget := COL_TILES_A_FRAME
+	layer["col_due"] = false
+	# The tile underfoot first, then the eight round it.
+	for key in [cam_tile, cam_tile + Vector2i(1, 0), cam_tile + Vector2i(-1, 0), cam_tile + Vector2i(0, 1),
+			cam_tile + Vector2i(0, -1), cam_tile + Vector2i(1, 1), cam_tile + Vector2i(-1, -1),
+			cam_tile + Vector2i(1, -1), cam_tile + Vector2i(-1, 1)]:
+		if held.has(key):
+			continue
+		var bufs: Variant = cache.get(key)
+		if bufs == null:
+			if not bool(layer.get("prefill", false)):
+				layer["col_due"] = true    # (still being placed)
+			continue
+		if budget <= 0:
+			layer["col_due"] = true
+			break
+		budget -= 1
+		var made: Array = []
+		for k in kinds.size():
+			var shape: Shape3D = kinds[k].get("shape")
+			var buf: PackedFloat32Array = bufs[k]
+			if shape == null:
 				continue
-			for k in kinds.size():
-				var shape: Shape3D = kinds[k].get("shape")
-				var buf: PackedFloat32Array = bufs[k]
-				if shape == null:
+			for i in range(0, buf.size(), stride):
+				var basis := Basis(Vector3(buf[i], buf[i + 4], buf[i + 8]), Vector3(buf[i + 1], buf[i + 5], buf[i + 9]),
+						Vector3(buf[i + 2], buf[i + 6], buf[i + 10]))
+				# (The crash's gravel stops nothing: too small to, and too many.)
+				if k >= DEBRIS_KIND and basis.get_scale().x < GRAVEL:
 					continue
-				for i in range(0, buf.size(), stride):
-					var basis := Basis(Vector3(buf[i], buf[i + 4], buf[i + 8]), Vector3(buf[i + 1], buf[i + 5], buf[i + 9]),
-							Vector3(buf[i + 2], buf[i + 6], buf[i + 10]))
-					# (The crash's gravel stops nothing: too small to, and too many.)
-					if k >= DEBRIS_KIND and basis.get_scale().x < GRAVEL:
-						continue
-					var cs := CollisionShape3D.new()
-					cs.shape = shape
-					cs.transform = Transform3D(basis, Vector3(buf[i + 3], buf[i + 7], buf[i + 11])
-							+ basis.y * float(kinds[k].get("shape_lift", 0.0)))
-					body.add_child(cs)
+				var cs := CollisionShape3D.new()
+				cs.shape = shape
+				cs.transform = Transform3D(basis, Vector3(buf[i + 3], buf[i + 7], buf[i + 11])
+						+ basis.y * float(kinds[k].get("shape_lift", 0.0)))
+				body.add_child(cs)
+				made.append(cs)
+		held[key] = made
 
 
 # ------------------------------------------------------------------ felling
@@ -1970,7 +2022,12 @@ func _update_layer(li: int, at: Vector3) -> void:
 	# High above the island nothing near the ground is near the camera.
 	if at.y > radius + float(layer["height"]) + 60.0:
 		radius = 0.0
-	if cam_tile != layer["cam_tile"] or radius != float(layer.get("radius_now", -1.0)):
+	# MOVED, or only A TILE ARRIVED: either way which tiles are drawn is worked out
+	# again, but the far impostors and the colliders are only redone for the first.
+	# A tile arriving made both happen too, every time one did.
+	var moved: bool = cam_tile != layer["cam_tile"] or radius != float(layer.get("radius_now", -1.0))
+	if moved or layer.get("relook", false):
+		layer["relook"] = false
 		layer["cam_tile"] = cam_tile
 		layer["radius_now"] = radius
 		layer["rebin"] = true          # (the tiles in range are about to change)
@@ -1984,6 +2041,9 @@ func _update_layer(li: int, at: Vector3) -> void:
 		var ahead := hold + float(layer.get("prefetch", 0.0)) if radius > 0.0 else 0.0
 		var reach := int(ceil(ahead / tile)) + 1
 		var wanted := {}
+		var ask: Array = []           # [how far from where the camera is going, tile]
+		var streamed := not bool(layer.get("prefill", false))
+		var going := at + _heading * LEAD
 		if radius > 0.0:
 			for z in range(cam_tile.y - reach, cam_tile.y + reach + 1):
 				for x in range(cam_tile.x - reach, cam_tile.x + reach + 1):
@@ -1992,10 +2052,9 @@ func _update_layer(li: int, at: Vector3) -> void:
 					if away > ahead:
 						continue
 					if away > hold:
-						if not cache.has(key) and not asked.has(key) and not layer.get("prefill", false) \
+						if streamed and not cache.has(key) and not asked.has(key) \
 								and Vector2((float(x) + 0.5) * tile, (float(z) + 0.5) * tile).length() <= _extent + tile:
-							asked[key] = true
-							WorkerThreadPool.add_task(_work.bind(li, key))
+							ask.append([_tile_distance(key, tile, going) + away, key])
 						continue
 					if Vector2((float(x) + 0.5) * tile, (float(z) + 0.5) * tile).length() > _extent + tile:
 						continue
@@ -2004,18 +2063,36 @@ func _update_layer(li: int, at: Vector3) -> void:
 						continue
 					if cache.has(key):
 						tiles[key] = {"bufs": _drawn(layer, key, cache[key]), "lods": {}}
-					elif not asked.has(key) and not layer.get("prefill", false):
-						asked[key] = true
-						WorkerThreadPool.add_task(_work.bind(li, key))
+					elif streamed and not asked.has(key):
+						# (Drawn range before prefetch: these are wanted now.)
+						ask.append([_tile_distance(key, tile, going) + away - 1e4, key])
+		# NEAREST TO WHERE THE CAMERA IS GOING FIRST, AND ONLY A FEW AT A TIME. The
+		# square was walked row by row from a corner, and every tile handed to the
+		# pool as it was met: so at speed the tiles behind were placed before the
+		# ones in front, and the pool held hundreds of them, many out of range by
+		# the time they were reached. Now the ones not handed out this time are
+		# asked for again when the next tile arrives (`_drain` looks again).
+		if not ask.is_empty():
+			var room := MAX_ASKED - asked.size()
+			if room > 0:
+				ask.sort_custom(func(a, b): return a[0] < b[0])
+				for j in mini(room, ask.size()):
+					var key: Vector2i = ask[j][1]
+					asked[key] = true
+					WorkerThreadPool.add_task(_work.bind(li, key))
 		for key in tiles.keys():
 			if not wanted.has(key):
 				for lod in tiles[key]["lods"]:
 					_close_level(tiles[key]["lods"][lod])
 				tiles.erase(key)
-		if layer.has("far"):
+		if layer.has("far") and moved:
 			_repack_far(layer, at, radius)
 		if layer.get("collide", false):
 			_rebuild_colliders(layer, cam_tile)
+	elif layer.get("col_due", false):
+		_rebuild_colliders(layer, cam_tile)
+	if layer.has("repack"):
+		_repack_step(layer)
 	if layer.get("near_field", false):
 		_near_update(li, at, radius)
 		return
@@ -2256,17 +2333,46 @@ const FAR_CELL := 512.0
 ## out to `cross_reach`, billboards beyond, merged per kind within each FAR_CELL
 ## square. A tile in the band round either distance goes into both sides of it,
 ## and the shader hands over between them plant by plant.
+## THE FAR IMPOSTORS ARE REPACKED A SLICE A FRAME. Repacking walks every tree
+## tile on the island, and done all at once on each tile crossed it was a 30 to
+## 40 ms frame every second at truck speed (tests/TIME_drive.gd). So a crossing
+## starts a job, `_repack_step` takes up to `REPACK_BUDGET_USEC` of a frame at it,
+## and the MultiMeshes are swapped when it is through; the tile's width of slack
+## in which impostors each tile is in covers the few frames that takes. And only
+## the squares whose tiles changed are uploaded again.
+const REPACK_BUDGET_USEC := 2500
+
+
 func _repack_far(layer: Dictionary, at: Vector3, radius: float) -> void:
+	layer["repack"] = {"keys": (layer["cache"] as Dictionary).keys(), "i": 0, "packed": {}, "marks": {},
+			"at": at, "radius": radius}
+
+
+func _repack_step(layer: Dictionary) -> void:
+	var job: Dictionary = layer["repack"]
+	var t0 := Time.get_ticks_usec()
 	var tile := float(layer["tile"])
 	var cross_reach := float(layer["cross_reach"])
 	var kinds: Array = layer["kinds"]
 	var cache: Dictionary = layer["cache"]
-	var packed := {}          # Vector3i(cell x, cell z, kind * 2 + board) -> buffer
-	for key in cache:
+	var keys: Array = job["keys"]
+	var packed: Dictionary = job["packed"]   # Vector3i(cell x, cell z, kind * 2 + board) -> buffer
+	var marks: Dictionary = job["marks"]     # the same -> what went into it, to tell if it changed
+	var at: Vector3 = job["at"]
+	var radius: float = job["radius"]
+	var i: int = job["i"]
+	while i < keys.size():
+		if (i & 31) == 0 and Time.get_ticks_usec() - t0 > REPACK_BUDGET_USEC:
+			job["i"] = i
+			return
+		var key: Vector2i = keys[i]
+		i += 1
+		var bufs: Variant = cache.get(key)
+		if bufs == null:
+			continue
 		var span := _tile_span(layer, key, at)
 		var cx := int(floor((float(key.x) + 0.5) * tile / FAR_CELL))
 		var cz := int(floor((float(key.y) + 0.5) * tile / FAR_CELL))
-		var bufs: Array = cache[key]
 		for board in 2:
 			# A tile's width of slack either way: this is only redone when the camera
 			# crosses into another tile.
@@ -2282,8 +2388,11 @@ func _repack_far(layer: Dictionary, at: Vector3, radius: float) -> void:
 				var into: PackedFloat32Array = packed.get(slot, PackedFloat32Array())
 				into.append_array(from)
 				packed[slot] = into
+				marks[slot] = int(marks.get(slot, 0)) + hash(key) + from.size()
+	layer.erase("repack")
 	var far: Dictionary = layer["far"]
 	var mms: Dictionary = far["mms"]
+	var had: Dictionary = far.get("marks", {})
 	for slot in mms:
 		var mmi: MultiMeshInstance3D = mms[slot]
 		if not packed.has(slot):
@@ -2305,6 +2414,9 @@ func _repack_far(layer: Dictionary, at: Vector3, radius: float) -> void:
 			mmi.set_instance_shader_parameter(&"lod_out", 0.0 if slot.z % 2 == 1 else cross_reach)
 			(far["holder"] as Node3D).add_child(mmi)
 			mms[slot] = mmi
+		elif had.get(slot, -1) == marks[slot] and mmi.multimesh.instance_count > 0:
+			continue          # the same tiles as last time: nothing to upload
 		var buf: PackedFloat32Array = packed[slot]
 		mmi.multimesh.instance_count = buf.size() / STRIDE
 		mmi.multimesh.buffer = buf
+	far["marks"] = marks
