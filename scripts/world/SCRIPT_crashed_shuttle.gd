@@ -239,7 +239,7 @@ func landing_heading() -> Vector2:
 ##   - round the rest of the divot, on its rim and thrown out past it;
 ##   - all down the skid, close together, on its berms, in the trench and flung;
 ##   - and over all of it, gravel: small stones by the hundred (too small to stop
-##     a foot: Flora gives none under GRAVEL a collider).
+##     a foot: Flora gives none under GRAVEL a collider), by the thousand.
 ## None under the hull itself (its length and breadth, and a little more).
 static func debris(field: IslandField, at: Vector2, back: Vector2) -> Array:
 	var rng := RandomNumberGenerator.new()
@@ -252,24 +252,26 @@ static func debris(field: IslandField, at: Vector2, back: Vector2) -> Array:
 	# IN FRONT OF THE NOSE: the bank it shoved up, a crescent across its way just
 	# past the nose, close-packed and of the biggest stones ...
 	var nose := HULL_HALF_LENGTH + 1.5
-	for i in 16:
-		var t := (float(i) + rng.randf_range(-0.3, 0.3)) / 15.0
-		var swing := lerpf(-1.25, 1.25, t)                 # radians either side of the nose
-		var reach := nose + rng.randf_range(1.0, 4.0) + 3.0 * (1.0 - cos(swing))
-		heaps.append([at + fore.rotated(swing) * reach, rng.randi_range(5, 11), rng.randf_range(1.2, 2.8), rng.randf_range(1.4, 2.8)])
+	for bank in 3:
+		for i in 30:
+			var t := (float(i) + rng.randf_range(-0.4, 0.4)) / 29.0
+			var swing := lerpf(-1.4, 1.4, t)                   # radians either side of the nose
+			var reach := nose + float(bank) * 3.5 + rng.randf_range(0.5, 3.5) + 3.0 * (1.0 - cos(swing))
+			heaps.append([at + fore.rotated(swing) * reach, rng.randi_range(8, 16), rng.randf_range(1.2, 3.0),
+					rng.randf_range(1.6, 3.4) * (1.0 - 0.2 * float(bank))])
 	# ... and on out past it, a fan of what flew, thinning and smaller with distance.
-	for i in 22:
-		var swing := rng.randf_range(-1.0, 1.0) * rng.randf_range(0.3, 1.2)
-		var reach := nose + 4.0 + bowl * 1.6 * pow(rng.randf(), 0.8)
-		var far := clampf((reach - nose) / (bowl * 1.6), 0.0, 1.0)
-		heaps.append([at + fore.rotated(swing) * reach, rng.randi_range(2, 4 + int(6.0 * (1.0 - far))),
+	for i in 90:
+		var swing := rng.randf_range(-1.0, 1.0) * rng.randf_range(0.3, 1.3)
+		var reach := nose + 8.0 + bowl * 2.4 * pow(rng.randf(), 0.8)
+		var far := clampf((reach - nose) / (bowl * 2.4), 0.0, 1.0)
+		heaps.append([at + fore.rotated(swing) * reach, rng.randi_range(3, 5 + int(8.0 * (1.0 - far))),
 				rng.randf_range(0.8, 2.6), rng.randf_range(0.6, 0.8 + 1.4 * (1.0 - far))])
 	# ROUND THE REST OF THE DIVOT, at no regular spacing, some on the rim and
 	# some thrown well out past it, none in the mouth of the skid.
-	for i in rng.randi_range(16, 22):
-		var dir := back.rotated(rng.randf_range(0.5, TAU - 0.5))
-		var out := bowl * (rng.randf_range(0.85, 1.25) if rng.randf() < 0.65 else rng.randf_range(1.3, 2.2))
-		heaps.append([at + dir * out, rng.randi_range(3, 9), rng.randf_range(0.8, 2.8), rng.randf_range(0.8, 2.0)])
+	for i in rng.randi_range(55, 65):
+		var dir := back.rotated(rng.randf_range(0.4, TAU - 0.4))
+		var out := bowl * (rng.randf_range(0.6, 1.3) if rng.randf() < 0.6 else rng.randf_range(1.3, 2.6))
+		heaps.append([at + dir * out, rng.randi_range(5, 12), rng.randf_range(0.8, 3.0), rng.randf_range(0.9, 2.4)])
 	# ALONG THE SKID: wherever it threw them, mostly onto the berms, now and then
 	# far out to one side, and some left lying in the trench itself; close together.
 	var along := rng.randf_range(8.0, 12.0)
@@ -286,9 +288,9 @@ static func debris(field: IslandField, at: Vector2, back: Vector2) -> Array:
 			off = (1.0 if rng.randf() < 0.5 else -1.0) * wide * rng.randf_range(1.8, 3.8)    # flung
 		# Fewer and smaller the further back up the hill, where it hit softest.
 		var spent := 1.0 - along / FlowTerrain.CRASH_GOUGE
-		heaps.append([at + back * along + side * (wander + off), rng.randi_range(2, 5 + int(7.0 * spent)),
-				rng.randf_range(0.6, 2.6), rng.randf_range(0.6, 0.9 + 1.1 * spent)])
-		along += rng.randf_range(1.5, 5.0)
+		heaps.append([at + back * along + side * (wander + off), rng.randi_range(3, 7 + int(9.0 * spent)),
+				rng.randf_range(0.6, 2.8), rng.randf_range(0.6, 1.0 + 1.3 * spent)])
+		along += rng.randf_range(0.6, 2.0)
 	var out: Array = []
 	for heap: Array in heaps:
 		var centre: Vector2 = heap[0]
@@ -300,11 +302,11 @@ static func debris(field: IslandField, at: Vector2, back: Vector2) -> Array:
 			_stone(out, field, rng, at, fore, p, width)
 	# GRAVEL over all of it: round the wreck (thickest in front of the nose), and
 	# all down the skid, in the trench and on the berms.
-	for i in 700:
+	for i in 3500:
 		var swing := rng.randf_range(-PI, PI) * (0.45 if rng.randf() < 0.6 else 1.0)
 		var reach := bowl * 2.2 * sqrt(rng.randf())
 		_stone(out, field, rng, at, fore, at + fore.rotated(swing) * reach, rng.randf_range(0.12, 0.4))
-	for i in 900:
+	for i in 4500:
 		var d := FlowTerrain.CRASH_GOUGE * 0.95 * pow(rng.randf(), 1.3)
 		var wide := lerpf(FlowTerrain.CRASH_WIDE, FlowTerrain.CRASH_WIDE * 0.6, d / FlowTerrain.CRASH_GOUGE)
 		var wander := 1.2 * sin(d * 0.16) + 2.0 * sin(d * 0.037)
