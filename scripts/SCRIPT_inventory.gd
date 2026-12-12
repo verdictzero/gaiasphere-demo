@@ -113,6 +113,12 @@ static var menu_open := false
 var slots: Array = []        # BAG entries, each null or [id, count]
 var selected := 0
 var _held: Variant = null    # the stack on the cursor
+var _from := -1              # the slot it was picked up from (`_slot_take_or_put`), while that is empty
+var _press_at := Vector2.ZERO
+var _dragging := false       # the button is down and the pointer has gone off with the stack
+## How far (pixels, scaled) the pointer has to go with the button down before a
+## press is a drag (let go: dropped where it is) and not a click (it stays on the cursor).
+const DRAG_FROM := 10.0
 var _view: Control
 var _icons := {}
 var _font: Font
@@ -382,9 +388,11 @@ func _slot_send(i: int) -> void:
 func set_open(open: bool, craft := false) -> void:
 	if open == menu_open and (not open or craft == crafting):
 		return
-	if open and menu_open and _held != null:
-		add(_held[0], int(_held[1]))            # (from one to the other: nothing left on the cursor)
-		_held = null
+	# (Shut, or from one to the other: nothing left on the cursor; it goes back
+	# to where it was picked up from, or into the bag.)
+	if _held != null and (not open or menu_open):
+		_drop(-1)
+	_dragging = false
 	var was_open := menu_open
 	menu_open = open
 	crafting = open and craft
@@ -397,10 +405,6 @@ func set_open(open: bool, craft := false) -> void:
 			_was_captured = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
-		# Nothing is left on the cursor.
-		if _held != null:
-			add(_held[0], int(_held[1]))
-			_held = null
 		_hover = -1
 		_craft_hover = -1
 		_tab_hover = -1
@@ -568,6 +572,26 @@ func _slot_at(at: Vector2) -> int:
 	return -1
 
 
+## The slot a stack let go at lands in: the one under it, or the nearest whose
+## cell (the slot and half the gap round it) it is in. A drop in the gap between
+## two slots fell through to nothing.
+func _slot_near(at: Vector2) -> int:
+	var hit := _slot_at(at)
+	if hit >= 0:
+		return hit
+	var gap := 6.0 * _k()
+	var best := -1
+	var best_d := INF
+	for i in _slot_count():
+		var r := _slot_rect(i).grow(gap)
+		if r.has_point(at):
+			var d := r.get_center().distance_squared_to(at)
+			if d < best_d:
+				best_d = d
+				best = i
+	return best
+
+
 # ------------------------------------------------------------------ the clicks
 
 func _on_gui_input(event: InputEvent) -> void:
@@ -575,13 +599,24 @@ func _on_gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion:
 		var at := (event as InputEventMouseMotion).position
-		_hover = -1 if crafting else _slot_at(at)
+		if _held != null and _from >= 0 and not _dragging \
+				and ((event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT) != 0 \
+				and at.distance_to(_press_at) > DRAG_FROM * _k():
+			_dragging = true
+		_hover = -1 if crafting else (_slot_near(at) if _held != null else _slot_at(at))
 		_all_hover = looting and _all_rect().has_point(at)
 		_craft_hover = _craft_at(at) if crafting else -1
 		_tab_hover = _tab_at(at) if crafting else -1
 		return
 	var mb := event as InputEventMouseButton
-	if mb == null or not mb.pressed:
+	if mb == null:
+		return
+	if not mb.pressed:
+		# LET GO AFTER A DRAG: the stack goes where it was let go.
+		if mb.button_index == MOUSE_BUTTON_LEFT and _dragging:
+			_dragging = false
+			_drop(_slot_near(mb.position))
+			_view.queue_redraw()
 		return
 	if crafting:
 		# The crafting menu: a tab, a row, or (outside it) shut.
@@ -608,7 +643,11 @@ func _on_gui_input(event: InputEvent) -> void:
 	if mb.button_index == MOUSE_BUTTON_LEFT and mb.shift_pressed and _held == null and looting:
 		_slot_send(i)
 	elif mb.button_index == MOUSE_BUTTON_LEFT:
+		var had := _held != null
 		_slot_take_or_put(i)
+		if not had and _held != null:
+			_press_at = mb.position      # (picked up: a drag, if it moves off before it is let go)
+			_dragging = false
 	elif mb.button_index == MOUSE_BUTTON_RIGHT:
 		_slot_half_or_one(i)
 	_view.queue_redraw()
@@ -620,15 +659,56 @@ func _slot_take_or_put(i: int) -> void:
 	if i < HOTBAR:
 		selected = i
 	var there: Variant = _stack(i)
-	if _held != null and there != null and there[0] == _held[0]:
+	if _held == null:
+		_held = there
+		_set_stack(i, null)
+		_from = i if there != null else -1
+		return
+	if there != null and there[0] == _held[0]:
 		var fit := mini(int(_held[1]), STACK - int(there[1]))
 		there[1] = int(there[1]) + fit
 		_held[1] = int(_held[1]) - fit
 		if int(_held[1]) <= 0:
 			_held = null
-	else:
-		_set_stack(i, _held)
-		_held = there
+			_from = -1
+		return
+	_set_stack(i, _held)
+	_held = there
+	# A SWAP: what was there goes where this came from (still empty), not onto the
+	# cursor to be put somewhere by hand.
+	if _held != null and _from >= 0 and _from != i and _stack(_from) == null:
+		_set_stack(_from, _held)
+		_held = null
+	_from = i if _held != null else -1
+
+
+## A dragged stack let go over slot `i` (-1: not over a slot). Onto a like stack
+## as far as it goes, onto an empty slot, or swapped with what is there (which
+## goes back to where the dragged one came from). Whatever is left over, or let go
+## off the slots or back where it started, goes home.
+func _drop(i: int) -> void:
+	if _held == null:
+		return
+	if i >= 0 and i != _from:
+		var there: Variant = _stack(i)
+		if there != null and there[0] == _held[0]:
+			var fit := mini(int(_held[1]), STACK - int(there[1]))
+			there[1] = int(there[1]) + fit
+			_held[1] = int(_held[1]) - fit
+			if int(_held[1]) <= 0:
+				_held = null
+		else:
+			_set_stack(i, _held)
+			_held = there
+		if i < HOTBAR:
+			selected = i
+	if _held != null:
+		if _from >= 0 and _stack(_from) == null:
+			_set_stack(_from, _held)
+		else:
+			add(_held[0], int(_held[1]))
+		_held = null
+	_from = -1
 
 
 ## A slot right-clicked (or X): take half its stack up, or put one down.
