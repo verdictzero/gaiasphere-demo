@@ -2,7 +2,7 @@
 
 importer="2d_array_texture"
 type="CompressedTexture2DArray"
-uid="uid://df1l5uj85roq6"
+uid="uid://c0djqwgfmomra"
 path.s3tc="res://.godot/imported/cave_albedo.jpg-f756d0771e6ecc194cde4061b7d00651.s3tc.ctexarray"
 path.etc2="res://.godot/imported/cave_albedo.jpg-f756d0771e6ecc194cde4061b7d00651.etc2.ctexarray"
 metadata={
@@ -27,4 +27,4 @@ compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
 slices/horizontal=1
-slices/vertical=6
+slices/vertical=4

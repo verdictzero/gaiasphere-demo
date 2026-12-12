@@ -224,7 +224,8 @@ func _hits(which: int, f: IslandField, x: float, z: float, spare: float) -> bool
 ## a worker's own, or the island's from the main thread.)
 func bush_barred(f: IslandField, x: float, z: float, wide: float) -> bool:
 	var reach := clampf(wide * 0.3, 0.25, 0.9)
-	return _hits(ROCKS, f, x, z, reach * 0.6) or _hits(TREES, f, x, z, reach) or CliffRocks.covers(x, z, 0.4)
+	return _hits(ROCKS, f, x, z, reach * 0.6) or _hits(TREES, f, x, z, reach) or CliffRocks.covers(x, z, 0.4) \
+			or dune(x, z) > 0.05
 
 
 ## The same, asked from the main thread of the island's own field.
@@ -275,6 +276,12 @@ static func _masked(mask: PackedByteArray, x: float, z: float, x0: float, z0: fl
 	var jx := int(floor((x - x0 + MASK_OVER) / MASK_STEP))
 	var jz := int(floor((z - z0 + MASK_OVER) / MASK_STEP))
 	return jx >= 0 and jz >= 0 and jx < n and jz < n and mask[jz * n + jx] != 0
+
+
+## HOW MUCH OF THE DUNES behind the mere's beach a point is, 0..1
+## (FlowTerrain.dune): sand and beach grass, and no tree, fern, bush or meadow grass.
+func dune(x: float, z: float) -> float:
+	return float(_crash.dune(x, z)) if _crash != null else 0.0
 
 
 ## Is a point on the cobbled way across the causeway (or within `spare` metres
@@ -348,14 +355,17 @@ func _build_layers() -> void:
 			m.surface_set_material(1, needles if i < 2 else boughs)
 			lods.append(m)
 		var atlas := "res://assets/fir/textures/impostors/%s_impostor_" % fir
-		var cross := _mesh_of("res://assets/fir/%s/%s_lod6_cross.gltf" % [fir, fir])
-		cross.surface_set_material(0, _shader_mat("res://shaders/SHADER_impostor.gdshader", {
-			"albedo_tex": load(atlas + "basecolor.png"),
-			"tint": Color(0.44, 0.57, 0.5)}))
 		var board := _mesh_of("res://assets/fir/%s/%s_lod7_billboard.gltf" % [fir, fir])
 		board.surface_set_material(0, _shader_mat("res://shaders/SHADER_impostor.gdshader", {
 			"albedo_tex": load(atlas + "basecolor.png"),
 			"tint": Color(0.44, 0.57, 0.5), "billboard": true}))
+		# THE MIDDLE DISTANCE (the user: "make intermediate far trees camera plane Y
+		# axis billboards instead of cross meshes"): the same single card, turned
+		# about the vertical to the camera's plane, not two crossed cards.
+		var cross := board.duplicate() as ArrayMesh
+		cross.surface_set_material(0, _shader_mat("res://shaders/SHADER_impostor.gdshader", {
+			"albedo_tex": load(atlas + "basecolor.png"),
+			"tint": Color(0.44, 0.57, 0.5), "billboard": true, "face_plane": true}))
 		# The trunk, to walk into: a post as thick as this fir's foot.
 		var trunk := CylinderShape3D.new()
 		trunk.radius = TRUNKS[FIRS.find(fir)] * 1.2
@@ -446,6 +456,23 @@ func _build_layers() -> void:
 		"dists": steps, "shadow_lods": 2,
 		"kinds": boulder_kinds, "prefill": true, "place": _place_boulders, "height": 8.0, "collide": true,
 		"near_field": true,
+	})
+
+	# --- beach grass: the dunes behind the mere's beach (FlowTerrain.dune), tall
+	# clumps of it, three crossed cards each cut from the user's photos (five
+	# clumps side by side in one atlas, assets/beach_grass), swaying a long way.
+	var dune_reach := 170.0 * _scale
+	var marram := _shader_mat("res://shaders/SHADER_foliage.gdshader", {
+		"albedo_tex": load("res://assets/beach_grass/beach_grass_atlas.png"),
+		"tint": Color(0.92, 0.92, 0.86), "alpha_cut": 0.42, "roughness": 0.75,
+		"wind_bend": 0.45, "wind_flutter": 0.06, "atlas_columns": 5.0, "push_bend": 0.5,
+		"backlight": Color(0.07, 0.06, 0.03), "specular": 0.05,
+		"fade_start": dune_reach * 0.8, "fade_end": dune_reach * 0.98})
+	_layers.append({
+		"name": "beach_grass", "tile": 24.0, "radius": dune_reach, "stride": STRIDE_CUSTOM,
+		"dists": [], "shadow_lods": 0,
+		"kinds": [{"lods": [_cards_mesh(marram, 3)]}],
+		"prefill": true, "place": _place_beach_grass, "height": 2.5,
 	})
 
 	# --- grass: crossed quads cut from the clump photos, one atlas, one draw per tile
@@ -556,6 +583,28 @@ static func _grass_mesh(mat: Material) -> ArrayMesh:
 				st.set_uv2(Vector2(1.0 - uv.y, 0.0))
 				st.set_color(Color.WHITE * (0.6 + 0.4 * (1.0 - uv.y)))
 				st.add_vertex(corners[i][0])
+	var mesh := st.commit()
+	mesh.surface_set_material(0, mat)
+	return mesh
+
+
+## `cards` crossed cards a metre wide and a metre tall, rooted at the origin, the
+## whole of the texture on each (a tall clump: its instances are scaled narrower).
+static func _cards_mesh(mat: Material, cards: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in cards:
+		var a := PI * float(k) / float(cards) + 0.3
+		var dx := Vector3(cos(a), 0, sin(a)) * 0.5
+		var corners := [[-dx, Vector2(0.001, 1)], [dx, Vector2(0.999, 1)],
+				[dx + Vector3.UP, Vector2(0.999, 0)], [-dx + Vector3.UP, Vector2(0.001, 0)]]
+		for i in [0, 1, 2, 0, 2, 3]:
+			var uv: Vector2 = corners[i][1]
+			st.set_normal(Vector3(0, 1, 0))
+			st.set_uv(uv)
+			st.set_uv2(Vector2(1.0 - uv.y, 0.0))
+			st.set_color(Color.WHITE * (0.6 + 0.4 * (1.0 - uv.y)))
+			st.add_vertex(corners[i][0])
 	var mesh := st.commit()
 	mesh.surface_set_material(0, mat)
 	return mesh
@@ -734,6 +783,9 @@ func _place_trees(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 				continue
 			if _on_path(x, z, 1.3):
 				continue
+			# (Nor in the dunes behind the mere's beach: the wood stops raggedly at them.)
+			if dune(x, z) > 0.08 + 0.5 * _hash(cx, cz, 14):
+				continue
 			var s := f.sample(x, z)
 			if not bool(s.get("on_land", false)):
 				continue
@@ -838,7 +890,7 @@ func _place_ferns(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 			# A few ferns stray into the meadow's edge; none in its middle.
 			if Vector2(x, z).distance_to(_islet) < _clearing * (0.55 + 0.45 * _hash(cx, cz, 32)):
 				continue
-			if _on_path(x, z, 1.3):
+			if _on_path(x, z, 1.3) or dune(x, z) > 0.05:
 				continue
 			var s := f.sample(x, z)
 			if not bool(s.get("on_land", false)):
@@ -1076,6 +1128,67 @@ func _crash_debris(f: IslandField) -> Array:
 	return out
 
 
+## THE DUNES' GRASS (`dune`): tall clumps of beach grass, thickest in the middle
+## of the dunes and in drifts, thinning out to the beach in front and the wood
+## behind. Not on the cobbles or the skid, nor in a rock, nor on a steep face.
+func _place_beach_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
+	var buf := PackedFloat32Array()
+	if _crash == null:
+		return [buf]
+	var tile := float(layer["tile"])
+	var x0 := float(key.x) * tile
+	var z0 := float(key.y) * tile
+	# (Most tiles are nowhere near the mere: a look at the ring first.)
+	var mid: Vector2 = _crash.lagoon_center()
+	var far := Vector2(x0 + tile * 0.5, z0 + tile * 0.5).distance_to(mid)
+	var shape: Array = _crash.lagoon_shape()
+	var rs: Vector2 = shape[1]
+	var wob := float(shape[2])
+	if far < rs.y * (1.0 - wob) - tile or far > rs.y * (1.0 + wob) + FlowTerrain.DUNE_TO + 10.0 + tile:
+		return [buf]
+	var grid := 0.7
+	var n := int(round(tile / grid))
+	for iz in n:
+		for ix in n:
+			var cx := key.x * n + ix
+			var cz := key.y * n + iz
+			var x := x0 + (float(ix) + _hash(cx, cz, 71)) * grid
+			var z := z0 + (float(iz) + _hash(cx, cz, 72)) * grid
+			var d := dune(x, z)
+			if d <= 0.0:
+				continue
+			# A BARRIER AT THE BACK (the user: "thicker patches of beach grass,
+			# farther up the beach, making a biome transition barrier"): stray
+			# clumps out on the open sand, thickening the further back, and up at
+			# the back massed in patches all but shoulder to shoulder before the wood.
+			var back := float(_crash.dune_back(x, z))
+			var mass := lerpf(0.12, 1.0, smoothstep(0.25, 0.7, back))
+			# In patches: a slow noise decides where it is thick, the more so at the back.
+			var patch := smoothstep(0.25, 0.6, _smooth_noise(x / 7.0, z / 7.0, 73))
+			var drift := lerpf(0.3, 1.0, patch) * lerpf(1.0, 1.6, smoothstep(0.4, 0.8, back))
+			if _hash(cx, cz, 74) > pow(d, 0.5) * mass * drift * 1.6 * density:
+				continue
+			if _on_path(x, z, 0.8) or CliffRocks.covers(x, z, 0.4):
+				continue
+			var y := f.height_at(x, z, 0.0)
+			# (Out of the water, and off any slope too steep to hold sand.)
+			if y < _mere_level + 0.35:
+				continue
+			var gx := f.height_at(x + 1.0, z, y) - y
+			var gz := f.height_at(x, z + 1.0, y) - y
+			if gx * gx + gz * gz > 0.6 * 0.6:
+				continue
+			if _hits(ROCKS, f, x, z, 0.2):
+				continue
+			# (LONG AND TALL, the user's: the clump is most of its card, so 2 to 3.3
+			# metres of card is a clump of 1.5 to 2.5 metres.)
+			var tall := (2.0 + 1.3 * _hash(cx, cz, 75)) * lerpf(0.7, 1.0, d) * lerpf(0.85, 1.1, back)
+			var basis := Basis(Vector3.UP, _hash(cx, cz, 76) * TAU).scaled(Vector3(tall * 0.55, tall, tall * 0.55))
+			_push(buf, basis, Vector3(x, y - 0.05, z))
+			buf.append_array([float(int(_hash(cx, cz, 77) * 5.0) % 5), _hash(cx, cz, 78), _hash(cx, cz, 79), 0.0])
+	return [buf]
+
+
 func _place_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 	var buf := PackedFloat32Array()
 	var grid := 0.44        # thick underfoot; the shader thins it with distance
@@ -1124,6 +1237,10 @@ func _place_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 			if wood > 0.0:
 				var zones := wood_zones(px, pz)
 				want *= 1.0 - wood * clampf(zones.y * 1.3 + zones.x, 0.0, 1.0)
+			# (The dunes are sand, with the beach grass in it: `_place_beach_grass`.)
+			var sand := dune(x0 + (float(ix) + 0.5) * grid, z0 + (float(iz) + 0.5) * grid)
+			if sand > 0.0:
+				want *= 1.0 - sand
 			if _hash(cx, cz, 52) > want * patch * 0.8 * density:
 				continue
 			var x := x0 + (float(ix) + _hash(cx, cz, 53)) * grid

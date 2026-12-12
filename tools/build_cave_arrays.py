@@ -20,13 +20,17 @@ import build_ground_arrays as ground
 
 ROOT = Path(__file__).resolve().parent.parent
 LAYERS = [
-    "dark_rock_02",       # 0  the walls: the cliffs' own rock
-    "lichen_rock",        # 1  the ceilings, and patches of the walls
+    "cave_wall",          # 0  the walls (the user's set)
+    "cave_ceiling",       # 1  the ceilings (the user's set)
     "mossy_rock",         # 2  by the mouth, as far as daylight goes
-    "brown_mud_03",       # 3  the floors: wet trodden mud
-    "rocks_ground_08",    # 4  the floors' edges and slopes: damp earth and stones
-    "rock_ground",        # 5  gravel: the low rooms, and patches
+    "cave_floor",         # 3  the floors (the user's set)
 ]
+# THE USER'S SET (wall, ceiling, floor): its normals were DirectX's (green
+# flipped here to Godot's), the wall's and the ceiling's tiles cross-faded at
+# their edges to hide the seam, and each one's ROUGHNESS carried in its normal
+# map's BLUE (the shader rebuilds the normal's z): two samplers still, as on a
+# phone they must be. Made into textures/source/cave_*_{basecolor,normal}.jpg
+# from the user's zip; mossy_rock's blue is its normal's z as ever.
 
 
 def build(kind, out):

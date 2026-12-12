@@ -18,14 +18,12 @@ func _initialize() -> void:
 	var r := Node3D.new()
 	root.add_child(r)
 	var items: Array = []        # [name, mesh, note]
-	items.append(["cliff_block", Flora._mesh_of(CliffRocks.BLOCK), "cliffs, cave mouth, cave"])
+	items.append(["cliff_block", Flora._mesh_of(CliffRocks.BLOCK), "cliffs, cave mouth"])
 	for entry: Dictionary in JSON.parse_string(FileAccess.get_file_as_string("res://assets/cliff/manifest.json")):
 		var n: String = entry["name"]
-		items.append([n, Flora._mesh_of("res://assets/cliff/%s/%s_lod0.gltf" % [n, n]), "cliffs, cave" if n in Cave.FURNISH_KIT else "cliffs"])
+		items.append([n, Flora._mesh_of("res://assets/cliff/%s/%s_lod0.gltf" % [n, n]), "cliffs"])
 	for b in ["boulder_a", "boulder_b", "boulder_c", "boulder_d", "boulder_e"]:
 		items.append([b, Flora._mesh_of("res://assets/boulder/%s/%s_lod0.gltf" % [b, b]), "ground"])
-	for k in 4:
-		items.append(["dripstone %d" % (k + 1), Cave._dripstone(0xD21B + k * 977), "made in code: cave"])
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.5, 0.48, 0.45)
 	mat.roughness = 0.95

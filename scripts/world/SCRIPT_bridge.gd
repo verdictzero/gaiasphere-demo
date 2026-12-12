@@ -36,6 +36,13 @@ func _ready() -> void:
 		# How far out its banks run: under the water their steep faces are cliff.
 		ground.set_shader_parameter("causeway_reach", FlowTerrain.CAUSEWAY_HALF + FlowTerrain.CAUSEWAY_BANK + 1.5)
 		ground.set_shader_parameter("mere_level", float(isl.base_y) + float(flows.lagoon_level()))
+		# The shores, so the ground can tell where the dunes are (FlowTerrain.dune).
+		var shape: Array = flows.lagoon_shape()
+		ground.set_shader_parameter("lagoon_c", shape[0])
+		ground.set_shader_parameter("lagoon_r", shape[1])
+		ground.set_shader_parameter("lagoon_wob", shape[2])
+		ground.set_shader_parameter("lagoon_ph", shape[3])
+		ground.set_shader_parameter("dune_span", Vector2(FlowTerrain.DUNE_FROM, FlowTerrain.DUNE_TO))
 		# The shuttle's skid and divot, churned earth (SHADER_terrain's crash_*).
 		var site: PackedVector2Array = flows.crash_site()
 		if site[1] != Vector2.ZERO:

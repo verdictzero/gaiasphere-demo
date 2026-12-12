@@ -302,6 +302,48 @@ func lagoon_depth(into: float) -> float:
 	return _lag_depth * smoothstep(0.0, _lag_shelf, maxf(into, 0.0))
 
 
+## THE DUNES (the user: "a beach sand long tall beach grass buffer zone between
+## the beach and the forest"): round the mere's OUTER shore, from `DUNE_FROM`
+## metres back from the water to about `DUNE_TO`, the ground is the beach's sand
+## and tall beach grass grows in it, and no tree, fern or bush. Its back edge
+## wanders on two slow waves round the shore. How much of it a point is, 0..1.
+## SHADER_terrain.gdshader works the same out from `lagoon_shape` (`dune` there).
+const DUNE_FROM := 7.0
+const DUNE_TO := 30.0
+
+
+func dune(x: float, z: float) -> float:
+	if not _lagoon:
+		return 0.0
+	var d := Vector2(x, z) - _lag_c
+	var r := d.length()
+	if r < _lag_out * (1.0 - _lag_wob) - 1.0 or r > _lag_out * (1.0 + _lag_wob) + DUNE_TO + 8.0:
+		return 0.0
+	var th := atan2(d.y, d.x)
+	var out := r - lagoon_shores(th).y
+	var edge := DUNE_TO + 3.0 * sin(5.0 * th + _lag_ph[0]) + 2.0 * sin(13.0 * th + _lag_ph[1])
+	return smoothstep(DUNE_FROM - 2.0, DUNE_FROM + 2.0, out) * (1.0 - smoothstep(edge - 5.0, edge, out))
+
+
+## How far back through the dunes a point is: 0 at their front (the beach side),
+## 1 at their back edge (the wood's). Where the beach grass masses into a barrier.
+func dune_back(x: float, z: float) -> float:
+	if not _lagoon:
+		return 0.0
+	var d := Vector2(x, z) - _lag_c
+	var th := atan2(d.y, d.x)
+	var out := d.length() - lagoon_shores(th).y
+	var edge := DUNE_TO + 3.0 * sin(5.0 * th + _lag_ph[0]) + 2.0 * sin(13.0 * th + _lag_ph[1])
+	return clampf((out - DUNE_FROM) / maxf(edge - DUNE_FROM, 1.0), 0.0, 1.0)
+
+
+## What the ground shader needs to work out the shores (and so the dunes) itself:
+## [middle, Vector2(islet's shore, outer shore), wobble, the four phases].
+func lagoon_shape() -> Array:
+	return [_lag_c, Vector2(_lag_in, _lag_out), _lag_wob,
+			Vector4(_lag_ph[0], _lag_ph[1], _lag_ph[2], _lag_ph[3])]
+
+
 ## Metres a point stands in from the lagoon's nearer shore (negative: out of the
 ## water, on a beach or beyond), and its bearing round the middle: (into, th, r).
 func lagoon_at(x: float, z: float) -> Vector3:

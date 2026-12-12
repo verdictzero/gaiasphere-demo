@@ -31,6 +31,8 @@ const float L_SCREE = 10.0;
 const float L_STONY = 11.0;
 const float L_CHURN = 12.0;
 const float L_COBBLE = 13.0;
+const float L_BEACH = 14.0;
+const float L_USAND = 15.0;
 // Large soft patches: breaks the tiling and varies how damp the ground looks.
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 
@@ -112,12 +114,46 @@ uniform float caustic_speed = 1.0;
 uniform float caustic_strength : hint_range(0.0, 4.0) = 1.5;
 // The mere's surface, world metres (SCRIPT_bridge.gd sets it).
 uniform float mere_level = -1000.0;
+// THE NEW SANDS (the user's): the beaches' and the dunes' dry sand, and the rippled
+// sand of the mere's bed where it lies flat (its slopes are pebbles, its cliffs rock).
+uniform float beach_size = 3.2;
+uniform vec3 beach_sand_tint : source_color = vec3(0.84, 0.82, 0.78);
+uniform float usand_size = 3.6;
+uniform vec3 usand_tint : source_color = vec3(0.78, 0.76, 0.7);
+// The bed is sand where its normal stands up more than this (x: starts, y: all sand).
+uniform vec2 usand_flat = vec2(0.955, 0.985);
+// THE DUNES behind the beach (FlowTerrain.dune, worked out the same here): the
+// mere's middle, its islet's and outer shores' radii, how much they wander and
+// the phases of their waves (FlowTerrain.lagoon_shape), and from how far back from
+// the water to how far the dunes run, metres.
+uniform vec2 lagoon_c = vec2(0.0);
+uniform vec2 lagoon_r = vec2(0.0);
+uniform float lagoon_wob = 0.0;
+uniform vec4 lagoon_ph = vec4(0.0);
+uniform vec2 dune_span = vec2(7.0, 30.0);
 
 global uniform float enviro_wetness;
 global uniform vec4 enviro_ambient;
 global uniform vec4 enviro_light_color;
 
 // A surface's relief, 0 (crevice) to 1 (peak), from its colour before any tint.
+// How much of the dunes a point is: FlowTerrain.dune.
+float dune_at(vec2 p) {
+	if (lagoon_r.y <= 0.0) {
+		return 0.0;
+	}
+	vec2 d = p - lagoon_c;
+	float r = length(d);
+	if (r < lagoon_r.y * (1.0 - lagoon_wob) - 1.0 || r > lagoon_r.y * (1.0 + lagoon_wob) + dune_span.y + 8.0) {
+		return 0.0;
+	}
+	float th = atan(d.y, d.x);
+	float wo = 0.6 * sin(4.0 * th + lagoon_ph.z) + 0.4 * sin(7.0 * th + lagoon_ph.w);
+	float out_m = r - lagoon_r.y * (1.0 + lagoon_wob * wo);
+	float edge = dune_span.y + 3.0 * sin(5.0 * th + lagoon_ph.x) + 2.0 * sin(13.0 * th + lagoon_ph.y);
+	return smoothstep(dune_span.x - 2.0, dune_span.x + 2.0, out_m) * (1.0 - smoothstep(edge - 5.0, edge, out_m));
+}
+
 float height_of(vec3 c) {
 	return clamp(dot(c, vec3(0.45, 0.45, 0.1)) * 2.2, 0.0, 1.0);
 }
@@ -323,6 +359,24 @@ void fragment() {
 		roughness = mix(roughness, 0.9, max(scree, stony));
 	}
 
+	// THE DUNES: the beach's sand runs on back from it, with the tall grass in it
+	// (Flora's beach grass), to a ragged edge where the wood's ground begins. Not
+	// on rock: a cliff by the water stays a cliff.
+	float dune = dune_at(p) * (1.0 - w.b);
+	vec3 beach_a = vec3(0.2); vec3 beach_n = vec3(0.0, 0.0, 1.0);
+	bool want_beach = dune > 0.003 || (river > 0.0 && mere);
+	if (want_beach) {
+		lay(L_BEACH, p / beach_size, pdx / beach_size, pdy / beach_size, dist, beach_a, beach_n);
+		beach_a *= beach_sand_tint;
+	}
+	if (dune > 0.003) {
+		// (Grains outlast the edge: it breaks into drifts over the turf, not a blur.)
+		dune = smoothstep(0.3, 0.7, dune + (height_of(beach_a) - 0.5) * 0.5 + (macro2 - 0.5) * 0.3);
+		albedo = mix(albedo, beach_a, dune);
+		flat_n = mix(flat_n, beach_n, dune);
+		roughness = mix(roughness, 0.92, dune);
+	}
+
 	// The river: pebbles on the bed, rock on the banks, silt above them.
 	float damp = 0.0;
 	vec3 caustic = vec3(0.0);
@@ -335,9 +389,21 @@ void fragment() {
 		// the band and is dry.
 		float under = 1.0;
 		if (mere) {
-			bed_a = mix(sand_a, bed_a, 0.35);
+			// THE MERE'S BED BY ITS LIE: where it is flat, the shallows and the deep
+			// floor, rippled sand; down its slopes the pebbles; and its cliffs rock (the
+			// face is rock already, by its angle, above: the bed is kept off it).
+			float flat_bed = smoothstep(usand_flat.x, usand_flat.y, geo_n.y + (macro2 - 0.5) * 0.03
+					+ 0.012 * smoothstep(3.0, 9.0, mere_level - world_pos.y));
+			if (flat_bed > 0.003) {
+				vec3 us_a; vec3 us_n;
+				lay(L_USAND, p / usand_size, pdx / usand_size, pdy / usand_size, dist, us_a, us_n);
+				// (The pebbles stand proud of the sand at its edge.)
+				flat_bed = smoothstep(0.25, 0.75, flat_bed + (height_of(us_a) - height_of(bed_a / bed_tint)) * 0.4);
+				bed_a = mix(bed_a, us_a * usand_tint, flat_bed);
+				bed_nn = mix(bed_nn, us_n, flat_bed);
+			}
 			under = smoothstep(mere_level + 0.12, mere_level - 0.3, world_pos.y);
-			bed_w *= under;
+			bed_w *= under * (1.0 - face);
 		}
 		float scour_w = smoothstep(1.7, 2.1, at) * (1.0 - smoothstep(2.5, 2.95, at)) * (1.0 - w.b);
 		if (mere) {
@@ -348,8 +414,8 @@ void fragment() {
 			// `beach_top` metres over it at most, and the bank above is the land's.)
 			beach *= 1.0 - smoothstep(mere_level + beach_top * 0.6, mere_level + beach_top + (macro - 0.5) * 0.6, world_pos.y);
 			float wet_line = smoothstep(mere_level + 0.7, mere_level + 0.05, world_pos.y);
-			albedo = mix(albedo, sand_a * beach_tint * mix(1.0, 0.55, wet_line), beach);
-			flat_n = mix(flat_n, sand_n, beach);
+			albedo = mix(albedo, beach_a * mix(1.0, 0.62, wet_line), beach);
+			flat_n = mix(flat_n, beach_n, beach);
 			roughness = mix(roughness, mix(0.9, 0.45, wet_line), beach);
 			scour_w = 0.0;
 		}

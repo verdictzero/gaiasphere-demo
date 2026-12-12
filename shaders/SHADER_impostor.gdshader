@@ -13,6 +13,10 @@ uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_disabl
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float alpha_cut : hint_range(0.0, 1.0) = 0.33;
 uniform bool billboard = false;
+// With `billboard`: turned to the CAMERA'S PLANE, about the vertical (every one
+// square to the screen, parallel to each other: the user's "camera plane Y axis
+// billboards"), and not each to the camera's own position.
+uniform bool face_plane = false;
 
 global uniform float enviro_wetness;
 #include "res://shaders/SHADERINC_lod_fade.gdshaderinc"
@@ -24,8 +28,11 @@ void vertex() {
 	if (billboard) {
 		vec3 root = MODEL_MATRIX[3].xyz;
 		vec3 to_cam = CAMERA_POSITION_WORLD - root;
+		if (face_plane) {
+			to_cam = INV_VIEW_MATRIX[2].xyz;       // the camera's back, out of the screen
+		}
 		to_cam.y = 0.0;
-		to_cam = normalize(to_cam);
+		to_cam = length(to_cam) > 1e-4 ? normalize(to_cam) : vec3(0.0, 0.0, 1.0);
 		vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), to_cam));
 		float sx = length(MODEL_MATRIX[0].xyz);
 		float sy = length(MODEL_MATRIX[1].xyz);
