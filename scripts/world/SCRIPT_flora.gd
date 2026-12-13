@@ -96,7 +96,6 @@ var _scale := 1.0
 # The islet in the mere: wooded to its shore, with a clearing in the middle for the
 # sword in the stone.
 var _islet := Vector2.ZERO
-var _home_isl: Variant = null           # the island the plants are on (for `landform_height`)
 var _islet_radius := 0.0
 var _clearing := SwordStone.MEADOW
 # The mere's surface (world metres) and how far from its middle it can reach.
@@ -124,7 +123,6 @@ func _ready() -> void:
 	if not _field._ready:
 		_field.prepare()
 	var isl: Variant = _field.island_in_cell(_field.hub_cell())
-	_home_isl = isl
 	if isl != null:
 		_extent = float(_field.island_extent(isl)) + 40.0
 	if OS.has_feature("mobile"):
@@ -1200,80 +1198,120 @@ func _place_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 	var x0 := float(key.x) * tile
 	var z0 := float(key.y) * tile
 	var n := int(round(tile / grid))
-	# The field is sampled on a coarse lattice and the clumps between its points
-	# take the nearest answer: a clump does not need its own look at the ground
-	# type, only its own height.
-	var coarse := 4
-	var m := n / coarse + 1
-	# STAGE FOUR: where everything before it stands, in this tile.
-	var mask := _grass_mask(f, x0, z0, tile)
-	var samples: Array = []
+	# CHEAP ENOUGH TO PLACE AS THE PLAYER MOVES (it was baked for the whole island,
+	# which took the build most of an hour and each download some 300 MB). The
+	# field is looked at on a LATTICE, a point every `step` metres (four clumps),
+	# and everything slow is worked out there once: what the ground is, how much
+	# grass it wants, meadow, wood, dune and beach. A clump takes the nearest
+	# point's answer, and its height from the four points round it. (The drawn
+	# ground is flat between vertices 2 m apart, so a height from points 1.28 m
+	# apart is as true to it as the field's own.)
+	var step := grid * 4.0
+	var m := int(ceil((tile + 1.0) / step)) + 1        # (a metre over, for the steepness look)
+	var near_islet := Vector2(x0 + tile * 0.5, z0 + tile * 0.5).distance_to(_islet) < _clearing * 1.15 + tile
+	var near_mere := _mere_reach > 0.0 and Vector2(x0 + tile * 0.5, z0 + tile * 0.5).distance_to(_islet) < _mere_reach + tile
+	var high := PackedFloat32Array()       # the ground's height (NAN off the land)
+	var wants := PackedFloat32Array()      # how much grass (0: none at all)
+	var patchy := PackedFloat32Array()     # the least a patch thins it to
+	var meadows := PackedFloat32Array()
+	var steep := PackedByteArray()
+	var edge := PackedFloat32Array()
+	high.resize(m * m)
+	wants.resize(m * m)
+	patchy.resize(m * m)
+	meadows.resize(m * m)
+	steep.resize(m * m)
+	edge.resize(m * m)
+	var any := false
+	var dunes := false        # some of the tile is dune: each clump looks for itself
 	for jz in m:
 		for jx in m:
-			samples.append(f.sample(x0 + (float(jx) + 0.5) * grid * coarse, z0 + (float(jz) + 0.5) * grid * coarse))
-	# THE GROUND'S HEIGHT, CHEAPLY. A full `sample` for every clump (it works out the
-	# ground's normal and splat too) was most of a tile's cost. `landform_height` is
-	# the same number wherever no crater, bunker or dent is dished into the ground,
-	# and several times cheaper: each coarse cell checks once that the two agree at
-	# its middle (1 = they do), and only a cell where they do not pays the full price.
-	var cheap := PackedByteArray()
-	cheap.resize(m * m)
-	for iz in n:
-		for ix in n:
-			var cx := key.x * n + ix
-			var cz := key.y * n + iz
-			var cell := mini(iz / coarse, m - 1) * m + mini(ix / coarse, m - 1)
-			var s: Dictionary = samples[cell]
+			var j := jz * m + jx
+			var lx := x0 + float(jx) * step
+			var lz := z0 + float(jz) * step
+			var s := f.sample(lx, lz)
 			if not bool(s.get("on_land", false)):
+				high[j] = NAN
 				continue
-			if _on_path(x0 + (float(ix) + 0.5) * grid, z0 + (float(iz) + 0.5) * grid, 0.3):
+			var y := float(s["height"])
+			high[j] = y
+			steep[j] = 1 if float(s.get("slope", 0.0)) > STEEP * 0.25 else 0
+			edge[j] = smoothstep(EDGE * 0.6, EDGE * 1.2, float(s.get("mask", 1.0)))
+			var from_islet := Vector2(lx, lz).distance_to(_islet) if near_islet else 1e9
+			if (float(s.get("flow_weight", 0.0)) > 0.5 or float(s.get("flatten", 0.0)) > 0.3) and from_islet > _clearing * 1.15:
 				continue
+			# NONE ON A BEACH: not on the sea's sand, nor the mere's strand (the
+			# shader's: its shore up to a couple of metres over the water), nor
+			# in the dunes behind it (`_place_beach_grass` has those).
 			var w: Color = s.get("weights", Color(1, 0, 0, 0))
-			var want := clampf(w.r * 1.8 + 0.55, 0.0, 1.0) * (1.0 - 0.3 * float(s.get("forest", 0.0)))
-			if (float(s.get("flow_weight", 0.0)) > 0.5 or float(s.get("flatten", 0.0)) > 0.3) \
-					and Vector2(x0 + (float(ix) + 0.5) * grid, z0 + (float(iz) + 0.5) * grid).distance_to(_islet) > _clearing * 1.15:
+			if w.a > 0.3:
 				continue
-			var patch := 0.6 + 0.4 * _hash(cx >> 3, cz >> 3, 51)
-			var px := x0 + (float(ix) + 0.5) * grid
-			var pz := z0 + (float(iz) + 0.5) * grid
-			var meadow := 1.0 - smoothstep(_clearing * 0.8, _clearing * 1.15, Vector2(px, pz).distance_to(_islet))
-			meadow = maxf(meadow, Flora.meadow(px, pz) * clampf(w.r * 2.5 + 0.4, 0.0, 1.0))
+			if near_mere and float(s.get("flow_weight", 0.0)) > 0.02 and y < _mere_level + 2.4:
+				continue
+			var sand := dune(lx, lz)
+			if sand > 0.0:
+				dunes = true
+			if sand > 0.2:
+				continue
+			# (Grass on the soil too, thinner; none for the rock's or the sand's share.)
+			var want := clampf(w.r * 1.8 + w.g * 0.9, 0.0, 1.0) * (1.0 - 0.3 * float(s.get("forest", 0.0)))
+			want *= 1.0 - smoothstep(0.1, 0.3, w.a)
+			var meadow := 1.0 - smoothstep(_clearing * 0.8, _clearing * 1.15, from_islet)
+			meadow = maxf(meadow, Flora.meadow(lx, lz) * clampf(w.r * 2.5 + 0.4, 0.0, 1.0))
 			if meadow > 0.0:
 				# Meadows (and the one round the stone) are all grass, thick and even.
 				want = maxf(want, meadow * 1.3)
-				patch = maxf(patch, meadow)
-			if Vector2(px, pz).distance_to(_islet) < 1.3:
-				continue
 			# In the wood: a little thinner in a clearing or a drift of ferns, never bare.
 			var wood := _wood(float(s.get("forest", 0.0)))
 			if wood > 0.0:
-				var zones := wood_zones(px, pz)
+				var zones := wood_zones(lx, lz)
 				want *= 1.0 - 0.35 * wood * clampf(zones.y * 1.3 + zones.x, 0.0, 1.0)
-			# (The dunes are sand, with the beach grass in it: `_place_beach_grass`.)
-			var sand := dune(x0 + (float(ix) + 0.5) * grid, z0 + (float(iz) + 0.5) * grid)
-			if sand > 0.0:
-				want *= 1.0 - sand
+			want *= 1.0 - sand / 0.2
+			wants[j] = want
+			patchy[j] = meadow
+			meadows[j] = meadow
+			if want > 0.0:
+				any = true
+	if not any:
+		return [buf]
+	# STAGE FOUR: where everything before it stands, in this tile.
+	var mask := _grass_mask(f, x0, z0, tile)
+	var inv := 1.0 / step
+	for iz in n:
+		for ix in n:
+			var px := x0 + (float(ix) + 0.5) * grid
+			var pz := z0 + (float(iz) + 0.5) * grid
+			var j := int((pz - z0) * inv + 0.5) * m + int((px - x0) * inv + 0.5)
+			var want := wants[j]
+			if want <= 0.0:
+				continue
+			var cx := key.x * n + ix
+			var cz := key.y * n + iz
+			var patch := maxf(0.6 + 0.4 * _hash(cx >> 3, cz >> 3, 51), patchy[j])
 			if _hash(cx, cz, 52) > want * patch * 1.1 * density:
+				continue
+			if _on_path(px, pz, 0.3):
+				continue
+			if near_islet and Vector2(px, pz).distance_to(_islet) < 1.3:
 				continue
 			var x := x0 + (float(ix) + _hash(cx, cz, 53)) * grid
 			var z := z0 + (float(iz) + _hash(cx, cz, 54)) * grid
-			# (The cheap refusals before the ground is looked at.)
 			if CliffRocks.covers(x, z, 0.3) or _masked(mask, x, z, x0, z0, tile):
 				continue
 			# Thinning out to nothing well short of the island's edge.
-			if _hash(cx, cz, 60) > smoothstep(EDGE * 0.6, EDGE * 1.2, float(s.get("mask", 1.0))):
+			if _hash(cx, cz, 60) > edge[j]:
 				continue
-			if cheap[cell] == 0:
-				var mx := x0 + (float(cell % m) + 0.5) * grid * coarse
-				var mz := z0 + (float(cell / m) + 0.5) * grid * coarse
-				cheap[cell] = 1 if absf(f.landform_height(_home_isl, mx, mz, 1e9) - float(s["height"])) < 0.01 else 2
-			var y := _ground_y(f, cheap[cell] == 1, x, z, float(s["height"]))
+			if dunes and dune(x, z) > 0.2:
+				continue
+			var y := _lattice_y(f, high, m, x0, z0, inv, x, z)
+			if is_nan(y):
+				continue
 			# NONE ON ROCK: not on a cliff's face (the blade's own ground, looked at
 			# only where the ground about is steep at all), nor in a cliff's rock.
-			if float(s.get("slope", 0.0)) > STEEP * 0.25:
-				var gx := _ground_y(f, cheap[cell] == 1, x + 1.0, z, y) - y
-				var gz := _ground_y(f, cheap[cell] == 1, x, z + 1.0, y) - y
-				if gx * gx + gz * gz > ROCK_FACE * ROCK_FACE:
+			if steep[j] != 0:
+				var gx := _lattice_y(f, high, m, x0, z0, inv, x + 1.0, z) - y
+				var gz := _lattice_y(f, high, m, x0, z0, inv, x, z + 1.0) - y
+				if is_nan(gx) or is_nan(gz) or gx * gx + gz * gz > ROCK_FACE * ROCK_FACE:
 					continue
 			var variant := float(int(_hash(cx, cz, 55) * 3.0) % 3)
 			var tall := 0.45 + 0.55 * _hash(cx, cz, 56)
@@ -1282,24 +1320,41 @@ func _place_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 			_push(buf, basis, Vector3(x, y - 0.03, z))
 			buf.append_array([variant, _hash(cx, cz, 58), _hash(cx, cz, 59), 0.0])
 			# MEADOWS ARE THICK: a second clump between this and the next.
+			var meadow := meadows[j]
 			if meadow > 0.5 and _hash(cx, cz, 60) < (meadow - 0.4) * 1.4 * density:
 				var x2 := x + grid * 0.5
-				var z2 := z + grid * (_hash(cx, cz, 61) - 0.5)
+				var z2 := clampf(z + grid * (_hash(cx, cz, 61) - 0.5), z0, z0 + tile)
 				var tall2 := 0.5 + 0.55 * _hash(cx, cz, 62)
-				if _masked(mask, x2, z2, x0, z0, tile):
+				var y2 := _lattice_y(f, high, m, x0, z0, inv, x2, z2)
+				if is_nan(y2) or _masked(mask, x2, z2, x0, z0, tile):
 					continue
 				_push(buf, Basis(Vector3.UP, _hash(cx, cz, 63) * TAU).scaled(Vector3(tall2 * 1.15, tall2, tall2 * 1.15)),
-						Vector3(x2, _ground_y(f, cheap[cell] == 1, x2, z2, y) - 0.03, z2))
+						Vector3(x2, y2 - 0.03, z2))
 				buf.append_array([float(int(_hash(cx, cz, 64) * 3.0) % 3), _hash(cx, cz, 65), _hash(cx, cz, 66), 0.0])
 	return [buf]
 
 
-## The ground's height under a clump: the landform alone where it is known to be
-## the ground (`cheap`), the full sample where something is dished into it.
-func _ground_y(f: IslandField, cheap: bool, x: float, z: float, hint: float) -> float:
-	if cheap and not grass_full_height:
-		return f.landform_height(_home_isl, x, z, hint)
-	return f.height_at(x, z, hint)
+## The ground's height at a point of a grass tile, from the four lattice points
+## round it (`high`, `m` a side, `inv` points a metre). Where one of the four is
+## off the land (the shore) or the ground is steep, the field's own height; NAN
+## where there is none.
+func _lattice_y(f: IslandField, high: PackedFloat32Array, m: int, x0: float, z0: float, inv: float, x: float, z: float) -> float:
+	var u := clampf((x - x0) * inv, 0.0, float(m) - 1.001)
+	var v := clampf((z - z0) * inv, 0.0, float(m) - 1.001)
+	var iu := int(u)
+	var iv := int(v)
+	var a := high[iv * m + iu]
+	var b := high[iv * m + iu + 1]
+	var c := high[(iv + 1) * m + iu]
+	var d := high[(iv + 1) * m + iu + 1]
+	# (Nor where the ground breaks between them, a bank or a crater's lip: four
+	# points do not hold its shape.)
+	if is_nan(a) or is_nan(b) or is_nan(c) or is_nan(d) \
+			or maxf(maxf(a, b), maxf(c, d)) - minf(minf(a, b), minf(c, d)) > 0.3:
+		return f.height_at(x, z, NAN)
+	u -= float(iu)
+	v -= float(iv)
+	return lerpf(lerpf(a, b, u), lerpf(c, d, u), v)
 
 
 # ------------------------------------------------------------------ grass, kept small
@@ -1322,7 +1377,6 @@ const WRECK_WEED := 85.0
 ## Set by tests/BAKE_island.gd: plant the grass of the whole island, not only
 ## round where the player starts.
 static var grass_everywhere := false
-static var grass_full_height := false     # (tests: the full sample for every clump, to time against)
 
 
 static func _pack_grass(buf: PackedFloat32Array, key: Vector2i, tile: float) -> PackedByteArray:

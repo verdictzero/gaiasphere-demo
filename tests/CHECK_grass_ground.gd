@@ -1,11 +1,11 @@
 extends SceneTree
 
-# GRASS ON THE GROUND, CHEAPLY (Flora._place_grass): each clump's height comes
-# from the landform where that is the ground, and from the full sample only where
-# something is dished into it. Over stretches of the island (the wreck's meadow,
-# by the wreck itself, and out in the wood): every clump sits on the ground as
-# the full sample has it, and the tiles are placed faster than with the full
-# sample for every clump.
+# GRASS, CHEAPLY AND OFF THE SAND (Flora._place_grass). The grass is worked out
+# on a lattice, a look at the field every 1.28 m, and each clump's height comes
+# from the four points round it. Over stretches of the island (the wreck's
+# meadow, by the wreck, out in the wood, round the mere's shore and down at the
+# sea): every clump sits on the ground, a tile is quick to place, and no clump
+# stands on a beach: not on the sea's sand, the mere's strand or the dunes.
 #
 #   godot --headless --path . --script res://tests/CHECK_grass_ground.gd
 
@@ -30,53 +30,69 @@ func _process(_delta: float) -> bool:
 		return false
 	var f: IslandField = flora._field
 	var isl: IslandField.Island = f.island_in_cell(f.hub_cell())
+	var flows: FlowTerrain = f.flows_for(isl)
 	var glade := Flora.glade()
-	var wreck: Vector2 = flora._wreck
-	var mids := [Vector2(glade.x, glade.y), wreck, isl.center + Vector2(420.0, 60.0), isl.center + Vector2(-80.0, 520.0), isl.center + Vector2(-460.0, -300.0)]
+	var mids := [Vector2(glade.x, glade.y), flora._wreck, isl.center + Vector2(420.0, 60.0), isl.center + Vector2(-80.0, 520.0), isl.center + Vector2(-460.0, -300.0)]
+	# Round the mere's outer shore, and out to the sea along four bearings.
+	var mid: Vector2 = flows.lagoon_center()
+	for i in 8:
+		var th := TAU * float(i) / 8.0
+		mids.append(mid + Vector2.from_angle(th) * (flows.lagoon_shores(th).y + 10.0))
+	var extent := float(f.island_extent(isl))
+	for i in 4:
+		var dir := Vector2.from_angle(TAU * (float(i) + 0.3) / 4.0)
+		var r := extent
+		while r > 0.0 and not bool(f.sample(isl.center.x + dir.x * r, isl.center.y + dir.y * r).get("on_land", false)):
+			r -= 10.0
+		mids.append(isl.center + dir * (r - 25.0))
 	var grass: Dictionary = {}
 	for layer in flora._layers:
 		if String(layer["name"]) == "grass":
 			grass = layer
+	var seen := {}
 	var keys: Array[Vector2i] = []
-	for mid: Vector2 in mids:
+	for at: Vector2 in mids:
 		for kz in range(-4, 4):
 			for kx in range(-4, 4):
-				keys.append(Vector2i(floori(mid.x / 10.0) + kx, floori(mid.y / 10.0) + kz))
-	var clumps := 0
-	var worst := 0.0
-	var off := 0
+				var key := Vector2i(floori(at.x / 10.0) + kx, floori(at.y / 10.0) + kz)
+				if not seen.has(key):
+					seen[key] = true
+					keys.append(key)
 	var t := Time.get_ticks_usec()
 	var bufs := []
 	for key in keys:
 		bufs.append(flora._place_grass(f, grass, key)[0])
-	var cheap_ms := (Time.get_ticks_usec() - t) / 1000.0
-	Flora.grass_full_height = true
-	t = Time.get_ticks_usec()
-	var full := []
-	for key in keys:
-		full.append(flora._place_grass(f, grass, key)[0])
-	var full_ms := (Time.get_ticks_usec() - t) / 1000.0
-	Flora.grass_full_height = false
-	var same := true
-	for i in keys.size():
-		var buf: PackedFloat32Array = bufs[i]
-		var ref: PackedFloat32Array = full[i]
-		if buf.size() != ref.size():
-			same = false
+	var ms := (Time.get_ticks_usec() - t) / 1000.0 / keys.size()
+	var clumps := 0
+	var worst := 0.0
+	var off := 0
+	var on_sand := 0
+	var on_strand := 0
+	var in_dunes := 0
+	var level := float(isl.base_y) + float(flows.lagoon_level())
+	for buf: PackedFloat32Array in bufs:
 		for k in range(0, buf.size(), Flora.STRIDE_CUSTOM):
 			clumps += 1
 			var x := buf[k + 3]
 			var y := buf[k + 7] + 0.03
 			var z := buf[k + 11]
-			var err := absf(y - f.height_at(x, z, y))
+			var s := f.sample(x, z)
+			var err := absf(y - float(s["height"])) if bool(s.get("on_land", false)) else 9.0
 			worst = maxf(worst, err)
-			if err > 0.03:
+			if err > 0.12:
 				off += 1
-	_check("the same clumps either way", same, "(%d tiles)" % keys.size())
-	_check("every clump on the ground as the full sample has it", off == 0,
-			"(%d clumps, worst %.3f m, %d more than 3 cm off)" % [clumps, worst, off])
-	_check("faster than the full sample for every clump", cheap_ms < full_ms * 0.8,
-			"(%.1f ms a tile, against %.1f)" % [cheap_ms / keys.size(), full_ms / keys.size()])
+			if (s.get("weights", Color(1, 0, 0, 0)) as Color).a > 0.5:
+				on_sand += 1
+			if float(s.get("flow_weight", 0.0)) > 0.1 and y < level + 1.8 and Vector2(x, z).distance_to(mid) < 420.0:
+				on_strand += 1
+			if flows.dune(x, z) > 0.35:
+				in_dunes += 1
+	_check("there is grass", clumps > 20000, "(%d clumps in %d tiles)" % [clumps, keys.size()])
+	_check("every clump on the ground", off == 0, "(worst %.3f m off the field's own height, %d more than 12 cm)" % [worst, off])
+	_check("none on the sea's sand", on_sand == 0, "(%d)" % on_sand)
+	_check("none on the mere's strand", on_strand == 0, "(%d)" % on_strand)
+	_check("none in the dunes", in_dunes == 0, "(%d)" % in_dunes)
+	_check("a tile is quick to place", ms < 30.0, "(%.1f ms a tile)" % ms)
 	print("grass ground: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
 	quit(_fails)
 	return true

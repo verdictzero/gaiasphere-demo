@@ -22,8 +22,9 @@ func _initialize() -> void:
 	bake.record_arrays = true
 	# Built afresh, never read back: a bake read from disk holds no arrays to write.
 	bake.refuse_disk = true
-	# Every blade of grass on the island, not only what is round the start.
-	Flora.grass_everywhere = true
+	# (The grass only round where the player starts, as a run from the editor has
+	# it: the rest is placed as the player goes, which is quick now, and baking
+	# every blade took the build most of an hour and each download 300 MB more.)
 	_scene = (load("res://scenes/SCENE_gaiasphere_demo.tscn") as PackedScene).instantiate()
 	root.add_child(_scene)
 	_scene.get_node("GaiaSphere").connect(&"pregen_finished", func() -> void: _done = true)

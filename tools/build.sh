@@ -38,7 +38,13 @@ build() {
 # The import has to exist before an export can read it.
 "$GODOT" --headless --path . --import >/dev/null 2>&1 || true
 # Bake the island, so the build reads it instead of generating it at every launch.
-"$GODOT" --headless --path . --script res://tests/BAKE_island.gd | grep "^bake:" || echo "no bake: the build will generate the island at start-up" >&2
+# (Unless the last build's bake was handed back for this same world: BAKE_KEPT,
+# set by the workflow when its cache key, a hash of the world's code, matched.)
+if [ "${BAKE_KEPT:-}" = "true" ] && ls data/bake/terrain_*.bake data/bake/flora_*.bake >/dev/null 2>&1; then
+	echo "bake: kept from the last build of this world ($(du -sh data/bake | cut -f1))"
+else
+	"$GODOT" --headless --path . --script res://tests/BAKE_island.gd | grep "^bake:" || echo "no bake: the build will generate the island at start-up" >&2
+fi
 android() {
 	local sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 	[ -d "$sdk" ] || { echo "android: set ANDROID_HOME to the Android SDK" >&2; exit 1; }

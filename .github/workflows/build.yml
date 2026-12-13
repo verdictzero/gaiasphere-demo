@@ -58,8 +58,23 @@ jobs:
           sudo ln -sf ~/godot-bin/godot /usr/local/bin/godot
           godot --version
 
+      # THE ISLAND'S BAKE, KEPT BETWEEN BUILDS. It is most of a build's time and
+      # depends only on the world's code and scene: a build that changes neither
+      # (a menu, the bag, a texture) takes the last one's bake as it is. The key
+      # is exact, so a hit is the same world; tools/build.sh skips the bake then.
+      - name: Island bake, cached
+        id: bake
+        uses: actions/cache@v4
+        with:
+          path: |
+            data/bake/*.bake
+            data/bake/CODE_DIGESTS.json
+          key: bake-v1-${{ hashFiles('scripts/**', 'scenes/**', 'tests/BAKE_island.gd', 'tools/build.sh') }}
+
       - name: Build
         id: build
+        env:
+          BAKE_KEPT: ${{ steps.bake.outputs.cache-hit }}
         run: tools/build.sh all
 
       - name: Release
