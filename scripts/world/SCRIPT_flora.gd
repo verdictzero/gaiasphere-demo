@@ -1217,7 +1217,7 @@ func _place_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 			if _on_path(x0 + (float(ix) + 0.5) * grid, z0 + (float(iz) + 0.5) * grid, 0.3):
 				continue
 			var w: Color = s.get("weights", Color(1, 0, 0, 0))
-			var want := clampf(w.r * 1.8 + 0.15, 0.0, 1.0) * (1.0 - 0.3 * float(s.get("forest", 0.0)))
+			var want := clampf(w.r * 1.8 + 0.55, 0.0, 1.0) * (1.0 - 0.3 * float(s.get("forest", 0.0)))
 			if (float(s.get("flow_weight", 0.0)) > 0.5 or float(s.get("flatten", 0.0)) > 0.3) \
 					and Vector2(x0 + (float(ix) + 0.5) * grid, z0 + (float(iz) + 0.5) * grid).distance_to(_islet) > _clearing * 1.15:
 				continue

@@ -71,7 +71,6 @@ func _process(_dt: float) -> bool:
 			var fwd: Vector3 = -(explorer as Node3D).global_transform.basis.z
 			explorer.flying = true
 			_shots = [
-				["0_where_the_player_starts", eye, eye + fwd * 20.0 - Vector3.UP * 1.2],
 				["1_open_ground", at.call(shore + out_dir * 50.0, 1.7), at.call(shore + out_dir * 70.0 + along * 10.0, 0.6)],
 				["2_in_the_wood", at.call(shore + out_dir * 120.0, 1.7), at.call(shore + out_dir * 140.0 + along * 8.0, 0.6)],
 				["3_across_the_land", at.call(shore + out_dir * 40.0, 6.0), at.call(shore + out_dir * 120.0 + along * 30.0, 0.0)],
