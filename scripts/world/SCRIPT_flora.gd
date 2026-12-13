@@ -1274,6 +1274,26 @@ func _place_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 				any = true
 	if not any:
 		return [buf]
+	# WHERE THE GROUND BREAKS (a bank's top, a crater's lip): a point whose height
+	# is not the mean of its neighbours' either way. Four points do not hold the
+	# shape there, and a clump by such a point asks the field itself. A slope,
+	# however steep, is no break.
+	var broken := PackedByteArray()
+	broken.resize(m * m)
+	for jz in m:
+		for jx in m:
+			var j := jz * m + jx
+			var h := high[j]
+			if is_nan(h):
+				broken[j] = 1
+				continue
+			var bend := 0.0
+			if jx > 0 and jx < m - 1:
+				bend = maxf(bend, absf(high[j - 1] + high[j + 1] - 2.0 * h))
+			if jz > 0 and jz < m - 1:
+				bend = maxf(bend, absf(high[j - m] + high[j + m] - 2.0 * h))
+			if is_nan(bend) or bend > BREAK:
+				broken[j] = 1
 	# STAGE FOUR: where everything before it stands, in this tile.
 	var mask := _grass_mask(f, x0, z0, tile)
 	var inv := 1.0 / step
@@ -1303,14 +1323,14 @@ func _place_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 				continue
 			if dunes and dune(x, z) > 0.2:
 				continue
-			var y := _lattice_y(f, high, m, x0, z0, inv, x, z)
+			var y := _lattice_y(f, high, broken, m, x0, z0, inv, x, z)
 			if is_nan(y):
 				continue
 			# NONE ON ROCK: not on a cliff's face (the blade's own ground, looked at
 			# only where the ground about is steep at all), nor in a cliff's rock.
 			if steep[j] != 0:
-				var gx := _lattice_y(f, high, m, x0, z0, inv, x + 1.0, z) - y
-				var gz := _lattice_y(f, high, m, x0, z0, inv, x, z + 1.0) - y
+				var gx := _lattice_y(f, high, broken, m, x0, z0, inv, x + 1.0, z) - y
+				var gz := _lattice_y(f, high, broken, m, x0, z0, inv, x, z + 1.0) - y
 				if is_nan(gx) or is_nan(gz) or gx * gx + gz * gz > ROCK_FACE * ROCK_FACE:
 					continue
 			var variant := float(int(_hash(cx, cz, 55) * 3.0) % 3)
@@ -1325,7 +1345,7 @@ func _place_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 				var x2 := x + grid * 0.5
 				var z2 := clampf(z + grid * (_hash(cx, cz, 61) - 0.5), z0, z0 + tile)
 				var tall2 := 0.5 + 0.55 * _hash(cx, cz, 62)
-				var y2 := _lattice_y(f, high, m, x0, z0, inv, x2, z2)
+				var y2 := _lattice_y(f, high, broken, m, x0, z0, inv, x2, z2)
 				if is_nan(y2) or _masked(mask, x2, z2, x0, z0, tile):
 					continue
 				_push(buf, Basis(Vector3.UP, _hash(cx, cz, 63) * TAU).scaled(Vector3(tall2 * 1.15, tall2, tall2 * 1.15)),
@@ -1334,24 +1354,27 @@ func _place_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 	return [buf]
 
 
+## How far a lattice point's height may be from the mean of its neighbours' (twice
+## over, metres) before the ground is taken to break there.
+const BREAK := 0.1
+
+
 ## The ground's height at a point of a grass tile, from the four lattice points
 ## round it (`high`, `m` a side, `inv` points a metre). Where one of the four is
-## off the land (the shore) or the ground is steep, the field's own height; NAN
+## off the land (the shore) or the ground breaks there, the field's own height; NAN
 ## where there is none.
-func _lattice_y(f: IslandField, high: PackedFloat32Array, m: int, x0: float, z0: float, inv: float, x: float, z: float) -> float:
+func _lattice_y(f: IslandField, high: PackedFloat32Array, broken: PackedByteArray, m: int, x0: float, z0: float, inv: float, x: float, z: float) -> float:
 	var u := clampf((x - x0) * inv, 0.0, float(m) - 1.001)
 	var v := clampf((z - z0) * inv, 0.0, float(m) - 1.001)
 	var iu := int(u)
 	var iv := int(v)
-	var a := high[iv * m + iu]
-	var b := high[iv * m + iu + 1]
-	var c := high[(iv + 1) * m + iu]
-	var d := high[(iv + 1) * m + iu + 1]
-	# (Nor where the ground breaks between them, a bank or a crater's lip: four
-	# points do not hold its shape.)
-	if is_nan(a) or is_nan(b) or is_nan(c) or is_nan(d) \
-			or maxf(maxf(a, b), maxf(c, d)) - minf(minf(a, b), minf(c, d)) > 0.3:
+	var k := iv * m + iu
+	if broken[k] != 0 or broken[k + 1] != 0 or broken[k + m] != 0 or broken[k + m + 1] != 0:
 		return f.height_at(x, z, NAN)
+	var a := high[k]
+	var b := high[k + 1]
+	var c := high[k + m]
+	var d := high[k + m + 1]
 	u -= float(iu)
 	v -= float(iv)
 	return lerpf(lerpf(a, b, u), lerpf(c, d, u), v)
