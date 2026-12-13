@@ -484,7 +484,7 @@ func _build_layers() -> void:
 		# their leaves, which the ground does not.)
 		"tint": Color(0.78, 0.88, 0.64), "alpha_cut": 0.36, "roughness": 0.7,
 		"wind_bend": 0.16, "wind_flutter": 0.04, "atlas_columns": 3.0, "push_bend": 0.3,
-		"backlight": Color(0.035, 0.05, 0.015), "specular": 0.04, "thin_start": reach * 0.2, "thin_end": reach * 0.7, "thin_keep": 0.3,
+		"backlight": Color(0.035, 0.05, 0.015), "specular": 0.04, "thin_start": reach * 0.12, "thin_end": reach * 0.6, "thin_keep": 0.22,
 		"fade_start": reach * 0.72, "fade_end": reach * 0.98})
 	_blades = blades
 	_layers.append({
@@ -530,8 +530,8 @@ func apply_view(veg: float, lod: float, impostor: float, grass: float, grass_kee
 			var reach := radius0 * grass
 			layer["radius"] = reach
 			if _blades != null:
-				_blades.set_shader_parameter("thin_start", reach * 0.2)
-				_blades.set_shader_parameter("thin_end", reach * 0.7)
+				_blades.set_shader_parameter("thin_start", reach * 0.12)
+				_blades.set_shader_parameter("thin_end", reach * 0.6)
 				_blades.set_shader_parameter("fade_start", reach * 0.72)
 				_blades.set_shader_parameter("fade_end", reach * 0.98)
 				_blades.set_shader_parameter("keep_share", grass_keep)
@@ -1191,7 +1191,7 @@ func _place_beach_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Arr
 
 func _place_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 	var buf := PackedFloat32Array()
-	var grid := 0.44        # thick underfoot; the shader thins it with distance
+	var grid := 0.32        # very thick underfoot; the shader thins it with distance
 	var tile := float(layer["tile"])
 	var x0 := float(key.x) * tile
 	var z0 := float(key.y) * tile
@@ -1217,11 +1217,11 @@ func _place_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 			if _on_path(x0 + (float(ix) + 0.5) * grid, z0 + (float(iz) + 0.5) * grid, 0.3):
 				continue
 			var w: Color = s.get("weights", Color(1, 0, 0, 0))
-			var want := clampf(w.r * 1.5, 0.0, 1.0) * (1.0 - 0.45 * float(s.get("forest", 0.0)))
+			var want := clampf(w.r * 1.8 + 0.15, 0.0, 1.0) * (1.0 - 0.3 * float(s.get("forest", 0.0)))
 			if (float(s.get("flow_weight", 0.0)) > 0.5 or float(s.get("flatten", 0.0)) > 0.3) \
 					and Vector2(x0 + (float(ix) + 0.5) * grid, z0 + (float(iz) + 0.5) * grid).distance_to(_islet) > _clearing * 1.15:
 				continue
-			var patch := 0.35 + 0.65 * _hash(cx >> 3, cz >> 3, 51)
+			var patch := 0.6 + 0.4 * _hash(cx >> 3, cz >> 3, 51)
 			var px := x0 + (float(ix) + 0.5) * grid
 			var pz := z0 + (float(iz) + 0.5) * grid
 			var meadow := 1.0 - smoothstep(_clearing * 0.8, _clearing * 1.15, Vector2(px, pz).distance_to(_islet))
@@ -1241,7 +1241,7 @@ func _place_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 			var sand := dune(x0 + (float(ix) + 0.5) * grid, z0 + (float(iz) + 0.5) * grid)
 			if sand > 0.0:
 				want *= 1.0 - sand
-			if _hash(cx, cz, 52) > want * patch * 0.8 * density:
+			if _hash(cx, cz, 52) > want * patch * 1.1 * density:
 				continue
 			var x := x0 + (float(ix) + _hash(cx, cz, 53)) * grid
 			var z := z0 + (float(iz) + _hash(cx, cz, 54)) * grid
