@@ -31,9 +31,9 @@ extends Node3D
 @export var world_path: NodePath = ^"../GaiaSphere"
 @export var explorer_path: NodePath = ^"../Explorer"
 ## The side of a square, metres: at most one bush in each.
-@export var spacing := 7.0
+@export var spacing := 5.5
 ## The share of squares in the wood that hold a bush.
-@export_range(0.0, 1.0) var share := 0.62
+@export_range(0.0, 1.0) var share := 0.85
 ## How far from the player bushes exist, metres.
 @export var view_range := 400.0
 ## Metres at which a bush steps down to its next coarser level; past the last it
@@ -216,8 +216,8 @@ static func site_of(f: IslandField, square: Vector2i, spacing_m: float, share_of
 		return null
 	var surface := String(s.get("surface", ""))
 	# In the wood (thicker the deeper in), and on ground a bush would grow in.
-	if float(s.get("forest", 0.0)) < 0.3 + 0.35 * BerryBushes._rand(seed_value, 0, 64) or surface == "rock" or surface == "sand" \
-			or float(s.get("slope", 0.0)) > 0.3 or float(s.get("flatten", 0.0)) > 0.2 or float(s.get("flow_weight", 0.0)) > 0.15:
+	if float(s.get("forest", 0.0)) < 0.2 + 0.25 * BerryBushes._rand(seed_value, 0, 64) or surface == "rock" or surface == "sand" \
+			or float(s.get("slope", 0.0)) > 0.45 or float(s.get("flatten", 0.0)) > 0.2 or float(s.get("flow_weight", 0.0)) > 0.15:
 		return null
 	if f.cave_near(x, z, 4.0):
 		return null          # (not in the cave's mouth)
@@ -278,16 +278,16 @@ func _process(_delta: float) -> void:
 		_stale = true
 	_far_tick += 1
 	var square := Vector2i(int(floor(here.x / spacing)), int(floor(here.z / spacing)))
-	# (Looked at again every third square crossed, not every one: the list is
-	# thousands of squares long, and two squares' slack is added to the reach.)
-	if absi(square.x - _at_square.x) > 2 or absi(square.y - _at_square.y) > 2:
+	# (Looked at again every fifth square crossed, not every one: the list is
+	# thousands of squares long, and four squares' slack is added to the reach.)
+	if absi(square.x - _at_square.x) > 4 or absi(square.y - _at_square.y) > 4:
 		_at_square = square
-		var reach_squares := int(ceil(view_range / spacing)) + 2
+		var reach_squares := int(ceil(view_range / spacing)) + 4
 		var wanted := {}
 		for dz in range(-reach_squares, reach_squares + 1):
 			for dx in range(-reach_squares, reach_squares + 1):
 				var sq := square + Vector2i(dx, dz)
-				if Vector2((float(sq.x) + 0.5) * spacing - here.x, (float(sq.y) + 0.5) * spacing - here.z).length() > view_range + spacing * 3.0:
+				if Vector2((float(sq.x) + 0.5) * spacing - here.x, (float(sq.y) + 0.5) * spacing - here.z).length() > view_range + spacing * 5.0:
 					continue
 				wanted[sq] = true
 				if not _live.has(sq):
@@ -301,7 +301,7 @@ func _process(_delta: float) -> void:
 		# (Nearest first: what is round the player is there soonest.)
 		_todo.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (a - square).length_squared() > (b - square).length_squared())
 	# A few squares a frame: asking the ground what it is is not free.
-	for i in mini(_todo.size(), 12):
+	for i in mini(_todo.size(), 20):
 		var sq: Vector2i = _todo.pop_back()
 		if _live.has(sq):
 			continue
