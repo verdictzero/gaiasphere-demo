@@ -96,6 +96,7 @@ var _scale := 1.0
 # The islet in the mere: wooded to its shore, with a clearing in the middle for the
 # sword in the stone.
 var _islet := Vector2.ZERO
+var _home_isl: Variant = null           # the island the plants are on (for `landform_height`)
 var _islet_radius := 0.0
 var _clearing := SwordStone.MEADOW
 # The mere's surface (world metres) and how far from its middle it can reach.
@@ -123,6 +124,7 @@ func _ready() -> void:
 	if not _field._ready:
 		_field.prepare()
 	var isl: Variant = _field.island_in_cell(_field.hub_cell())
+	_home_isl = isl
 	if isl != null:
 		_extent = float(_field.island_extent(isl)) + 40.0
 	if OS.has_feature("mobile"):
@@ -1209,11 +1211,19 @@ func _place_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 	for jz in m:
 		for jx in m:
 			samples.append(f.sample(x0 + (float(jx) + 0.5) * grid * coarse, z0 + (float(jz) + 0.5) * grid * coarse))
+	# THE GROUND'S HEIGHT, CHEAPLY. A full `sample` for every clump (it works out the
+	# ground's normal and splat too) was most of a tile's cost. `landform_height` is
+	# the same number wherever no crater, bunker or dent is dished into the ground,
+	# and several times cheaper: each coarse cell checks once that the two agree at
+	# its middle (1 = they do), and only a cell where they do not pays the full price.
+	var cheap := PackedByteArray()
+	cheap.resize(m * m)
 	for iz in n:
 		for ix in n:
 			var cx := key.x * n + ix
 			var cz := key.y * n + iz
-			var s: Dictionary = samples[mini(iz / coarse, m - 1) * m + mini(ix / coarse, m - 1)]
+			var cell := mini(iz / coarse, m - 1) * m + mini(ix / coarse, m - 1)
+			var s: Dictionary = samples[cell]
 			if not bool(s.get("on_land", false)):
 				continue
 			if _on_path(x0 + (float(ix) + 0.5) * grid, z0 + (float(iz) + 0.5) * grid, 0.3):
@@ -1247,19 +1257,24 @@ func _place_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 				continue
 			var x := x0 + (float(ix) + _hash(cx, cz, 53)) * grid
 			var z := z0 + (float(iz) + _hash(cx, cz, 54)) * grid
-			var y := f.height_at(x, z, float(s["height"]))
-			# NONE ON ROCK: not on a cliff's face (the blade's own ground, looked at
-			# only where the ground about is steep at all), nor in a cliff's rock.
-			if float(s.get("slope", 0.0)) > STEEP * 0.25:
-				var gx := f.height_at(x + 1.0, z, y) - y
-				var gz := f.height_at(x, z + 1.0, y) - y
-				if gx * gx + gz * gz > ROCK_FACE * ROCK_FACE:
-					continue
+			# (The cheap refusals before the ground is looked at.)
 			if CliffRocks.covers(x, z, 0.3) or _masked(mask, x, z, x0, z0, tile):
 				continue
 			# Thinning out to nothing well short of the island's edge.
 			if _hash(cx, cz, 60) > smoothstep(EDGE * 0.6, EDGE * 1.2, float(s.get("mask", 1.0))):
 				continue
+			if cheap[cell] == 0:
+				var mx := x0 + (float(cell % m) + 0.5) * grid * coarse
+				var mz := z0 + (float(cell / m) + 0.5) * grid * coarse
+				cheap[cell] = 1 if absf(f.landform_height(_home_isl, mx, mz, 1e9) - float(s["height"])) < 0.01 else 2
+			var y := _ground_y(f, cheap[cell] == 1, x, z, float(s["height"]))
+			# NONE ON ROCK: not on a cliff's face (the blade's own ground, looked at
+			# only where the ground about is steep at all), nor in a cliff's rock.
+			if float(s.get("slope", 0.0)) > STEEP * 0.25:
+				var gx := _ground_y(f, cheap[cell] == 1, x + 1.0, z, y) - y
+				var gz := _ground_y(f, cheap[cell] == 1, x, z + 1.0, y) - y
+				if gx * gx + gz * gz > ROCK_FACE * ROCK_FACE:
+					continue
 			var variant := float(int(_hash(cx, cz, 55) * 3.0) % 3)
 			var tall := 0.45 + 0.55 * _hash(cx, cz, 56)
 			var wide := tall * (1.0 if variant < 0.5 else (1.2 if variant < 1.5 else 1.45))
@@ -1274,9 +1289,17 @@ func _place_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 				if _masked(mask, x2, z2, x0, z0, tile):
 					continue
 				_push(buf, Basis(Vector3.UP, _hash(cx, cz, 63) * TAU).scaled(Vector3(tall2 * 1.15, tall2, tall2 * 1.15)),
-						Vector3(x2, f.height_at(x2, z2, y) - 0.03, z2))
+						Vector3(x2, _ground_y(f, cheap[cell] == 1, x2, z2, y) - 0.03, z2))
 				buf.append_array([float(int(_hash(cx, cz, 64) * 3.0) % 3), _hash(cx, cz, 65), _hash(cx, cz, 66), 0.0])
 	return [buf]
+
+
+## The ground's height under a clump: the landform alone where it is known to be
+## the ground (`cheap`), the full sample where something is dished into it.
+func _ground_y(f: IslandField, cheap: bool, x: float, z: float, hint: float) -> float:
+	if cheap and not grass_full_height:
+		return f.landform_height(_home_isl, x, z, hint)
+	return f.height_at(x, z, hint)
 
 
 # ------------------------------------------------------------------ grass, kept small
@@ -1299,6 +1322,7 @@ const WRECK_WEED := 85.0
 ## Set by tests/BAKE_island.gd: plant the grass of the whole island, not only
 ## round where the player starts.
 static var grass_everywhere := false
+static var grass_full_height := false     # (tests: the full sample for every clump, to time against)
 
 
 static func _pack_grass(buf: PackedFloat32Array, key: Vector2i, tile: float) -> PackedByteArray:
