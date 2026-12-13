@@ -1232,11 +1232,11 @@ func _place_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 				patch = maxf(patch, meadow)
 			if Vector2(px, pz).distance_to(_islet) < 1.3:
 				continue
-			# In the wood: none in a clearing or a drift of ferns.
+			# In the wood: a little thinner in a clearing or a drift of ferns, never bare.
 			var wood := _wood(float(s.get("forest", 0.0)))
 			if wood > 0.0:
 				var zones := wood_zones(px, pz)
-				want *= 1.0 - wood * clampf(zones.y * 1.3 + zones.x, 0.0, 1.0)
+				want *= 1.0 - 0.35 * wood * clampf(zones.y * 1.3 + zones.x, 0.0, 1.0)
 			# (The dunes are sand, with the beach grass in it: `_place_beach_grass`.)
 			var sand := dune(x0 + (float(ix) + 0.5) * grid, z0 + (float(iz) + 0.5) * grid)
 			if sand > 0.0:
