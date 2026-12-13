@@ -221,6 +221,11 @@ static func site_of(f: IslandField, square: Vector2i, spacing_m: float, share_of
 		return null
 	if f.cave_near(x, z, 4.0):
 		return null          # (not in the cave's mouth)
+	# THE RINGS (Flora.meadow_edge): none in a meadow's grass, few in the band of
+	# ferns round it, and thick with the trees beyond.
+	var edge := Flora.meadow_edge(x, z)
+	if edge < 2.0 or BerryBushes._rand(seed_value, 0, 68) < 0.8 * Flora.ring_of(edge):
+		return null
 	if Vector2(x, z).distance_to(SwordStone.site(f)) < SwordStone.MEADOW * 0.7:
 		return null
 	var lot := BerryBushes._rand(seed_value, 0, 65)

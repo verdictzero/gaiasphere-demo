@@ -740,6 +740,34 @@ static func meadow(x: float, z: float) -> float:
 	return open
 
 
+## THE RINGS (the user's): the land is laid out in bands round each meadow. The
+## meadow itself is GRASS; round it runs a band of FERNS, some twenty metres deep;
+## and beyond that is the wood proper, TREES AND BUSHES mixed and thick. This is
+## how far a point is into the wood from the nearest meadow's edge, in metres
+## (roughly: the edge is a line of the meadows' noise, which climbs about a
+## hundredth a metre), negative inside the meadow.
+static func meadow_edge(x: float, z: float) -> float:
+	var n := _smooth_noise(x / 210.0, z / 210.0, 71) * 0.7 + _smooth_noise(x / 70.0, z / 70.0, 72) * 0.3
+	var e := (0.58 - n) * 100.0
+	if _glade.z > 0.0:
+		var far := Vector2(x - _glade.x, z - _glade.y).length() + (_smooth_noise(x / 16.0, z / 16.0, 73) - 0.5) * 16.0
+		e = minf(e, far - _glade.z * 0.9)
+	return e
+
+
+## How much a point is in the band of ferns round a meadow, 0..1.
+static func fern_ring(x: float, z: float) -> float:
+	return ring_of(meadow_edge(x, z))
+
+
+static func ring_of(e: float) -> float:
+	return smoothstep(-3.0, 3.0, e) * (1.0 - smoothstep(FERN_BAND - 6.0, FERN_BAND + 2.0, e))
+
+
+## How deep the band of ferns is, metres.
+const FERN_BAND := 22.0
+
+
 ## THE MEADOW BY THE WRECK: the first open ground you come to up the shore from
 ## where the shuttle went in, so there are cows to be found at once. (x, z, its
 ## reach in metres); a reach of 0 when there is none.
@@ -813,6 +841,9 @@ func _place_trees(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 			# Meadows are open: the wood thins at their edge and stops inside.
 			if from_stone >= _islet_radius and rim < 0.5 and _hash(cx, cz, 8) < meadow(x, z) * 1.15:
 				continue
+			# (And few in the band of ferns round a meadow, or round the stone's.)
+			if rim < 0.5 and _hash(cx, cz, 15) < 0.7 * maxf(fern_ring(x, z), ring_of(from_stone - _clearing)):
+				continue
 			if _hash(cx, cz, 3) > want:
 				continue
 			var kind: int = pair[0] if _hash(cx, cz, 4) < 0.65 else pair[1]
@@ -883,14 +914,17 @@ func _place_ferns(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 			var drift := _hash(cx >> 2, cz >> 2, 23) * 0.6 + _hash(cx >> 4, cz >> 4, 24) * 0.4
 			var x := x0 + (float(ix) + _hash(cx, cz, 26)) * grid
 			var z := z0 + (float(iz) + _hash(cx, cz, 27)) * grid
-			# The wood's drifts of ferns are thick; its clearings bare.
+			# THE FERNS ARE THE BAND ROUND A MEADOW (`fern_ring`), thick there. Deep
+			# in the wood, among the trees and bushes, only the odd drift of them;
+			# out in the meadow's grass, none.
+			var edge := minf(meadow_edge(x, z), Vector2(x, z).distance_to(_islet) - _clearing)
+			if edge < -3.0 - 4.0 * _hash(cx, cz, 32):
+				continue
+			var ring := ring_of(edge)
 			var zones := wood_zones(x, z)
-			if zones.y > 0.35:
+			if zones.y > 0.35 and ring < 0.5:
 				continue
-			if _hash(cx, cz, 25) > maxf((drift - 0.28) * 1.5, zones.x * 1.4) * density:
-				continue
-			# A few ferns stray into the meadow's edge; none in its middle.
-			if Vector2(x, z).distance_to(_islet) < _clearing * (0.55 + 0.45 * _hash(cx, cz, 32)):
+			if _hash(cx, cz, 25) > maxf(maxf((drift - 0.28) * 1.5, zones.x * 1.4) * 0.45, ring * 1.3) * density:
 				continue
 			if _on_path(x, z, 1.3) or dune(x, z) > 0.05:
 				continue
@@ -906,7 +940,7 @@ func _place_ferns(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 					or float(s.get("flow_weight", 0.0)) > 0.4 \
 					or float(s.get("flatten", 0.0)) > 0.25:
 				continue
-			if _hash(cx, cz, 28) > 0.3 + 0.7 * float(s.get("forest", 0.0)):
+			if ring < 0.5 and _hash(cx, cz, 28) > 0.3 + 0.7 * float(s.get("forest", 0.0)):
 				continue
 			var kind: int = kinds[0] if _hash(cx, cz, 29) < 0.6 else kinds[1]
 			var size := 0.75 + 0.6 * _hash(cx, cz, 30)
@@ -917,7 +951,7 @@ func _place_ferns(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 			_push(bufs[kind], basis, Vector3(x, float(s["height"]) - 0.03, z))
 			# In a drift, they crowd: a second fern beside the first.
 			var wood := _wood(float(s.get("forest", 0.0)))
-			if zones.x * wood > 0.5 and _hash(cx, cz, 33) < zones.x:
+			if maxf(zones.x * wood, ring) > 0.5 and _hash(cx, cz, 33) < maxf(zones.x, ring * 0.85):
 				var x2 := x + grid * (_hash(cx, cz, 34) - 0.5)
 				var z2 := z + grid * 0.5
 				var size2 := 0.85 + 0.6 * _hash(cx, cz, 35)
@@ -1267,6 +1301,8 @@ func _place_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 				var zones := wood_zones(lx, lz)
 				want *= 1.0 - 0.35 * wood * clampf(zones.y * 1.3 + zones.x, 0.0, 1.0)
 			want *= 1.0 - sand / 0.2
+			# (The band of ferns round a meadow is the ferns': the grass thins under them.)
+			want *= 1.0 - 0.55 * maxf(fern_ring(lx, lz), ring_of(from_islet - _clearing))
 			wants[j] = want
 			patchy[j] = meadow
 			meadows[j] = meadow
