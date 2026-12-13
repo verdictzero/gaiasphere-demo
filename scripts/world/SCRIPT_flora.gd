@@ -90,6 +90,8 @@ var _prefilled := false
 var _near_mutex := Mutex.new()
 var _near_done := {}                   # layer index -> a finished sorting (see _near_update)
 var _near_tasks := {}                  # layer index -> its sorting's task
+var _tile_tasks: Array[int] = []       # the tiles handed to the pool as the camera moves
+var _closing := false                  # leaving: tiles not yet begun are not placed
 var _scale := 1.0
 # The islet in the mere: wooded to its shore, with a clearing in the middle for the
 # sword in the stone.
@@ -1373,6 +1375,8 @@ func _give_field(f: IslandField) -> void:
 
 
 func _work(li: int, key: Vector2i) -> void:
+	if _closing:
+		return
 	var layer := _layers[li]
 	var f := _take_field()
 	var bufs: Array = (layer["place"] as Callable).call(f, layer, key)
@@ -1399,6 +1403,12 @@ func _exit_tree() -> void:
 		WorkerThreadPool.wait_for_group_task_completion(_prefill_group)
 	for li in _near_tasks:
 		WorkerThreadPool.wait_for_task_completion(_near_tasks[li])
+	# (And every tile still being placed: they read this node and the island's
+	# flows. Those not begun see `_closing` and stop at once.)
+	_closing = true
+	for task in _tile_tasks:
+		WorkerThreadPool.wait_for_task_completion(task)
+	_tile_tasks.clear()
 
 
 # THE LOADING COVER'S HOOKS: everything is planted behind the loading screen, so
@@ -1593,6 +1603,15 @@ func _drain(limit: int) -> void:
 	var take := _done.slice(0, limit)
 	_done = _done.slice(limit)
 	_done_mutex.unlock()
+	# (Forget the tile tasks that are done, so the list stays short.)
+	if _tile_tasks.size() > 32:
+		var still: Array[int] = []
+		for task in _tile_tasks:
+			if WorkerThreadPool.is_task_completed(task):
+				WorkerThreadPool.wait_for_task_completion(task)
+			else:
+				still.append(task)
+		_tile_tasks = still
 	for item in take:
 		var layer := _layers[int(item[0])]
 		(layer["cache"] as Dictionary)[item[1]] = item[2]
@@ -2196,7 +2215,7 @@ func _update_layer(li: int, at: Vector3) -> void:
 				for j in mini(room, ask.size()):
 					var key: Vector2i = ask[j][1]
 					asked[key] = true
-					WorkerThreadPool.add_task(_work.bind(li, key))
+					_tile_tasks.append(WorkerThreadPool.add_task(_work.bind(li, key)))
 		for key in tiles.keys():
 			if not wanted.has(key):
 				for lod in tiles[key]["lods"]:
