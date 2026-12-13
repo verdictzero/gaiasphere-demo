@@ -31,9 +31,9 @@ extends Node3D
 @export var world_path: NodePath = ^"../GaiaSphere"
 @export var explorer_path: NodePath = ^"../Explorer"
 ## The side of a square, metres: at most one bush in each.
-@export var spacing := 11.0
+@export var spacing := 7.0
 ## The share of squares in the wood that hold a bush.
-@export_range(0.0, 1.0) var share := 0.42
+@export_range(0.0, 1.0) var share := 0.62
 ## How far from the player bushes exist, metres.
 @export var view_range := 210.0
 ## Metres at which a bush steps down to its next coarser level; past the last it
@@ -195,7 +195,7 @@ static func site_of(f: IslandField, square: Vector2i, spacing_m: float, share_of
 		return null
 	var surface := String(s.get("surface", ""))
 	# In the wood (thicker the deeper in), and on ground a bush would grow in.
-	if float(s.get("forest", 0.0)) < 0.45 + 0.4 * BerryBushes._rand(seed_value, 0, 64) or surface == "rock" or surface == "sand" \
+	if float(s.get("forest", 0.0)) < 0.3 + 0.35 * BerryBushes._rand(seed_value, 0, 64) or surface == "rock" or surface == "sand" \
 			or float(s.get("slope", 0.0)) > 0.3 or float(s.get("flatten", 0.0)) > 0.2 or float(s.get("flow_weight", 0.0)) > 0.15:
 		return null
 	if f.cave_near(x, z, 4.0):
