@@ -35,7 +35,7 @@ extends Node3D
 ## The share of squares in the wood that hold a bush.
 @export_range(0.0, 1.0) var share := 0.62
 ## How far from the player bushes exist, metres.
-@export var view_range := 210.0
+@export var view_range := 400.0
 ## Metres at which a bush steps down to its next coarser level; past the last it
 ## is its impostor. (A phone steps down sooner.)
 @export var lod_distances: Array[float] = [9.0, 17.0, 30.0, 50.0, 80.0, 115.0]
@@ -43,6 +43,9 @@ extends Node3D
 const FOLDER := "res://assets/understory/"
 const LOD_BAND := 0.12
 const REFILL := 3.0
+## The far ones (the impostors) are listed again only every so many metres: there
+## are thousands of them, and nothing about one changes as the player walks.
+const FAR_REFILL := 14.0
 
 var _field: IslandField
 var _flora: Node
@@ -53,6 +56,9 @@ var _todo: Array = []
 var _cleared: Array = []
 var _stale := true
 var _filled_at := Vector3(1e9, 0, 0)
+var _far_stale := true
+var _far_tick := 0               # frames since the far ones were listed (while squares are still coming in)
+var _far_filled_at := Vector3(1e9, 0, 0)
 var _at_square := Vector2i(1 << 30, 0)
 
 
@@ -83,6 +89,7 @@ func _ready() -> void:
 	if _flora != null and not _flora.has_method(&"bush_barred_here"):
 		_flora = null
 	if OS.has_feature("mobile"):
+		view_range *= 0.6
 		for i in lod_distances.size():
 			lod_distances[i] *= 0.65
 	for entry: Dictionary in JSON.parse_string(FileAccess.get_file_as_string(FOLDER + "bushes.json")):
@@ -147,6 +154,13 @@ func _fill() -> void:
 	_stale = false
 	var here := _eye()
 	_filled_at = here
+	# (The impostors' lists only when the far ones are due: see FAR_REFILL.)
+	var far := _far_stale and (_todo.is_empty() or _far_tick >= 30 or here.distance_to(_far_filled_at) > FAR_REFILL)
+	if far:
+		_far_tick = 0
+		_far_stale = false
+		_far_filled_at = here
+	var near_reach := lod_distances[lod_distances.size() - 1] * (1.0 + LOD_BAND) + REFILL
 	var lists: Array = []
 	for levels: Array in _kinds:
 		var per: Array = []
@@ -160,13 +174,20 @@ func _fill() -> void:
 		var at: Transform3D = _live[sq][1]
 		var away := (at.origin - here).length()
 		var count: int = (_kinds[kind] as Array).size()
-		for level in count:
+		if far and away >= lod_distances[count - 2] * (1.0 - LOD_BAND) - FAR_REFILL - REFILL:
+			(lists[kind][count - 1] as Array).append(at)
+		if away > near_reach:
+			continue
+		for level in count - 1:
 			var lo := lod_distances[level - 1] * (1.0 - LOD_BAND) - REFILL if level > 0 else -1.0
-			var hi := 1e9 if level >= count - 1 else lod_distances[level] * (1.0 + LOD_BAND) + REFILL
+			var hi := lod_distances[level] * (1.0 + LOD_BAND) + REFILL
 			if away >= lo and away <= hi:
 				(lists[kind][level] as Array).append(at)
 	for kind in _kinds.size():
-		for level in (_kinds[kind] as Array).size():
+		var count: int = (_kinds[kind] as Array).size()
+		for level in count:
+			if level == count - 1 and not far:
+				continue
 			var mm: MultiMesh = _kinds[kind][level]
 			var list: Array = lists[kind][level]
 			mm.instance_count = list.size()
@@ -203,7 +224,7 @@ static func site_of(f: IslandField, square: Vector2i, spacing_m: float, share_of
 	if Vector2(x, z).distance_to(SwordStone.site(f)) < SwordStone.MEADOW * 0.7:
 		return null
 	var lot := BerryBushes._rand(seed_value, 0, 65)
-	var size := lerpf(0.8, 1.25, BerryBushes._rand(seed_value, 0, 66))
+	var size := lerpf(1.0, 1.8, BerryBushes._rand(seed_value, 0, 66))
 	var kind := int(lot * float(CROWNS.size())) % CROWNS.size()
 	return [Vector3(x, float(s["height"]) - 0.08, z), float(CROWNS[kind]) * size, lot, size, BerryBushes._rand(seed_value, 0, 67) * TAU]
 
@@ -247,15 +268,21 @@ func _process(_delta: float) -> void:
 	var here := _explorer.global_position
 	if _eye().distance_to(_filled_at) > REFILL:
 		_stale = true
+	if _eye().distance_to(_far_filled_at) > FAR_REFILL:
+		_far_stale = true
+		_stale = true
+	_far_tick += 1
 	var square := Vector2i(int(floor(here.x / spacing)), int(floor(here.z / spacing)))
-	if square != _at_square:
+	# (Looked at again every third square crossed, not every one: the list is
+	# thousands of squares long, and two squares' slack is added to the reach.)
+	if absi(square.x - _at_square.x) > 2 or absi(square.y - _at_square.y) > 2:
 		_at_square = square
-		var reach_squares := int(ceil(view_range / spacing))
+		var reach_squares := int(ceil(view_range / spacing)) + 2
 		var wanted := {}
 		for dz in range(-reach_squares, reach_squares + 1):
 			for dx in range(-reach_squares, reach_squares + 1):
 				var sq := square + Vector2i(dx, dz)
-				if Vector2((float(sq.x) + 0.5) * spacing - here.x, (float(sq.y) + 0.5) * spacing - here.z).length() > view_range + spacing:
+				if Vector2((float(sq.x) + 0.5) * spacing - here.x, (float(sq.y) + 0.5) * spacing - here.z).length() > view_range + spacing * 3.0:
 					continue
 				wanted[sq] = true
 				if not _live.has(sq):
@@ -264,11 +291,12 @@ func _process(_delta: float) -> void:
 			if not wanted.has(sq):
 				if _live[sq] != null:
 					_stale = true
+					_far_stale = true
 				_live.erase(sq)
 		# (Nearest first: what is round the player is there soonest.)
 		_todo.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (a - square).length_squared() > (b - square).length_squared())
 	# A few squares a frame: asking the ground what it is is not free.
-	for i in mini(_todo.size(), 8):
+	for i in mini(_todo.size(), 12):
 		var sq: Vector2i = _todo.pop_back()
 		if _live.has(sq):
 			continue
@@ -276,5 +304,6 @@ func _process(_delta: float) -> void:
 		_live[sq] = site
 		if site != null:
 			_stale = true
+			_far_stale = true
 	if _stale:
 		_fill()
