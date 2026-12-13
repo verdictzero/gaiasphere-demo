@@ -9,7 +9,8 @@ extends CanvasLayer
 #
 # Every distance is a multiple of what this machine was given at start-up, so
 # 1.0x on a phone is the phone's own baseline and not the desktop's. Changes
-# apply as the slider moves and are kept in user://graphics.cfg.
+# apply as the slider moves and are kept in user://graphics.cfg. A phone begins
+# at MOBILE HIGH (`MOBILE_DEFAULT`), which is also what DEFAULTS returns it to.
 
 const FILE := "user://graphics.cfg"
 
@@ -94,18 +95,22 @@ const ROWS := [
 const LEVELS := ["VERY LOW", "LOW", "MEDIUM", "HIGH", "VERY HIGH", "ULTRA"]
 const KINDS := ["DESKTOP", "MOBILE"]
 const PRESET_TABLE := {
+	# DESKTOPS. Re-tuned for the thick vegetation (twice the grass, four times the
+	# bushes): the low levels shed grass and bushes first, MEDIUM is a 1080p card
+	# of a few years ago at 60, and the top two spend on distance.
 	"DESKTOP": {
-		"render_scale": [0.6, 0.8, 1.0, 1.0, 1.0, 1.0],
+		"render_scale": [0.6, 0.75, 0.9, 1.0, 1.0, 1.0],
 		"msaa": [0.0, 0.0, 0.0, 1.0, 2.0, 2.0],
-		"veg_distance": [0.5, 0.7, 1.0, 1.3, 1.6, 2.0],
-		"lod_distance": [0.5, 0.7, 1.0, 1.3, 1.6, 2.0],
-		"impostor_distance": [0.5, 0.7, 1.0, 1.2, 1.6, 2.0],
-		"grass_distance": [0.4, 0.6, 1.0, 1.3, 1.6, 2.0],
-		"grass_density": [0.3, 0.5, 0.8, 1.0, 1.0, 1.0],
+		"fxaa": [true, true, true, false, false, false],
+		"veg_distance": [0.5, 0.7, 0.9, 1.15, 1.5, 2.0],
+		"lod_distance": [0.5, 0.7, 0.9, 1.15, 1.5, 2.0],
+		"impostor_distance": [0.6, 0.8, 1.0, 1.2, 1.6, 2.0],
+		"grass_distance": [0.4, 0.6, 0.85, 1.1, 1.5, 2.0],
+		"grass_density": [0.25, 0.4, 0.6, 0.8, 1.0, 1.0],
 		"terrain_detail": [0.5, 0.7, 1.0, 1.0, 1.25, 1.5],
 		"shadows": [false, true, true, true, true, true],
 		"shadow_quality": [0.0, 0.0, 1.0, 1.0, 2.0, 2.0],
-		"shadow_distance": [60.0, 90.0, 160.0, 240.0, 320.0, 400.0],
+		"shadow_distance": [60.0, 90.0, 150.0, 220.0, 320.0, 400.0],
 		"veg_shadows": [false, false, true, true, true, true],
 		"clouds": [0.0, 0.0, 1.0, 1.0, 2.0, 2.0],
 		"bloom": [false, true, true, true, true, true],
@@ -125,18 +130,32 @@ const PRESET_TABLE := {
 		"cliff_reach": [1200.0, 2500.0, 6000.0, 6000.0, 6000.0, 6000.0],
 		"cliff_shadow": [0.0, 80.0, 250.0, 300.0, 500.0, 800.0],
 	},
+	# PHONES. A phone's screen has more pixels than its graphics can fill and its
+	# chip throttles when it runs hot, so the row is built round three rules.
+	# PIXELS FIRST: the rendering scale is the one setting that buys the most, and
+	# FXAA (one cheap pass) smooths what the scale roughens; MSAA only at the top.
+	# NO PASSES OVER THE WHOLE FRAME until the top levels: depth of field, water
+	# reflections and the dearer ambient occlusion each cost a screen of pixels.
+	# DISTANCE BEFORE DENSITY: impostors and merged cliffs are nearly free, so the
+	# far wood and the skyline stay while grass, bushes and shadows are trimmed.
+	#
+	# VERY LOW and LOW are for phones some years old; MEDIUM a mid-range phone of
+	# today; HIGH IS THE DEFAULT (`MOBILE_DEFAULT`), for a flagship of the last
+	# two or three years at a steady frame rate; VERY HIGH and ULTRA for this
+	# year's best and for tablets with the graphics to match.
 	"MOBILE": {
-		"render_scale": [0.5, 0.6, 0.75, 0.85, 1.0, 1.0],
-		"msaa": [0.0, 0.0, 0.0, 0.0, 1.0, 2.0],
+		"render_scale": [0.45, 0.55, 0.65, 0.75, 0.85, 1.0],
+		"msaa": [0.0, 0.0, 0.0, 0.0, 0.0, 1.0],
+		"fxaa": [false, false, true, true, true, true],
 		"veg_distance": [0.5, 0.6, 0.8, 1.0, 1.2, 1.5],
 		"lod_distance": [0.5, 0.6, 0.8, 1.0, 1.2, 1.5],
-		"impostor_distance": [0.5, 0.6, 0.8, 1.0, 1.2, 1.5],
-		"grass_distance": [0.4, 0.5, 0.7, 1.0, 1.2, 1.5],
-		"grass_density": [0.25, 0.4, 0.6, 0.8, 1.0, 1.0],
+		"impostor_distance": [0.6, 0.7, 0.9, 1.1, 1.3, 1.6],
+		"grass_distance": [0.4, 0.5, 0.7, 0.9, 1.1, 1.4],
+		"grass_density": [0.2, 0.3, 0.45, 0.6, 0.8, 1.0],
 		"terrain_detail": [0.5, 0.6, 0.8, 1.0, 1.0, 1.25],
 		"shadows": [false, false, true, true, true, true],
-		"shadow_quality": [0.0, 0.0, 0.0, 1.0, 1.0, 2.0],
-		"shadow_distance": [40.0, 60.0, 100.0, 140.0, 200.0, 280.0],
+		"shadow_quality": [0.0, 0.0, 0.0, 0.0, 1.0, 2.0],
+		"shadow_distance": [40.0, 60.0, 80.0, 110.0, 160.0, 240.0],
 		"veg_shadows": [false, false, false, true, true, true],
 		"clouds": [0.0, 0.0, 0.0, 1.0, 1.0, 2.0],
 		"bloom": [false, false, true, true, true, true],
@@ -145,18 +164,23 @@ const PRESET_TABLE := {
 		"water_ssr_res": [2.0, 2.0, 2.0, 2.0, 2.0, 1.0],
 		"dof": [false, false, false, false, false, true],
 		"ao_method": [0.0, 0.0, 0.0, 1.0, 1.0, 2.0],
-		"ao_samples": [4.0, 4.0, 6.0, 8.0, 8.0, 12.0],
-		"ao_max_distance": [40.0, 60.0, 80.0, 120.0, 160.0, 200.0],
+		"ao_samples": [4.0, 4.0, 4.0, 6.0, 8.0, 12.0],
+		"ao_max_distance": [40.0, 60.0, 80.0, 100.0, 160.0, 200.0],
 		"far_normals": [true, true, true, true, true, true],
-		"normal_reach": [30.0, 50.0, 80.0, 120.0, 180.0, 300.0],
+		"normal_reach": [30.0, 50.0, 70.0, 110.0, 180.0, 300.0],
 		"far_single": [true, true, true, true, true, true],
-		"stochastic_reach": [20.0, 40.0, 60.0, 90.0, 140.0, 220.0],
-		"cliff_lod": [0.6, 0.8, 1.0, 1.3, 1.6, 2.0],
-		"cliff_far": [200.0, 300.0, 400.0, 600.0, 800.0, 1200.0],
+		"stochastic_reach": [20.0, 35.0, 50.0, 80.0, 140.0, 220.0],
+		"cliff_lod": [0.6, 0.8, 1.0, 1.2, 1.6, 2.0],
+		"cliff_far": [200.0, 300.0, 400.0, 500.0, 800.0, 1200.0],
 		"cliff_reach": [800.0, 1500.0, 2500.0, 4000.0, 6000.0, 6000.0],
-		"cliff_shadow": [0.0, 0.0, 60.0, 150.0, 250.0, 400.0],
+		"cliff_shadow": [0.0, 0.0, 60.0, 100.0, 250.0, 400.0],
 	},
 }
+## The level of the MOBILE row a phone starts at, and DEFAULTS goes back to.
+const MOBILE_DEFAULT := 3
+## The settings file's version. A phone's file from before the presets were
+## re-tuned (no version, or a lower one) is set aside for the new default.
+const FILE_VERSION := 2
 
 
 ## What level `level` of `kind` sets: key -> value.
@@ -245,9 +269,15 @@ func _ready() -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam != null:
 		_defaults["fov"] = cam.fov
+	# A PHONE STARTS AT ITS OWN PRESET, and 60 frames a second at most (more only
+	# heats it).
+	var phone := OS.has_feature("mobile")
+	if phone:
+		_defaults.merge(preset("MOBILE", MOBILE_DEFAULT), true)
+		_defaults["fps_cap"] = 1.0
 	values = _defaults.duplicate()
 	var cfg := ConfigFile.new()
-	if cfg.load(FILE) == OK:
+	if cfg.load(FILE) == OK and not (phone and int(cfg.get_value("meta", "version", 1)) < FILE_VERSION):
 		for key in values:
 			if cfg.has_section_key("graphics", key) and typeof(cfg.get_value("graphics", key)) == typeof(values[key]):
 				values[key] = cfg.get_value("graphics", key)
@@ -422,6 +452,7 @@ func _save() -> void:
 	for key in values:
 		if cfg.has_section_key("graphics", key) or values[key] != _defaults.get(key):
 			cfg.set_value("graphics", key, values[key])
+	cfg.set_value("meta", "version", FILE_VERSION)
 	cfg.save(FILE)
 
 
