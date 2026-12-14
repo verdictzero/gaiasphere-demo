@@ -60,6 +60,9 @@ signal lost_player
 @export var patrol := false
 @export var shadows_within := 170.0
 @export var scan_reach := Vector2(12.0, 62.0)
+## From how far off its light is drawn to a player at the worst of their
+## psychosis, metres (`scrutiny`).
+@export var drawn_from := 260.0
 var post := Vector3.ZERO
 var post_dry := false
 ## How tall it stands, how wide and how deep, metres. (Taller than the nine to
@@ -364,6 +367,14 @@ func _move() -> void:
 	_yaw = atan2(here.x - global_position.x, here.z - global_position.z)
 
 
+## HOW HARD IT LOOKS AT THE PLAYER, 0 to 1 (the user: "the more disturbed the
+## player is, the more the obelisk scrutinizes them"): the player's psychosis,
+## asked of their Vitals (SCRIPT_vitals.gd's `scrutiny`). Nought with none.
+func scrutiny() -> float:
+	var vitals := get_node_or_null(^"../Vitals") if is_inside_tree() else null
+	return float(vitals.call(&"scrutiny")) if vitals != null and vitals.has_method(&"scrutiny") else 0.0
+
+
 ## Is the ground at `at` (a place ON the ground, in the world) under water: the
 ## mere's or a river's? (`water` is the RiverWater, or nothing: then never.)
 static func under_water(water: Node, at: Vector3) -> bool:
@@ -463,6 +474,12 @@ func _process(delta: float) -> void:
 		var a := _rng.randf() * TAU
 		if patrol:
 			_goal = global_position + Vector3(cos(a), 0.0, sin(a)) * lerpf(scan_reach.x, scan_reach.y, sqrt(_rng.randf()))
+			# SCRUTINY: a disturbed mind draws its light. The more so, the
+			# further off it is drawn from (`drawn_from` metres at the worst),
+			# the oftener, and the nearer the player it looks.
+			var hard := scrutiny()
+			if hard > 0.0 and _rng.randf() < hard and Vector2(here.x - global_position.x, here.z - global_position.z).length() < drawn_from * hard:
+				_goal = here + Vector3(cos(a), 0.0, sin(a)) * lerpf(45.0, 5.0, hard) * sqrt(_rng.randf())
 		else:
 			var reach := sweep_reach * lerpf(1.0, 0.25, clampf(_looked / closes_in, 0.0, 1.0))
 			_goal = here + Vector3(cos(a), 0.0, sin(a)) * reach * sqrt(_rng.randf())
@@ -483,7 +500,7 @@ func _process(delta: float) -> void:
 				vitals.call(&"hurt", gaze_harm * delta, "IT SAW YOU")
 	elif seeing:
 		_unseen += delta
-		if _unseen > forgets:
+		if _unseen > forgets * (1.0 + scrutiny() * 2.0):
 			seeing = false
 			_looked *= 0.5
 			lost_player.emit()

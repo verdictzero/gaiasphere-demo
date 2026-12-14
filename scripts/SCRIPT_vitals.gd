@@ -28,6 +28,12 @@ extends CanvasLayer
 #
 # The three bars sit over the hotbar, each under its name: health, hunger,
 # stamina.
+#
+# AND TWO OF THE MIND (the user: "two new player mechanics / meters: fatigue,
+# and psychosis ... i realize these are incomplete concepts but wire them up
+# for further expansion"). See THE MIND, below: `fatigue`, `psychosis`, the
+# hidden `comfort` that drives it, and what other things call to move them
+# (`set_comfort`, `sleep`, `unsettle`, `calm`).
 
 @export var explorer_path: NodePath = ^"../Explorer"
 ## Real minutes for a full stomach to empty doing nothing at all.
@@ -102,6 +108,162 @@ var oxygen := 100.0
 ## yet to be had everywhere.)
 var hydration := 100.0
 var _wet_flash := 0.0
+
+# ------------------------------------------------------------------ THE MIND
+#
+#   fatigue    0 rested to 100 dead on your feet. It climbs by itself while
+#              you are awake (`minutes_to_exhaust` from nothing to all of it),
+#              faster running. Past `tired_at` it tells on the body: stamina's
+#              ceiling comes down and it returns more slowly. SLEEP takes it
+#              away (`sleep`: nothing calls it yet, there is no bed).
+#   psychosis  0 sound to 100. IT STARTS AT NOTHING and is moved only by
+#              COMFORT, which the player is never shown.
+#   comfort    -1 wretched to 1 at ease, worked out every moment from what is
+#              true of the player now (`_comfort_now`: night in the open, worn
+#              out, starved, watched) PLUS whatever other things have told it
+#              (`set_comfort(&"campfire", 0.4)`: a named amount, kept until it
+#              is set again or to nought). Under nought, psychosis climbs
+#              (`minutes_to_break` at the worst of it); over, it eases
+#              (`minutes_to_settle` at the best).
+#
+# THE WATCHER LOOKS HARDER AT A DISTURBED MIND (SCRIPT_watcher.gd asks
+# `scrutiny()`: its light is drawn to the player from further off, and it is
+# slower to forget them).
+#
+# TO BUILD ON THIS: a bed calls `sleep(hours, sheltered)`; a fire, a lamp, a
+# roof, music call `set_comfort`; a fright calls `unsettle(amount)`; and what
+# psychosis DOES to the player (things seen, things heard) reads `psychosis`
+# or `scrutiny()` and listens for `mind_changed`.
+
+## Sent when psychosis crosses into another STAGE (0 sound, 1 uneasy, 2
+## disturbed, 3 unhinged: `stage()`), with the new one.
+signal mind_changed(stage: int)
+
+## Minutes awake, standing about, from rested to exhausted; and where it starts to tell.
+@export var minutes_to_exhaust := 45.0
+@export var tired_at := 60.0
+## Minutes at the worst comfort from sound to all the way gone, and at the best
+## comfort all the way back.
+@export var minutes_to_break := 12.0
+@export var minutes_to_settle := 25.0
+## What an hour slept in the open at night puts on psychosis (the user:
+## "if the player sleeps outside at night that is uncomfortable and scary").
+@export var sleep_outside_dread := 6.0
+## What each of the built-in comforts and discomforts is worth (`_comfort_now`).
+@export var comfort_day := 0.3
+@export var comfort_night_open := -0.5
+@export var comfort_night_cover := -0.1
+@export var comfort_worn_out := -0.3
+@export var comfort_in_want := -0.2
+@export var comfort_watched := -1.0
+@export var enviro_path: NodePath = ^"../Enviro"
+
+var fatigue := 0.0
+var psychosis := 0.0
+## What it is now, -1 to 1. HIDDEN: nothing shows it. (Read it to test.)
+var comfort := 0.0
+## Named amounts of comfort told to it by other things.
+var _comforts := {}
+var _stage := 0
+var _cover := false
+var _cover_in := 0.0
+const DREAD := Color(0.72, 0.36, 1.0)
+const WEARY := Color(0.62, 0.68, 0.74)
+
+
+## A named comfort (over nought) or discomfort (under), from anything: kept
+## until set again. Nought takes it away.
+func set_comfort(source: StringName, amount: float) -> void:
+	if is_zero_approx(amount):
+		_comforts.erase(source)
+	else:
+		_comforts[source] = amount
+
+
+## A fright, at once: so much psychosis. (And `calm`, so much less.)
+func unsettle(amount: float) -> void:
+	psychosis = clampf(psychosis + amount, 0.0, 100.0)
+
+
+func calm(amount: float) -> void:
+	unsettle(-amount)
+
+
+## SLEPT, `hours` of it (NOTHING CALLS THIS YET: for the bed). It takes
+## fatigue away, an eighth of all of it an hour; and slept in the open at
+## night it is no rest for the mind: `sleep_outside_dread` an hour.
+func sleep(hours: float, sheltered := false) -> void:
+	fatigue = clampf(fatigue - 100.0 / 8.0 * hours, 0.0, 100.0)
+	if not sheltered and is_night():
+		unsettle(sleep_outside_dread * hours)
+	elif sheltered:
+		calm(sleep_outside_dread * 0.5 * hours)
+
+
+## How hard the Watcher looks at this player, 0 to 1: psychosis, as a share.
+func scrutiny() -> float:
+	return clampf(psychosis / 100.0, 0.0, 1.0)
+
+
+## 0 sound, 1 uneasy, 2 disturbed, 3 unhinged.
+func stage() -> int:
+	return 0 if psychosis < 25.0 else (1 if psychosis < 50.0 else (2 if psychosis < 75.0 else 3))
+
+
+func is_night() -> bool:
+	var enviro := get_node_or_null(enviro_path) if is_inside_tree() else null
+	if enviro == null:
+		return false
+	var sun: Variant = enviro.get("sun_dir")
+	return sun is Vector3 and (sun as Vector3).y < -0.05
+
+
+## Is there something over the player's head (a roof, a cave)? Looked for
+## twice a second.
+func under_cover() -> bool:
+	return _cover
+
+
+## COMFORT, NOW: the sum of what is true of the player and what it has been
+## told. ADD NEW DISCOMFORTS HERE, or tell it from outside with `set_comfort`.
+func _comfort_now() -> float:
+	var c := 0.0
+	if is_night():
+		c += comfort_night_cover if _cover else comfort_night_open
+	elif is_inside_tree() and get_node_or_null(enviro_path) != null:
+		c += comfort_day
+	c += comfort_worn_out * smoothstep(tired_at, 100.0, fatigue)
+	if hunger < 20.0:
+		c += comfort_in_want
+	if hydration < 20.0:
+		c += comfort_in_want
+	if is_inside_tree():
+		for w: Node in get_tree().get_nodes_in_group(&"watchers"):
+			if w.get("seeing") == true:
+				c += comfort_watched
+				break
+	for amount: float in _comforts.values():
+		c += amount
+	return clampf(c, -1.0, 1.0)
+
+
+func _mind(delta: float, running: bool) -> void:
+	fatigue = minf(fatigue + 100.0 / maxf(minutes_to_exhaust * 60.0, 1.0) * (1.6 if running else 1.0) * delta, 100.0)
+	_cover_in -= delta
+	if _cover_in <= 0.0 and is_inside_tree():
+		_cover_in = 0.5
+		var from := _explorer.global_position + Vector3(0, 1.8, 0)
+		var q := PhysicsRayQueryParameters3D.create(from, from + Vector3(0, 9.0, 0))
+		q.exclude = [_explorer.get_rid()]
+		_cover = not _explorer.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+	comfort = _comfort_now()
+	if comfort < 0.0:
+		psychosis = minf(psychosis - comfort * 100.0 / maxf(minutes_to_break * 60.0, 1.0) * delta, 100.0)
+	else:
+		psychosis = maxf(psychosis - comfort * 100.0 / maxf(minutes_to_settle * 60.0, 1.0) * delta, 0.0)
+	if stage() != _stage:
+		_stage = stage()
+		mind_changed.emit(_stage)
 ## True from running stamina out until `second_wind` of it is back.
 ## GOD MODE, for trying things out (F3, or the tick in the options panel, SCRIPT_options_menu.gd):
 ## nothing hurts, no breath runs out, nothing tires or starves, and building is
@@ -180,12 +342,18 @@ func _ready() -> void:
 ## The most stamina a body this hungry can hold, and how fast it comes back, as
 ## shares of what a fed one manages.
 func ceiling() -> float:
-	return 100.0 * lerpf(0.33, 1.0, clampf(hunger / maxf(hungry_at, 1.0), 0.0, 1.0))
+	return 100.0 * lerpf(0.33, 1.0, clampf(hunger / maxf(hungry_at, 1.0), 0.0, 1.0)) * _weary(0.6)
+
+
+## What being tired leaves of something: all of it up to `tired_at`, down to
+## `least` of it exhausted.
+func _weary(least: float) -> float:
+	return lerpf(1.0, least, smoothstep(tired_at, 100.0, fatigue))
 
 
 func recovery() -> float:
 	# (Hungry, it comes back slower; run dry, at half of that again.)
-	return lerpf(0.25, 1.0, clampf(hunger / maxf(hungry_at, 1.0), 0.0, 1.0)) * (0.5 if hydration <= 0.0 else 1.0)
+	return lerpf(0.25, 1.0, clampf(hunger / maxf(hungry_at, 1.0), 0.0, 1.0)) * (0.5 if hydration <= 0.0 else 1.0) * _weary(0.5)
 
 
 ## An effort made: a swing, a jump. Returns false (and takes nothing) only when
@@ -288,6 +456,8 @@ func _process(delta: float) -> void:
 		hunger = 100.0
 		hydration = 100.0
 		stamina = 100.0
+		fatigue = 0.0
+		psychosis = 0.0
 		spent = false
 		under = false
 		_dropping = 0.0
@@ -344,6 +514,7 @@ func _process(delta: float) -> void:
 	hunger = maxf(hunger - idle * (2.0 if running else 1.0) * delta, 0.0)
 	hydration = maxf(hydration - 100.0 / maxf(minutes_to_parch * 60.0, 1.0) * (2.0 if running else 1.0) * delta, 0.0)
 	_wet_flash = maxf(_wet_flash - delta * 1.5, 0.0)
+	_mind(delta, running)
 	if not flying and Input.is_action_just_pressed(&"wv_up") and _on_ground():
 		spend(jump_cost)
 	if running:
@@ -432,6 +603,21 @@ func _draw_view() -> void:
 	var wet_at := Vector2(wet.position.x + 2.0 * k, wet.position.y - 7.0 * k)
 	_view.draw_string(_font, wet_at + Vector2(1, 1) * k, "WATER", HORIZONTAL_ALIGNMENT_LEFT, -1, int(16.0 * k), Color(0, 0, 0, 0.6))
 	_view.draw_string(_font, wet_at, "WATER", HORIZONTAL_ALIGNMENT_LEFT, -1, int(16.0 * k), Color(INK.r, INK.g, INK.b, 0.85))
+	# THE MIND: a row over those: fatigue on the left, psychosis on the right.
+	for side in 2:
+		var much: float = [fatigue, psychosis][side]
+		var mind := Rect2(Vector2(left + (wide + gap) * 2.0 * float(side), top - 80.0 * k), Vector2(wide, 16.0 * k))
+		_box(mind, PANEL, 8.0 * k, EDGE, 1.5 * k)
+		var mind_in := mind.grow(-3.0 * k)
+		var mind_colour: Color = [WEARY, DREAD][side]
+		if much > 80.0:
+			mind_colour = mind_colour.lerp(Color(1.0, 0.25, 0.2), pulse * 0.7)
+		if much > 0.5:
+			_box(Rect2(mind_in.position, Vector2(mind_in.size.x * much / 100.0, mind_in.size.y)), mind_colour, 5.0 * k)
+		var mind_name: String = ["FATIGUE", "PSYCHOSIS"][side]
+		var mind_at := Vector2(mind.position.x + 2.0 * k, mind.position.y - 7.0 * k)
+		_view.draw_string(_font, mind_at + Vector2(1, 1) * k, mind_name, HORIZONTAL_ALIGNMENT_LEFT, -1, int(16.0 * k), Color(0, 0, 0, 0.6))
+		_view.draw_string(_font, mind_at, mind_name, HORIZONTAL_ALIGNMENT_LEFT, -1, int(16.0 * k), Color(INK.r, INK.g, INK.b, 0.85))
 	# BOOST: the truck's jets, a bar of its own over the stamina's while it is
 	# driven (SCRIPT_uni_truck.gd's `boost_left`).
 	var truck := get_node_or_null(^"../UniTruck")

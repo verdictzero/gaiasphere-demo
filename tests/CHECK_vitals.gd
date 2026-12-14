@@ -14,6 +14,7 @@ func _process(_dt: float) -> bool:
 	v._explorer = body
 	v._view = Control.new()
 	v._epitaph = Label.new()
+	v._epitaph_note = Label.new()
 	v._shroud = ColorRect.new()
 	var ok := true
 	# Run flat out.
@@ -54,6 +55,39 @@ func _process(_dt: float) -> bool:
 	v.eat(v.berry_food)
 	print("vitals: three berries on, food %.0f, ceiling %.0f" % [v.hunger, v.ceiling()])
 	ok = ok and v.hunger > 40.0 and v.ceiling() > 99.0
+	# THE MIND. Psychosis starts at nothing and stays there in comfort; a
+	# discomfort told to it makes it climb, a comfort eases it; fatigue climbs
+	# awake, tells on stamina's ceiling, and sleep takes it away.
+	var m := Vitals.new()
+	m._explorer = body
+	m._view = Control.new()
+	ok = ok and m.psychosis == 0.0 and m.fatigue == 0.0 and m.scrutiny() == 0.0
+	for i in 600:
+		m._process(0.1)
+	print("vitals: a minute at ease: psychosis %.1f, fatigue %.1f, comfort %.2f" % [m.psychosis, m.fatigue, m.comfort])
+	ok = ok and m.psychosis == 0.0 and m.fatigue > 1.0 and m.fatigue < 5.0
+	m.set_comfort(&"test", -1.0)
+	var stages := []
+	m.mind_changed.connect(func(st: int) -> void: stages.append(st))
+	for i in 3600:
+		m._process(0.1)
+		m.hunger = 100.0
+		m.hydration = 100.0
+	print("vitals: six minutes wretched: psychosis %.1f (scrutiny %.2f, stage %d, stages passed %s)" % [m.psychosis, m.scrutiny(), m.stage(), stages])
+	ok = ok and absf(m.psychosis - 50.0) < 3.0 and stages.has(1) and not stages.has(3)
+	m.set_comfort(&"test", 1.0)
+	var was := m.psychosis
+	for i in 600:
+		m._process(0.1)
+	ok = ok and m.psychosis < was - 2.0
+	m.set_comfort(&"test", 0.0)
+	m.fatigue = 100.0
+	m.hunger = 100.0
+	print("vitals: exhausted, stamina's ceiling is %.0f; comfort %.2f" % [m.ceiling(), m.comfort])
+	ok = ok and m.ceiling() < 65.0
+	m.sleep(8.0, true)
+	ok = ok and m.fatigue == 0.0 and m.ceiling() > 99.0
+	print("vitals: after the mind, psychosis %.1f, fatigue %.1f" % [m.psychosis, m.fatigue])
 	# A swing.
 	var before := v.stamina
 	v.spend(v.swing_cost)
