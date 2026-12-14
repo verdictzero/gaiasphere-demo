@@ -52,9 +52,8 @@ signal lost_player
 @export var enviro_path: NodePath = ^"../Enviro"
 @export var world_path: NodePath = ^"../GaiaSphere"
 @export var water_path: NodePath = ^"../RiverWater"
-## ONE OF A LINE (SCRIPT_watchers.gd): it does not come up by the player and
-## jump about, it holds its place in a line of them that goes slowly over the
-## island: `post` is that place (set every frame by the line), `post_dry`
+## ON ITS ROUND (SCRIPT_watchers.gd): it does not come up by the player and
+## jump about, it goes over the whole island lane by lane in a night: `post` is that place (set every frame by the line), `post_dry`
 ## whether it is ground it can stand on (not water, not off the island). Its
 ## light then searches the ground round ITSELF, `scan_reach` metres out (least,
 ## most): it does not know where you are.
@@ -419,11 +418,17 @@ func _process(delta: float) -> void:
 			wanted = 0.0
 		# (Its place has gone somewhere else, the line having taken its next
 		# lanes: it does not fly there. It goes, and is there.)
-		if presence > 0.0 and Vector2(global_position.x - post.x, global_position.z - post.z).length() > 6.0:
+		if presence > 0.0 and Vector2(global_position.x - post.x, global_position.z - post.z).length() > 40.0:
 			wanted = 0.0
 		if wanted > 0.0:
 			var fresh := presence <= 0.0
+			# (ITS LIGHT GOES WITH IT: it crosses the island faster than its spot
+			# is swept, so what it was looking at is carried along.)
+			var was := global_position
 			global_position = post - Vector3(0, IN_GROUND, 0)
+			if not fresh:
+				_spot += Vector3(global_position.x - was.x, 0.0, global_position.z - was.z)
+				_goal += Vector3(global_position.x - was.x, 0.0, global_position.z - was.z)
 			_placed = true
 			if fresh:
 				_spot = global_position + Basis(Vector3.UP, _yaw) * Vector3(0, 0, scan_reach.x + 6.0)
@@ -463,7 +468,7 @@ func _process(delta: float) -> void:
 			_goal = here + Vector3(cos(a), 0.0, sin(a)) * reach * sqrt(_rng.randf())
 	var step := _goal - _spot
 	step.y = 0.0
-	var pace := sweep_speed * (2.2 if seeing else 1.0) * delta
+	var pace := sweep_speed * (2.2 if seeing else (2.5 if patrol else 1.0)) * delta
 	_spot += step.limit_length(pace)
 	_spot.y = _ground(_spot)
 	# Seen, or not.
