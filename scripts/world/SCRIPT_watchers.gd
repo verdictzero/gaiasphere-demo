@@ -22,6 +22,11 @@ extends Node
 # them one night in six). At nightfall the line takes the band the player is
 # in, and comes up `comes_from` metres off along it, coming their way; past
 # them it goes on over the island band by band as before.
+#
+# AND ONE THAT IS NOT IN THE LINE (the user: "have one spawn relatively near
+# the player after dark"): `near`, a Watcher on its own, which is there some
+# tens of metres from the player (its `stands_off`) as soon as it is dark,
+# whatever the line is doing, and keeps near them all night as the first one did.
 
 @export var world_path: NodePath = ^"../GaiaSphere"
 @export var explorer_path: NodePath = ^"../Explorer"
@@ -36,10 +41,11 @@ extends Node
 ## metres (some four minutes off at its pace).
 @export var comes_from := 600.0
 
-## Seconds one takes to go into the ground (its `presence` falls a quarter a second).
+## Seconds one takes to be gone (its `presence` falls a quarter a second).
 const SINKS := 4.5
 
 var watchers: Array[Watcher] = []
+var near: Watcher
 var band := 0
 var front := 0.0                 # metres along the lanes, from the island's middle
 var heading := 1.0
@@ -66,6 +72,12 @@ func _ready() -> void:
 		watchers.append(w)
 		# (Beside this, not under it: they find the rest of the world as the one did.)
 		get_parent().add_child.call_deferred(w)
+	near = Watcher.new()
+	near.name = "WatcherNear"
+	near.explorer_path = explorer_path
+	near.world_path = world_path
+	near.water_path = water_path
+	get_parent().add_child.call_deferred(near)
 	if _world == null or not _world.has_method(&"get_field"):
 		return
 	var field: IslandField = _world.call(&"get_field")

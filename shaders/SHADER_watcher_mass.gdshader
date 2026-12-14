@@ -2,16 +2,15 @@
 // LIGHT. Each cube is a block of something clear and wrong: through it the
 // world behind is seen coarse (a few dozen blocks across the screen), thrown a
 // long way off true by the face it is seen through and by the cube's own throw,
-// its colours pulled apart, and what is seen swims. The cubes themselves stand
-// still. There is no line on any one cube: ONE OUTLINE GOES ROUND THE WHOLE
+// its colours pulled apart, and what is seen swims. Where each cube is, and how
+// big, is SHADER_watcher_cubes.gdshaderinc's: never the same for long. There is no line on any one cube: ONE OUTLINE GOES ROUND THE WHOLE
 // MASS (SHADER_watcher_outline, drawn behind these; these write their depth so
 // that it shows only where it stands out past all of them).
 shader_type spatial;
 render_mode unshaded, cull_back, depth_draw_always;
 
 uniform sampler2D screen_tex : hint_screen_texture, filter_nearest, repeat_disable;
-// 0 searching, 1 it has seen you: it writhes harder and its lines go red.
-uniform float fury = 0.0;
+#include "res://shaders/SHADER_watcher_cubes.gdshaderinc"
 // How coarse the world is through it (blocks across the screen's height), and
 // how far it is thrown off true (a share of the screen).
 uniform float pixel_grid = 44.0;
@@ -27,7 +26,9 @@ float h2(vec2 p) {
 }
 
 void vertex() {
-	throw_of = INSTANCE_CUSTOM;
+	vec4 look;
+	VERTEX = watcher_cube(VERTEX, INSTANCE_CUSTOM, 0.0, look);
+	throw_of = look;
 }
 
 void fragment() {

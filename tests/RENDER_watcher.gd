@@ -87,11 +87,14 @@ func _process(_d: float) -> bool:
 		_watcher.presence = 1.0
 	if _n > 2 and _n < 200:
 		_watcher.global_position = Vector3(0, -0.1, -34)
-		_watcher.presence = 1.0
+		# (Half there, to begin with: coming out of its noise, at its full height.)
+		_watcher.presence = 0.5 if _n < 40 else 1.0
 		# (Searching: its spot held well off to one side.)
 		_watcher.set("_spot", Vector3(14, 0, -10))
 		_watcher.set("_goal", Vector3(14, 0, -10))
-		_cam.look_at_from_position(Vector3(-6, 2.0, 14), Vector3(2, 4.6, -34))
+		_cam.look_at_from_position(Vector3(-6, 2.0, 14), Vector3(2, 8.5, -34))
+	if _n == 38:
+		root.get_texture().get_image().save_png("res://renders/watcher_coming.png")
 	if _n == 120:
 		root.get_texture().get_image().save_png("res://renders/watcher_0.png")
 	if _n >= 200 and _n < 420:
@@ -100,7 +103,7 @@ func _process(_d: float) -> bool:
 		_watcher.set("_move_in", 9999.0)
 		if _n < 215:
 			_watcher.set("_spot", _me.global_position)
-		_cam.look_at_from_position(Vector3(-16, 5.0, 22), Vector3(2, 4.6, -34))
+		_cam.look_at_from_position(Vector3(-16, 5.0, 22), Vector3(2, 8.5, -34))
 	if _n == 330:
 		print("watcher: seeing %s" % _watcher.seeing)
 		root.get_texture().get_image().save_png("res://renders/watcher_1.png")
@@ -114,8 +117,8 @@ func _process(_d: float) -> bool:
 		_watcher.global_position = Vector3(0, -0.1, -34)
 		_watcher.presence = 1.0
 		_watcher.set("_move_in", 9999.0)
-		var from := Vector3(16, 3.5, -34) if _n < 380 else Vector3(11, 3.5, -23)
-		_cam.look_at_from_position(from, Vector3(0, 4.3, -34))
+		var from := Vector3(30, 5.0, -34) if _n < 380 else Vector3(20, 5.0, -14)
+		_cam.look_at_from_position(from, Vector3(0, 8.5, -34))
 	if _n == 378:
 		root.get_texture().get_image().save_png("res://renders/watcher_3_side.png")
 	if _n == 400:

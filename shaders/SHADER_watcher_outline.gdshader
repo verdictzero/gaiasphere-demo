@@ -6,17 +6,18 @@
 shader_type spatial;
 render_mode unshaded, cull_front, blend_mix, depth_draw_never;
 
+#include "res://shaders/SHADER_watcher_cubes.gdshaderinc"
+
 // The line's width, metres; its colour searching and seen.
 uniform float width = 0.055;
 uniform vec3 line_color : source_color = vec3(0.75, 0.95, 1.0);
 uniform vec3 seen_color : source_color = vec3(1.0, 0.1, 0.06);
-uniform float fury = 0.0;
 
 void vertex() {
-	// (Out from the cube's middle by the same distance on every side, whatever
-	// the instance's scale: a box's corners stay closed.)
-	vec3 scale = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
-	VERTEX += sign(VERTEX) * width / scale;
+	// (Out from the cube by the same distance on every side, whatever its
+	// size: a box's corners stay closed.)
+	vec4 look;
+	VERTEX = watcher_cube(VERTEX, INSTANCE_CUSTOM, width, look);
 }
 
 void fragment() {

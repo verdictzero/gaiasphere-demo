@@ -6,7 +6,7 @@ extends Node3D
 #
 # WHAT IT IS cannot be made out, and that is the point of it: a MONOLITH (the
 # user: "obelisk = 2001 obelisk, not washington monument"), an upright slab one
-# deep to four wide and some fourteen tall (8.5 m), BUILT OF
+# deep to four wide and some fourteen tall (17 m: the user, "2x bigger"), BUILT OF
 # CUBES THAT BEND THE LIGHT: each a block of something clear, the world seen
 # through it coarse and thrown a long way off true and swimming
 # (SHADER_watcher_mass). Its shape is STILL (the user: "stabilize obelisk
@@ -16,7 +16,9 @@ extends Node3D
 # EYE: drawn, black, in a pale line: an almond with a ring and a dot
 # (SHADER_watcher_eye), on a plane on the front of it; the slab turns to look.
 #
-# AT NIGHT IT COMES UP out of the ground somewhere `stands_off` metres from the
+# AT NIGHT IT IS THERE, all at once out of the noise of its own cubes (it does
+# not rise out of the ground: the user, "don't make them sink into the
+# ground"), somewhere `stands_off` metres from the
 # player, and from its eye it throws A SEARCHLIGHT, a hard narrow beam, which it
 # sweeps over the ground round where it thinks you are. It does not know where
 # you are: the beam wanders, and comes nearer the longer it has looked. If the
@@ -30,10 +32,13 @@ extends Node3D
 #
 # IT IS NOT TO BE WALKED UP TO: come within `shy` metres and it is not there,
 # and is somewhere else. Now and then it moves of itself. With the first light
-# it goes back into the ground.
+# it is gone, as it came.
 
 ## How far up it the eye is: a little under the middle of its upper third.
 const EYE_UP := 0.79
+## How far its foot is set into the ground, metres: enough that no gap shows
+## under it on a slope, and no more.
+const IN_GROUND := 0.25
 
 ## Every one of them there is (the turrets ask: SCRIPT_power.gd).
 const GROUP := &"watchers"
@@ -60,23 +65,25 @@ var post := Vector3.ZERO
 var post_dry := false
 ## How tall it stands, how wide and how deep, metres. (Taller than the nine to
 ## four to one it began as: the user, "taller".)
-@export var tall := 8.5
-@export var wide := 2.4
-@export var deep := 0.6
-## How many cubes its body is made of.
-@export var cubes := 520
+@export var tall := 17.0
+@export var wide := 4.8
+@export var deep := 1.2
+## How many cubes its body is made of (a little over half as many on a phone).
+@export var cubes := 3200
 ## ITS SHAPE IS NEVER STILL (the user: "i need the watcher's geometry to be
 ## violently animated, random cubes spawning in and out of existence making up
-## the outline of the obelisk"). The slab inside is `core` of its width and
-## depth, so its edge is not the slab's but the cubes'; every cube is somewhere
-## else, another size, after `churn` seconds (least, most), and `gone` of the
-## time is not there at all. Faster still while it has seen you.
-@export var churn := Vector2(0.04, 0.45)
+## the outline of the obelisk"; and then "smaller blocks ... block change
+## frequency increased like 7x, a wall of noise"). Every cube is somewhere
+## else, another size (`block` metres: least, most), `changes` times a second,
+## and `gone` of the time is not there at all. Twice as fast while it has seen
+## you. All of it is done on the card (SHADER_watcher_cubes.gdshaderinc): the
+## script only says how many cubes there are.
+@export var changes := 28.0
+@export var block := Vector2(0.05, 0.3)
 @export_range(0.0, 0.9) var gone := 0.3
-@export_range(0.3, 1.0) var core := 0.7
 ## How far from the player it comes up (least, most), and how near it lets them.
-@export var stands_off := Vector2(38.0, 75.0)
-@export var shy := 11.0
+@export var stands_off := Vector2(45.0, 85.0)
+@export var shy := 14.0
 ## IT IS ABOUT ONLY AT NIGHT: while the sun stands lower than this (the height
 ## of its direction, -1 straight down to 1 overhead; -0.12 is some seven degrees
 ## under the horizon, past dusk). `always` is for a test with no sky.
@@ -126,7 +133,6 @@ var _world: Node
 var _water: Node
 var _body: MultiMeshInstance3D
 var _cubes: MultiMesh
-var _due := PackedFloat32Array()     # seconds until each cube is thrown again
 var _mass: ShaderMaterial
 var _line: ShaderMaterial
 var _eye: MeshInstance3D
@@ -174,9 +180,10 @@ func _ready() -> void:
 	_cubes.transform_format = MultiMesh.TRANSFORM_3D
 	_cubes.use_custom_data = true
 	_cubes.mesh = BoxMesh.new()
+	if OS.has_feature("mobile"):
+		cubes = int(float(cubes) * 0.55)
 	_cubes.instance_count = cubes
 	_cubes.custom_aabb = AABB(Vector3(-wide * 3.0, -1.0, -wide * 3.0), Vector3(wide * 6.0, tall + 2.0, wide * 6.0))
-	_due.resize(cubes)
 	_body = MultiMeshInstance3D.new()
 	_body.multimesh = _cubes
 	_body.material_override = _mass
@@ -192,8 +199,16 @@ func _ready() -> void:
 	around.material_override = _line
 	around.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_body.add_child(around)
+	# (Each cube's four numbers, its own for good: the card does the rest. The
+	# first is the slab inside, marked by a number over 1.)
 	for i in cubes:
-		_throw(i)
+		_cubes.set_instance_transform(i, Transform3D.IDENTITY)
+		_cubes.set_instance_custom_data(i, Color(_rng.randf(), _rng.randf(), _rng.randf(), _rng.randf()) if i > 0 else Color(2.0, 0.5, _rng.randf(), 1.0))
+	for mat: ShaderMaterial in [_mass, _line]:
+		mat.set_shader_parameter(&"slab", Vector3(wide, tall, deep))
+		mat.set_shader_parameter(&"rate", changes)
+		mat.set_shader_parameter(&"gone", gone)
+		mat.set_shader_parameter(&"block", block)
 	_eye_mat = ShaderMaterial.new()
 	_eye_mat.shader = load("res://shaders/SHADER_watcher_eye.gdshader")
 	_eye_mat.render_priority = 8
@@ -313,54 +328,6 @@ func _cookie() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-## One cube set ON THE SLAB'S SURFACE, on the grid: most of it sunk in, a little
-## of it standing out, which is what makes the mass lumpy and vague. (The first
-## cube is the slab itself, whole, so that nothing shows between the others.)
-## Each stays where it is put for a long while: THE OUTLINE IS STILL.
-func _throw(i: int) -> void:
-	var up := tall * presence
-	if i == 0:
-		_cubes.set_instance_transform(0, Transform3D(Basis().scaled(Vector3(wide * core, maxf(up * 0.97, 0.01), deep * core)), Vector3(0, up * 0.485, 0)))
-		_cubes.set_instance_custom_data(0, Color(0.5, 0.5, _rng.randf(), 1.0))
-		_due[0] = 0.25 if presence < 1.0 else 1e9
-		return
-	# NO TWO ALIKE: each block its own width, height and depth (a cube, a plate,
-	# a bar, a sliver), standing its own distance out of the face it is on (a
-	# skin of it, or most of it), set anywhere and not on a grid.
-	var v := deep / 1.5
-	var quick := 0.5 if seeing else 1.0
-	# (Not there, this time: gone for a moment, then somewhere else.)
-	if presence >= 1.0 and _rng.randf() < gone:
-		_cubes.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * 0.0001), Vector3(0, up * 0.5, 0)))
-		_due[i] = _rng.randf_range(churn.x, churn.y * 0.5) * quick
-		return
-	# (SMALL AND CLOSE: the user, "tighter and smaller cubes". From a chip four
-	# centimetres through to a block of half a metre, spread evenly over that
-	# range by ratio, each of its three measures up to half as much again or a
-	# third less; and none standing far out of the slab.)
-	var base := v * exp(_rng.randf_range(log(0.15), log(2.0)))
-	var size := Vector3(base * exp(_rng.randf_range(-0.4, 0.4)), base * exp(_rng.randf_range(-0.4, 0.4)), base * exp(_rng.randf_range(-0.4, 0.4)))
-	size.x = minf(size.x, wide * 0.85)
-	size.y = minf(size.y, tall * 0.45)
-	size.z = minf(size.z, deep * 1.5)
-	var half := Vector3(wide * 0.5, 0.0, deep * 0.5)
-	var at := Vector3(_rng.randf_range(-half.x, half.x), _rng.randf_range(0.0, up), _rng.randf_range(-half.z, half.z))
-	var proud := _rng.randf_range(0.1, 0.75)                  # the share of it that stands out
-	match _rng.randi() % 8:
-		0, 1, 2, 3, 4:
-			at.z = (half.z - size.z * 0.5 + size.z * proud) * (1.0 if _rng.randf() < 0.5 else -1.0)      # a broad face
-		5, 6:
-			at.x = (half.x - size.x * 0.5 + size.x * proud) * (1.0 if _rng.randf() < 0.5 else -1.0)      # an edge
-		7:
-			at.y = up - size.y * 0.5 + size.y * proud * 0.6                                             # the top
-	at.x = clampf(at.x, -half.x - size.x * 0.5, half.x + size.x * 0.5)
-	at.y = clampf(at.y, size.y * 0.5, maxf(up + size.y * 0.3, size.y * 0.5))
-	_cubes.set_instance_transform(i, Transform3D(Basis().scaled(size), at))
-	_cubes.set_instance_custom_data(i, Color(_rng.randf(), _rng.randf(), _rng.randf(), _rng.randf()))
-	# (While it is coming up out of the ground they are set again as it rises.)
-	_due[i] = 0.25 if presence < 1.0 else _rng.randf_range(churn.x, churn.y) * quick
-
-
 func _ground(at: Vector3) -> float:
 	if _world != null and _world.has_method(&"height_at"):
 		return float(_world.call(&"height_at", at, at.y))
@@ -389,7 +356,7 @@ func _move() -> void:
 			continue                  # (off the island)
 		if under_water(_water, Vector3(at.x, y, at.z)):
 			continue                  # (NOT IN THE WATER: the mere, a river)
-		global_position = Vector3(at.x, y - tall * 0.03, at.z)
+		global_position = Vector3(at.x, y - IN_GROUND, at.z)
 		_placed = true
 		break
 	_move_in = _rng.randf_range(moves_every.x, moves_every.y)
@@ -445,18 +412,18 @@ func _process(delta: float) -> void:
 	var here := _explorer.global_position if _explorer != null else Vector3.ZERO
 	if patrol:
 		# IN THE LINE: there while its place is dry ground and the player is not
-		# on top of it (it is still not to be walked up to: it goes into the
-		# ground, and comes up again when they have gone, or further on). It goes
-		# with its place; sinking, it sinks where it stood.
+		# on top of it (it is still not to be walked up to: it is gone, and is
+		# there again when they have gone, or further on). It goes with its
+		# place; going, it goes where it stood.
 		if not post_dry or Vector2(here.x - post.x, here.z - post.z).length() < shy:
 			wanted = 0.0
 		# (Its place has gone somewhere else, the line having taken its next
-		# lanes: it does not fly there. It goes into the ground and comes up there.)
+		# lanes: it does not fly there. It goes, and is there.)
 		if presence > 0.0 and Vector2(global_position.x - post.x, global_position.z - post.z).length() > 6.0:
 			wanted = 0.0
 		if wanted > 0.0:
 			var fresh := presence <= 0.0
-			global_position = post - Vector3(0, tall * 0.03, 0)
+			global_position = post - Vector3(0, IN_GROUND, 0)
 			_placed = true
 			if fresh:
 				_spot = global_position + Basis(Vector3.UP, _yaw) * Vector3(0, 0, scan_reach.x + 6.0)
@@ -480,7 +447,7 @@ func _process(delta: float) -> void:
 		var away := Vector2(here.x - global_position.x, here.z - global_position.z).length()
 		if away < shy or away > stands_off.y * 2.2 or (_move_in <= 0.0 and not seeing):
 			_move()
-			presence = minf(presence, 0.15)           # (and comes up again where it now is)
+			presence = minf(presence, 0.15)           # (and gathers again where it now is)
 	# THE SEARCH: the spot is swept toward a place near the player (in the line:
 	# a place round ITSELF, anywhere), and when it gets there another is chosen;
 	# nearer, the longer it has looked.
@@ -751,16 +718,10 @@ func _show() -> void:
 		return
 	var fury := 1.0 if seeing else 0.0
 	_show_ray()
-	_mass.set_shader_parameter(&"fury", fury)
-	_line.set_shader_parameter(&"fury", fury)
-	# The cubes whose time is up are somewhere else.
+	for mat: ShaderMaterial in [_mass, _line]:
+		mat.set_shader_parameter(&"fury", fury)
+		mat.set_shader_parameter(&"presence", presence)
 	var dt := get_process_delta_time()
-	for i in cubes:
-		_due[i] -= dt
-		if presence < 1.0:
-			_due[i] = minf(_due[i], 0.25)         # (rising or sinking: kept to its height)
-		if _due[i] <= 0.0:
-			_throw(i)
 	# THE SLAB TURNS TO LOOK: its broad face, the one the eye is on, is brought
 	# round toward where its beam falls, at a turning thing's pace and no faster.
 	# It does not turn to face whoever looks at it: walk round it and its edge
@@ -771,7 +732,7 @@ func _show() -> void:
 	_body.global_basis = Basis(Vector3.UP, _yaw)
 	# THE EYE IS ON THE FRONT OF IT, on a plane of its own just clear of the
 	# cubes: fixed there, not turned to the viewer; from behind it is not seen.
-	_eye.position = Vector3(0, tall * EYE_UP * presence, deep * 0.5 + 0.36)
+	_eye.position = Vector3(0, tall * EYE_UP, deep * 0.5 + 0.36)
 	var eye := _eye.global_position
 	var aim := (_spot - eye).normalized()
 	var flat := _eye.global_basis.inverse() * aim
