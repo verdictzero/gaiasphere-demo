@@ -85,10 +85,10 @@ func _process(_d: float) -> bool:
 			# (Where it has a clear line to them.)
 			var world2 := _scene.get_node("GaiaSphere")
 			for k in 24:
-				var at := explorer.global_position + Vector3(cos(float(k) * 0.26), 0.0, sin(float(k) * 0.26)) * 22.0
+				var at: Vector3 = explorer.global_position + Vector3(cos(float(k) * 0.26), 0.0, sin(float(k) * 0.26)) * 22.0
 				at.y = float(world2.call(&"height_at", at, at.y))
 				w.global_position = at
-				var eye := at + Vector3(0, w.tall * Watcher.EYE_UP, 0)
+				var eye: Vector3 = at + Vector3(0, w.tall * Watcher.EYE_UP, 0)
 				if w.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, explorer.global_position + Vector3(0, 1.0, 0))).is_empty():
 					break
 			w.presence = 1.0
