@@ -527,6 +527,8 @@ func strike(from: Vector3, dir: Vector3, far := 3.2) -> bool:
 	slots.erase(String(node.get_meta(&"build_key")))
 	if _bag != null:
 		_bag.add(String(node.get_meta(&"build_item")), 1)
+	# (Taken down again, it is no longer something to look at.)
+	Watchers.conceal(Watchers.BUILT)
 	node.queue_free()
 	return true
 

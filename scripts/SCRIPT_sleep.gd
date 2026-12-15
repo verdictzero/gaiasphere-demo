@@ -257,6 +257,7 @@ var shelter_override: Variant = null
 var shelter := 0.0
 var _bed_at := Vector3.ZERO
 var _measure_in := 0.0
+var _slept_here := false
 
 
 static func _built(thing: Variant) -> bool:
@@ -319,6 +320,7 @@ func lie_down(bed: Variant = null) -> bool:
 		return false
 	state = LYING
 	_nod = 0.0
+	_slept_here = false
 	# (The shelter is the bed's: where it was set down, not where you stood.)
 	_bed_at = bed if bed is Vector3 else _explorer.global_position
 	shelter = shelter_at(_bed_at)
@@ -338,6 +340,11 @@ func get_up() -> void:
 	_wake_body()
 	state = UP
 	_vitals.hidden = 0.0
+	# HABIT: where you have slept is a mark (SCRIPT_watchers.gd's SLEPT), the
+	# less of one the better shut in. The same bed every night gets hot.
+	if _slept_here:
+		_slept_here = false
+		Watchers.disturb(Watchers.SLEPT * (1.0 - 0.5 * shelter), _bed_at)
 	_explorer.set("asleep", false)
 	_eyes(float(_explorer.get("eye_height")) if _explorer.get("eye_height") != null else 1.6)
 	got_up.emit()
@@ -401,7 +408,7 @@ func _process(delta: float) -> void:
 		if bed != null:
 			if _told <= 0.0:
 				var why := cannot()
-				_words.text = "BEDROLL  (%s)   ·   %s   ·   right click: roll it up" % [shelter_words(shelter_at(bed.global_position - Vector3(0, 0.36, 0))), "click: sleep" if why == "" else why.to_lower()]
+				_words.text = "BEDROLL  (%s)   ·   %s   ·   right click: roll it up" % [Delusions.say(shelter_words(shelter_at(bed.global_position - Vector3(0, 0.36, 0))), ["indoors", "sheltered", "in the open"], 11), "click: sleep" if why == "" else why.to_lower()]
 				_words.visible = true
 			if InputMap.has_action(&"wv_charge") and Input.is_action_just_pressed(&"wv_charge"):
 				beds.erase(bed)
@@ -459,6 +466,7 @@ func step(delta: float) -> void:
 		if _nod >= nod_time():
 			state = ASLEEP
 			_slept = 0.0
+			_slept_here = true
 			_vitals.asleep = true
 			Engine.time_scale = speed
 			_say("ASLEEP", 2.0)

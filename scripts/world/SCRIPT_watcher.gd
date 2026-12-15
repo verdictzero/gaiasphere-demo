@@ -58,6 +58,10 @@ signal lost_player
 ## light then searches the ground round ITSELF, `scan_reach` metres out (least,
 ## most): it does not know where you are.
 @export var patrol := false
+## A THING SEEN THAT IS NOT THERE (SCRIPT_delusions.gd): it looks as the
+## Watcher does and stands where it is put, and sees nothing, harms nothing,
+## and is not one of the Watchers to anything that counts them.
+var phantom := false
 @export var shadows_within := 170.0
 @export var scan_reach := Vector2(12.0, 62.0)
 ## From how far off its light is drawn to a player at the worst of their
@@ -172,7 +176,8 @@ func _ready() -> void:
 	_water = get_node_or_null(water_path)
 	_rng.randomize()
 	add_to_group(Prewarm.GROUP)
-	add_to_group(GROUP)
+	if not phantom:
+		add_to_group(GROUP)
 	_mass = ShaderMaterial.new()
 	_mass.shader = load("res://shaders/SHADER_watcher_mass.gdshader")
 	# THE BODY: a cloud of cubes on a grid, thrown about (`_throw`).
@@ -413,7 +418,7 @@ func _sees() -> bool:
 		return false
 	# IT DOES NOT SEE A SLEEPER (the user: "the watcher can only detect you
 	# when you're awake"): its light goes over them and on.
-	if sleeper():
+	if sleeper() or phantom:
 		return false
 	var eye := eye_at()
 	var chest := _explorer.global_position + Vector3(0, 1.0, 0)
@@ -466,7 +471,7 @@ func _process(delta: float) -> void:
 		_move()
 		_looked = 0.0
 	# (Driven off, it goes four times as fast as it came.)
-	presence = move_toward(presence, wanted if _placed else 0.0, delta / (1.0 if _away > 0.0 else 4.0))
+	presence = move_toward(presence, wanted if _placed else 0.0, delta / (1.0 if _away > 0.0 or phantom else 4.0))
 	if presence <= 0.0:
 		if seeing:
 			seeing = false

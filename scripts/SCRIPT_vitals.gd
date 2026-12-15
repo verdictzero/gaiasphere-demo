@@ -627,7 +627,7 @@ func _draw_view() -> void:
 	_view.draw_string(_font, wet_at, "WATER", HORIZONTAL_ALIGNMENT_LEFT, -1, int(16.0 * k), Color(INK.r, INK.g, INK.b, 0.85))
 	# THE MIND: a row over those: fatigue on the left, psychosis on the right.
 	for side in 2:
-		var much: float = [fatigue, psychosis][side]
+		var much: float = Delusions.warp([fatigue, psychosis][side], 4 + side)
 		var mind := Rect2(Vector2(left + (wide + gap) * 2.0 * float(side), top - 80.0 * k), Vector2(wide, 16.0 * k))
 		_box(mind, PANEL, 8.0 * k, EDGE, 1.5 * k)
 		var mind_in := mind.grow(-3.0 * k)
@@ -655,7 +655,8 @@ func _draw_view() -> void:
 		_view.draw_string(_font, jet_at + Vector2(1, 1) * k, "BOOST", HORIZONTAL_ALIGNMENT_LEFT, -1, int(16.0 * k), Color(0, 0, 0, 0.6))
 		_view.draw_string(_font, jet_at, "BOOST", HORIZONTAL_ALIGNMENT_LEFT, -1, int(16.0 * k), Color(INK.r, INK.g, INK.b, 0.85))
 	for side in 3:
-		var value: float = [health, hunger, stamina][side]
+		# (A disturbed mind does not read its own body right: SCRIPT_delusions.gd.)
+		var value: float = Delusions.warp([health, hunger, stamina][side], side)
 		var colour: Color = [BLOOD, FOOD, WIND][side]
 		var r := Rect2(Vector2(left + (wide + gap) * float(side), top), Vector2(wide, 16.0 * k))
 		_box(r, PANEL, 8.0 * k, EDGE, 1.5 * k)

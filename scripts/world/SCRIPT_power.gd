@@ -1130,6 +1130,16 @@ func _pole_fit(dev: Dev) -> void:
 ## shadow coordinated with the emission channel"): one level, 0..1, toward lit
 ## while power reaches it, and both read off it. Coming on, it catches with a
 ## flicker or two, as a lamp does.
+## Where every light pole that is lit stands (SCRIPT_stealth.gd: a light at
+## night is a comfort, and is seen).
+func lit_poles() -> Array:
+	var out := []
+	for dev: Dev in devices:
+		if dev.kind == "univ_pole" and dev.state == "lit" and is_instance_valid(dev.node):
+			out.append(dev.node.global_position)
+	return out
+
+
 func _pole(dev: Dev, delta: float) -> void:
 	var want := 1.0 if dev.state == "lit" else 0.0
 	var level := float(dev.gun.get("level", 0.0))
