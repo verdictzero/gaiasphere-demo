@@ -199,6 +199,12 @@ func _aimed() -> Node3D:
 	return bed_on(cam.global_position, -cam.global_basis.z) if cam != null else null
 
 
+## Would the use button do something here? (SCRIPT_building.gd asks, so as not
+## to build over what is being used.)
+func can_use(from: Vector3, dir: Vector3) -> bool:
+	return state == UP and bed_on(from, dir) != null
+
+
 ## THE USE BUTTON (SCRIPT_sword_play.gd asks everything in "usable"): on a
 ## bedroll, lie down by it.
 func try_use(from: Vector3, dir: Vector3) -> bool:

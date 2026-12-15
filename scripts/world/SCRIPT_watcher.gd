@@ -64,6 +64,9 @@ signal lost_player
 ## psychosis, metres (`scrutiny`).
 @export var drawn_from := 260.0
 var post := Vector3.ZERO
+## Asked, with where it stands, for a place its light is drawn to (a Vector3)
+## or nothing: its round's `hot_spot` (SCRIPT_watchers.gd).
+var draws := Callable()
 var post_dry := false
 ## How tall it stands, how wide and how deep, metres. (Taller than the nine to
 ## four to one it began as: the user, "taller".)
@@ -487,6 +490,12 @@ func _process(delta: float) -> void:
 		var a := _rng.randf() * TAU
 		if patrol:
 			_goal = global_position + Vector3(cos(a), 0.0, sin(a)) * lerpf(scan_reach.x, scan_reach.y, sqrt(_rng.randf()))
+			# WHAT HAS BEEN CHANGED DRAWS ITS LIGHT (SCRIPT_watchers.gd's
+			# `hot_spot`: building, felling, quarrying near where it passes).
+			if draws.is_valid():
+				var hot: Variant = draws.call(global_position)
+				if hot is Vector3:
+					_goal = (hot as Vector3) + Vector3(cos(a), 0.0, sin(a)) * 14.0 * sqrt(_rng.randf())
 			# SCRUTINY: a disturbed mind draws its light. The more so, the
 			# further off it is drawn from (`drawn_from` metres at the worst),
 			# the oftener, and the nearer the player it looks.

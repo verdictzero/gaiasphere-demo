@@ -725,6 +725,9 @@ func save_game() -> bool:
 	var crystals := root.get_node_or_null(^"Gazebotanium")
 	if crystals != null:
 		data["gazebotanium"] = crystals.call(&"saved")
+	var round := root.get_node_or_null(^"Watchers")
+	if round != null and round.has_method(&"saved"):
+		data["watchers"] = round.call(&"saved")
 	var flora := root.get_node_or_null(^"Flora")
 	if flora != null:
 		data["taken"] = (flora.get("taken") as Array).duplicate(true)
@@ -772,6 +775,9 @@ func load_game() -> bool:
 	var crystals := root.get_node_or_null(^"Gazebotanium")
 	if crystals != null:
 		crystals.call(&"restore", data.get("gazebotanium", {}))
+	var round := root.get_node_or_null(^"Watchers")
+	if round != null and round.has_method(&"restore"):
+		round.call(&"restore", data.get("watchers", {}))
 	if truck != null and data.has("truck") and truck.get("body") != null:
 		var body := truck.get("body") as RigidBody3D
 		body.global_transform = data["truck"]

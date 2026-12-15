@@ -316,6 +316,7 @@ func strike(from: Vector3, dir: Vector3) -> bool:
 	# THE LAST BLOW: it breaks up, and all of it goes, the rock it grew on too.
 	var key: Vector3i = entry["key"]
 	mined[key] = today()
+	Watchers.disturb(Watchers.MINED)
 	(entry["node"] as Node).queue_free()
 	(_live[Vector2i(key.x, key.y)] as Array).erase(entry)
 	if mining != null:

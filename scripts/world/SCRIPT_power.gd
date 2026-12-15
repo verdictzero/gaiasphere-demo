@@ -3079,6 +3079,7 @@ func _place() -> void:
 		return
 	if Vitals.debug or _bag.take_selected():
 		set_down(item, _plan["at"])
+		Watchers.disturb(Watchers.BUILT)
 
 
 ## Where a part would go: {} if nowhere, else "at" and "free".

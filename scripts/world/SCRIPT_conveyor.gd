@@ -909,6 +909,7 @@ func _build_part(item: String, from: Vector3, dir: Vector3, click: bool) -> void
 		_hint.text = "NOT HERE: IT WANTS LEVEL GROUND, CLEAR OF OTHER MACHINES"
 	elif click and (Vitals.debug or _bag.take_selected()):
 		set_down(kind, _plan["at"])
+		Watchers.disturb(Watchers.BUILT)
 
 
 ## A machine set down by hand: `add_part`, and the ground cleared under it.

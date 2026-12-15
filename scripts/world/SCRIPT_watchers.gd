@@ -21,6 +21,12 @@ extends Node
 # the island's edge) it is gone, and is there again when its place is on dry
 # ground (Watcher.under_water).
 #
+# IT PAYS MORE ATTENTION WHERE THE ISLAND HAS BEEN CHANGED (the user: "have
+# the watcher pay more attention to areas of the map that have changed through
+# construction and tree felling, making the player have to strategically
+# decide where and when to fell trees, build stuff etc, building attracting
+# more attention than felling trees and mining rocks"). See ATTENTION, below.
+#
 # WHILE IT HAS SEEN THE PLAYER IT STANDS: it does not go on past what it has
 # found. (A night spent hunting is a night it does not finish its round.)
 
@@ -61,6 +67,7 @@ var _was_night := false
 
 
 func _ready() -> void:
+	_the = self
 	_world = get_node_or_null(world_path)
 	_water = get_node_or_null(water_path)
 	_enviro = get_node_or_null(enviro_path)
@@ -69,6 +76,7 @@ func _ready() -> void:
 		w.name = "Watcher%d" % (i + 1)
 		w.patrol = true
 		w.scan_reach = scan_reach
+		w.draws = hot_spot
 		w.explorer_path = explorer_path
 		w.world_path = world_path
 		w.water_path = water_path
@@ -90,6 +98,157 @@ func _ready() -> void:
 	begin()
 	print("[watchers] %d, over %d lanes %d m apart: %.1f km of them in a night of %.1f minutes, at %.1f m/s" % [
 			count, _bands, int(spacing), round_length() / 1000.0, night_seconds() / 60.0, pace])
+
+
+# ------------------------------------------------------------ ATTENTION
+#
+# Everything the player does to the island leaves A MARK where they did it:
+#
+#   a piece built, a machine or a belt set down    BUILT   (3)
+#   a tree felled                                  FELLED  (1)
+#   a rock quarried, a crystal mined               MINED   (1)
+#
+# Marks are kept as HEAT on a grid of `CELL`-metre squares, and COOL: half of
+# what is there is gone every `cools_days` days of the game's clock. So a
+# cabin put up yesterday is hot, and one put up a fortnight ago is not; a few
+# trees taken here and there are nothing, and a clearing cut in an afternoon
+# is something.
+#
+# WHAT HEAT DOES, as the Watcher's round brings it near:
+#   IT LINGERS: it goes slower past hot ground (`lingering`: down to
+#     `slowest` of its pace), and so is longer where the work was done.
+#   ITS LIGHT IS DRAWN THERE: of the places it looks, the more are on the hot
+#     squares within `drawn_within` metres the hotter they are (`hot_spot`).
+#
+# (Going slower, it may not finish its round by dawn: it has found something
+# to look at.)
+
+const BUILT := 3.0
+const FELLED := 1.0
+const MINED := 1.0
+const CELL := 40.0
+
+## Days for half the heat to go.
+@export var cools_days := 3.0
+## From how far its light is drawn to hot ground, and how near it lingers, metres.
+@export var drawn_within := 170.0
+@export var lingers_within := 110.0
+## How much heat near it halves its pace, and the slowest it goes, as a share.
+@export var heat_to_halve := 12.0
+@export_range(0.05, 1.0) var slowest := 0.3
+## How much heat in reach makes half its looks go to it.
+@export var heat_to_draw := 6.0
+
+## Heat by square of the island (the field's frame, CELL metres a square).
+var heat := {}
+var _cool_in := 0.0
+static var _the: Watchers
+
+
+## SOMETHING DONE TO THE ISLAND, `weight` of it (BUILT, FELLED, MINED), at
+## `at` in the world, or where the player stands. Anything may call this.
+static func disturb(weight: float, at: Variant = null) -> void:
+	if _the == null or not is_instance_valid(_the):
+		return
+	var where: Variant = at
+	if not (where is Vector3):
+		var explorer := _the.get_node_or_null(_the.explorer_path) as Node3D
+		if explorer == null:
+			return
+		where = explorer.global_position
+	_the.mark(_the.field_of(where), weight)
+
+
+## A place in the world, in the field's frame (flat).
+func field_of(at: Vector3) -> Vector2:
+	var off: Vector3 = _world.call(&"origin_offset") if _world != null and _world.has_method(&"origin_offset") else Vector3.ZERO
+	return Vector2(at.x + off.x, at.z + off.z)
+
+
+func mark(at: Vector2, weight: float) -> void:
+	var sq := Vector2i(int(floor(at.x / CELL)), int(floor(at.y / CELL)))
+	heat[sq] = float(heat.get(sq, 0.0)) + weight
+
+
+## The heat within `reach` metres of `at` (the field's frame), nearer counting more.
+func heat_near(at: Vector2, reach: float) -> float:
+	var total := 0.0
+	for sq: Vector2i in heat:
+		var far := ((Vector2(sq) + Vector2(0.5, 0.5)) * CELL).distance_to(at)
+		if far < reach:
+			total += float(heat[sq]) * (1.0 - far / reach)
+	return total
+
+
+## Where the Watcher is on its round, in the field's frame.
+func _where() -> Vector2:
+	return _middle + Vector2(_lane(band, 0), front)
+
+
+## The share of its pace it goes at here: slower past hot ground.
+func lingering() -> float:
+	if heat.is_empty():
+		return 1.0
+	return maxf(1.0 / (1.0 + heat_near(_where(), lingers_within) / maxf(heat_to_halve, 0.01)), slowest)
+
+
+## A hot place for the Watcher standing at `from` (in the world) to look at,
+## or nothing: the hotter the ground in reach the oftener there is one, and
+## the hotter a square the oftener it is the one.
+func hot_spot(from: Vector3) -> Variant:
+	if heat.is_empty():
+		return null
+	var at := field_of(from)
+	var near := []
+	var total := 0.0
+	for sq: Vector2i in heat:
+		var mid := (Vector2(sq) + Vector2(0.5, 0.5)) * CELL
+		if mid.distance_to(at) < drawn_within:
+			near.append([mid, float(heat[sq])])
+			total += float(heat[sq])
+	if total <= 0.0 or randf() > total / (total + heat_to_draw):
+		return null
+	var pick := randf() * total
+	for entry: Array in near:
+		pick -= float(entry[1])
+		if pick <= 0.0:
+			var mid: Vector2 = entry[0] + Vector2(randf() - 0.5, randf() - 0.5) * CELL
+			var off: Vector3 = _world.call(&"origin_offset") if _world != null and _world.has_method(&"origin_offset") else Vector3.ZERO
+			var spot := Vector3(mid.x - off.x, 0.0, mid.y - off.z)
+			if _world != null and _world.has_method(&"height_at"):
+				spot.y = float(_world.call(&"height_at", spot, 0.0))
+			return spot
+	return null
+
+
+## The heat going, `delta` seconds of it. (Every couple of seconds, all at once.)
+func _cool(delta: float) -> void:
+	_cool_in += delta
+	if _cool_in < 2.0 or heat.is_empty():
+		return
+	var day := float(_enviro.get("day_minutes")) * 60.0 if _enviro != null and _enviro.get("day_minutes") != null else 2160.0
+	var keep := pow(0.5, _cool_in / maxf(cools_days * day, 1.0))
+	_cool_in = 0.0
+	for sq: Vector2i in heat.keys():
+		heat[sq] = float(heat[sq]) * keep
+		if float(heat[sq]) < 0.05:
+			heat.erase(sq)
+
+
+## The heat, for the save; and put back.
+func saved() -> Dictionary:
+	var out := []
+	for sq: Vector2i in heat:
+		out.append([sq.x, sq.y, float(heat[sq])])
+	return {"heat": out}
+
+
+func restore(data: Variant) -> void:
+	heat.clear()
+	if data is Dictionary:
+		for entry: Variant in (data as Dictionary).get("heat", []):
+			if entry is Array and (entry as Array).size() >= 3:
+				heat[Vector2i(int(entry[0]), int(entry[1]))] = float(entry[2])
 
 
 ## How long the night is, seconds: the time the sun is lower than the Watcher
@@ -129,7 +288,7 @@ func begin() -> void:
 
 ## On along its lane for `delta` seconds; and at the lane's end, onto the next.
 func advance(delta: float) -> void:
-	front += heading * pace * delta
+	front += heading * pace * delta * lingering()
 	if absf(front) > _span(band) and front * heading > 0.0:
 		# (The last lane done before dawn: back over them the other way.)
 		if band + across < 0 or band + across >= _bands:
@@ -169,11 +328,13 @@ func _process(delta: float) -> void:
 	if night and not held:
 		advance(delta)
 	elif not night and not out:
+		_cool(delta)
 		return
 	# Its place: on the ground under its lane, if that is ground it can stand
 	# on. (Asked of the island every few frames: the ground does not change
 	# under it much in that time.)
 	_tick += 1
+	_cool(delta)
 	var off: Vector3 = _world.call(&"origin_offset")
 	for i in watchers.size():
 		var w := watchers[i]

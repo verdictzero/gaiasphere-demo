@@ -211,6 +211,7 @@ func _process(_delta: float) -> void:
 			return
 	if Vitals.debug or _bag.take_selected():          # (in debug mode a piece is not used up)
 		build(_plan)
+		Watchers.disturb(Watchers.BUILT)
 
 
 func _new_ghost(item: String) -> void:

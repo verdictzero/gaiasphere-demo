@@ -502,6 +502,7 @@ func _carved(sawn: Dictionary, toward: Vector3, depth: float, gape: float) -> Ar
 func _begin(tree: Dictionary) -> Dictionary:
 	var sawn := _pieces(int(tree["kind"]))
 	_flora.fell(tree)
+	Watchers.disturb(Watchers.FELLED)
 	var origin: Vector3 = tree["origin"]
 	var size := float(tree["size"])
 	var root := Node3D.new()

@@ -262,6 +262,7 @@ func strike(from: Vector3, dir: Vector3) -> bool:
 	# it sat, thrown a little outward from its middle.
 	_blows.erase(origin)
 	_flora.quarry(rock)
+	Watchers.disturb(Watchers.MINED)
 	var centre: Vector3 = rock["centre"]
 	var half := span * 0.5
 	_burst(centre, Vector3.UP, 60, 26, half * 0.7)
