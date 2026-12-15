@@ -223,7 +223,7 @@ func bearing(from: Vector3) -> Dictionary:
 	for w in watchers:
 		out = out or w.presence > 0.0
 	var to := _where() - field_of(from)
-	var mine := (field_of(from).x - _middle.x + _reach) / maxf(spacing, 1.0)
+	var mine := (field_of(from).x - _middle.x + spacing * float(_bands * maxi(count, 1)) * 0.5) / maxf(spacing, 1.0)
 	return {"out": out or _was_night, "metres": to.length(), "lanes": band - int(floor(mine)),
 			"way": Vector3(to.x, 0.0, to.y).normalized() if to.length() > 0.01 else Vector3.ZERO}
 var _cool_in := 0.0
@@ -417,7 +417,9 @@ func advance(delta: float) -> void:
 
 ## How far across the lanes (from the island's middle) lane `i` of band `b` lies.
 func _lane(b: int, i: int) -> float:
-	return -_reach + spacing * (0.5 + float(b * count + i))
+	# (The lanes are centred on the island: the outermost two are as far in from
+	# its rim as each other, and none lies off it.)
+	return -spacing * float(_bands * maxi(count, 1)) * 0.5 + spacing * (0.5 + float(b * count + i))
 
 
 ## How far along its lanes a band reaches either side of the middle: its
