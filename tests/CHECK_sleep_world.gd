@@ -52,7 +52,10 @@ func _process(_d: float) -> bool:
 			sleep.nods_off = Vector2(1.0, 1.0)
 			sleep.wakes_worst = 0.0
 			sleep.wakes_open = 0.0
-			_check("lies down", sleep.lie_down() and explorer.get("asleep") == true)
+			var why := sleep.cannot()
+			var lay := sleep.lie_down()
+			_check("lies down", lay and explorer.get("asleep") == true, "(cannot: '%s'; lay %s; state %d; flying %s swimming %s driving %s; body asleep %s)" % [
+					why, lay, sleep.state, explorer.get("flying"), explorer.get("swimming"), explorer.get("driving"), explorer.get("asleep")])
 			_step = 2
 			_n = 0
 		2:
@@ -76,7 +79,10 @@ func _process(_d: float) -> bool:
 				return false
 			_check("the watcher does not see a sleeper", not bool(w.call(&"_sees")))
 			vitals.asleep = false
-			_check("  and does see them awake", bool(w.call(&"_sees")))
+			var eye: Vector3 = w.eye_at()
+			var chest: Vector3 = explorer.global_position + Vector3(0, 1.0, 0)
+			var hit := w.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, chest))
+			_check("  and does see them awake", bool(w.call(&"_sees")), "(eye %s, chest %s, spot %s, in the way: %s)" % [eye, chest, w.get("_spot"), hit.get("collider", "nothing")])
 			vitals.asleep = true
 			_step = 4
 			_n = 0
