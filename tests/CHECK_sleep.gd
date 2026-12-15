@@ -103,6 +103,29 @@ func _process(_dt: float) -> bool:
 	v.psychosis = 10.0
 	_night(v, s)
 	_check("a night in the open adds psychosis", v.psychosis > 15.0, "(10 -> %.1f)" % v.psychosis)
+	# SHELTER: a bed in a building is slept in sooner, broken less, eases the
+	# mind, and hides the one lying in it.
+	v.psychosis = 60.0
+	s.shelter_override = 0.0
+	s.night_override = true
+	s.lie_down()
+	var open_nod := s.nod_time()
+	var open_wakes := s.wakes_a_night()
+	_check("in the open, lying, nothing hides you", v.hidden == 0.0)
+	s.get_up()
+	s.shelter_override = 1.0
+	s.lie_down()
+	_check("indoors sleep comes sooner", s.nod_time() < open_nod * 0.5, "(%.1f s against %.1f)" % [s.nod_time(), open_nod])
+	_check("  and is broken less", s.wakes_a_night() < open_wakes * 0.5, "(%.1f wakings a night against %.1f)" % [s.wakes_a_night(), open_wakes])
+	_check("  and lying there you are hidden", v.hidden > 0.7, "(%.2f)" % v.hidden)
+	s.get_up()
+	_check("  up, you are not", v.hidden == 0.0)
+	v.psychosis = 40.0
+	v.fatigue = 50.0
+	_night(v, s)
+	_check("a night indoors eases the mind", v.psychosis < 20.0, "(40 -> %.1f)" % v.psychosis)
+	s.shelter_override = null
+	_check("words for it", Sleep.shelter_words(1.0) == "indoors" and Sleep.shelter_words(0.5) == "sheltered" and Sleep.shelter_words(0.0) == "in the open")
 	# THE BEDROLL: set down, it is there to be looked at and used; not from
 	# too far, and not looking away.
 	root.add_child(s)

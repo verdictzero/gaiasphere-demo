@@ -29,7 +29,9 @@ extends CanvasLayer
 # It ends at first light. By day there is no sleeping unless you are tired
 # (fatigue past Vitals' `tired_at`), and then only until you are rested.
 #
-# TO BUILD ON THIS: a bed is a thing that calls `lie_down()` (and a real
+# A BED IN A BUILDING IS A BETTER BED (SHELTER, below).
+#
+# TO BUILD ON THIS: a bed is a thing that calls `lie_down(where)` (and a real
 # bedroll is a model in `set_down`); `woke` and
 # `slept` are there to hang sounds and sights on; `state` says which it is.
 
@@ -203,7 +205,7 @@ func try_use(from: Vector3, dir: Vector3) -> bool:
 	if state != UP or bed_on(from, dir) == null:
 		return false
 	_used_at = Engine.get_process_frames()
-	lie_down()
+	lie_down(bed_on(from, dir).global_position - Vector3(0, 0.36, 0))
 	return true
 
 
@@ -218,8 +220,76 @@ func is_night() -> bool:
 	return _vitals != null and _vitals.is_night()
 
 
-func _sheltered() -> bool:
-	return _vitals != null and _vitals.under_cover()
+# ------------------------------------------------------------ SHELTER
+#
+# IS THE BED IN A BUILDING? (The user: "identify if bedroll is inside a
+# structure or not, affecting sleep quality positively, lessening detection
+# chance".) `shelter_at` looks up from the bed and eight ways round it for
+# WHAT HAS BEEN BUILT (SCRIPT_building.gd's pieces: walls, roofs, floors):
+#
+#   a roof overhead           half of it
+#   walls round (of eight)    the other half, by how many ways are shut
+#
+# so 0 is the open, 0.5 a roof on posts or four walls and sky, 1 a shut room.
+# Rock overhead with no building (a cave, an overhang) is worth `cave_shelter`.
+#
+# WHAT IT DOES: sleep comes sooner (`nod_time`), is broken less (`wakes_a_night`:
+# the open's own wakings go, and the mind's are up to halved), eases the mind
+# instead of troubling it (Vitals.sleep); and LYING in it you are HIDDEN from
+# the Watcher by so much (Vitals' `hidden`, which SCRIPT_watcher.gd asks).
+
+@export var cave_shelter := 0.4
+## How far up a roof is looked for, and how far out a wall, metres.
+@export var roof_within := 8.0
+@export var wall_within := 6.0
+## The most a building hides a body lying in it from the Watcher.
+@export var hides := 0.8
+## For a test: a number says how sheltered everywhere is.
+var shelter_override: Variant = null
+## The shelter of where the player lies now (measured lying down, and again
+## every second: walls can be built and taken down).
+var shelter := 0.0
+var _bed_at := Vector3.ZERO
+var _measure_in := 0.0
+
+
+static func _built(thing: Variant) -> bool:
+	var n := thing as Node
+	for up in 4:
+		if n == null:
+			return false
+		if n is Building:
+			return true
+		n = n.get_parent()
+	return false
+
+
+## How shut in the place `at` is (a place on the ground), 0 to 1.
+func shelter_at(at: Vector3) -> float:
+	if shelter_override != null:
+		return float(shelter_override)
+	if _explorer == null or not _explorer.is_inside_tree():
+		return 0.0
+	var space := _explorer.get_world_3d().direct_space_state
+	var from := at + Vector3(0, 0.9, 0)
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3(0, roof_within, 0))
+	if _explorer is CollisionObject3D:
+		q.exclude = [(_explorer as CollisionObject3D).get_rid()]
+	var over := space.intersect_ray(q)
+	var roof := 1.0 if not over.is_empty() and _built(over["collider"]) else 0.0
+	var shut := 0
+	for k in 8:
+		q.to = from + Vector3(cos(float(k) * TAU / 8.0), 0.0, sin(float(k) * TAU / 8.0)) * wall_within
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty() and _built(hit["collider"]):
+			shut += 1
+	var built := roof * 0.5 + float(shut) / 8.0 * 0.5
+	return maxf(built, cave_shelter if not over.is_empty() and roof == 0.0 else 0.0)
+
+
+## In words, for the bedroll's tooltip.
+static func shelter_words(much: float) -> String:
+	return "indoors" if much >= 0.75 else ("sheltered" if much >= 0.35 else "in the open")
 
 
 ## Can sleep be had now? "" if so; if not, why not, in words for the screen.
@@ -234,7 +304,7 @@ func cannot() -> String:
 
 
 ## LIE DOWN (the bedroll does; a bed will). False, and words why, if it cannot be.
-func lie_down() -> bool:
+func lie_down(bed: Variant = null) -> bool:
 	if state != UP:
 		return false
 	var why := cannot()
@@ -243,6 +313,11 @@ func lie_down() -> bool:
 		return false
 	state = LYING
 	_nod = 0.0
+	# (The shelter is the bed's: where it was set down, not where you stood.)
+	_bed_at = bed if bed is Vector3 else _explorer.global_position
+	shelter = shelter_at(_bed_at)
+	_measure_in = 1.0
+	_vitals.hidden = shelter * hides
 	_by_day = not is_night()
 	_explorer.set("asleep", true)
 	_eyes(lying_eyes)
@@ -256,6 +331,7 @@ func get_up() -> void:
 		return
 	_wake_body()
 	state = UP
+	_vitals.hidden = 0.0
 	_explorer.set("asleep", false)
 	_eyes(float(_explorer.get("eye_height")) if _explorer.get("eye_height") != null else 1.6)
 	got_up.emit()
@@ -281,12 +357,12 @@ func _say(what: String, seconds: float) -> void:
 
 ## How long sleep takes to come now, seconds lying.
 func nod_time() -> float:
-	return lerpf(nods_off.x, nods_off.y, _vitals.scrutiny()) * (1.0 if _sheltered() else 1.5)
+	return lerpf(nods_off.x, nods_off.y, _vitals.scrutiny()) * lerpf(1.5, 0.6, shelter)
 
 
 ## Wakings to a whole night, as things stand.
 func wakes_a_night() -> float:
-	return wakes_worst * _vitals.scrutiny() + (0.0 if _sheltered() else wakes_open)
+	return wakes_worst * _vitals.scrutiny() * lerpf(1.0, 0.5, shelter) + wakes_open * (1.0 - shelter)
 
 
 func _watched() -> bool:
@@ -319,7 +395,7 @@ func _process(delta: float) -> void:
 		if bed != null:
 			if _told <= 0.0:
 				var why := cannot()
-				_words.text = "BEDROLL   ·   %s   ·   right click: roll it up" % ("click: sleep" if why == "" else why.to_lower())
+				_words.text = "BEDROLL  (%s)   ·   %s   ·   right click: roll it up" % [shelter_words(shelter_at(bed.global_position - Vector3(0, 0.36, 0))), "click: sleep" if why == "" else why.to_lower()]
 				_words.visible = true
 			if InputMap.has_action(&"wv_charge") and Input.is_action_just_pressed(&"wv_charge"):
 				beds.erase(bed)
@@ -342,6 +418,11 @@ func _process(delta: float) -> void:
 	if stirred or _vitals.health <= 0.0 or _explorer.get("arrived") == false:
 		get_up()
 		return
+	_measure_in -= real
+	if _measure_in <= 0.0:
+		_measure_in = 1.0
+		shelter = shelter_at(_bed_at)
+		_vitals.hidden = shelter * hides
 	step(delta)
 	_shut(0.94 if state == ASLEEP else 0.75 * smoothstep(0.3, 1.0, _nod / maxf(nod_time(), 0.1)), real)
 
@@ -380,7 +461,7 @@ func step(delta: float) -> void:
 	if state != ASLEEP:
 		return
 	_slept += delta
-	_vitals.sleep(delta / maxf(night_length, 1.0) * 8.0, _sheltered(), is_night())
+	_vitals.sleep(delta / maxf(night_length, 1.0) * 8.0, shelter, is_night())
 	# The end of it: first light; or, by day, rested.
 	if (not _by_day and not is_night()) or (_by_day and _vitals.fatigue <= 0.0):
 		_wake_body()

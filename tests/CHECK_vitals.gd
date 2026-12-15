@@ -85,7 +85,7 @@ func _process(_dt: float) -> bool:
 	m.hunger = 100.0
 	print("vitals: exhausted, stamina's ceiling is %.0f; comfort %.2f" % [m.ceiling(), m.comfort])
 	ok = ok and m.ceiling() < 65.0
-	m.sleep(8.0, true)
+	m.sleep(8.0, 1.0)
 	ok = ok and m.fatigue == 0.0 and m.ceiling() > 99.0
 	print("vitals: after the mind, psychosis %.1f, fatigue %.1f" % [m.psychosis, m.fatigue])
 	# A swing.

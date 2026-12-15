@@ -170,6 +170,10 @@ var psychosis := 0.0
 ## not act, `sleep` does both; and THE WATCHER DOES NOT SEE A SLEEPER
 ## (SCRIPT_watcher.gd asks this).
 var asleep := false
+## HOW HIDDEN the player is from the Watcher just now, 0 to 1 (SCRIPT_sleep.gd
+## sets it: lying down inside a building). The Watcher's light is drawn to
+## them the less, and must fall the more squarely on them to find them.
+var hidden := 0.0
 ## What it is now, -1 to 1. HIDDEN: nothing shows it. (Read it to test.)
 var comfort := 0.0
 ## Named amounts of comfort told to it by other things.
@@ -201,14 +205,15 @@ func calm(amount: float) -> void:
 
 ## SLEPT, `hours` of it (SCRIPT_sleep.gd calls it, a little at a time). It takes
 ## fatigue away, an eighth of all of it an hour; and slept in the open at
-## night it is no rest for the mind: `sleep_outside_dread` an hour.
-func sleep(hours: float, sheltered := false, at_night: Variant = null) -> void:
+## night it is no rest for the mind: `sleep_outside_dread` an hour. `shelter`
+## is how shut in the sleeper is, 0 the open to 1 a room (Sleep.shelter_at):
+## the more of it the less the dread, and the more the mind is eased.
+func sleep(hours: float, shelter := 0.0, at_night: Variant = null) -> void:
 	fatigue = clampf(fatigue - 100.0 / 8.0 * hours, 0.0, 100.0)
 	var dark: bool = is_night() if at_night == null else bool(at_night)
-	if not sheltered and dark:
-		unsettle(sleep_outside_dread * hours)
-	elif sheltered:
-		calm(sleep_sheltered_calm * hours)
+	if dark:
+		unsettle(sleep_outside_dread * (1.0 - shelter) * hours)
+	calm(sleep_sheltered_calm * shelter * hours)
 
 
 ## How hard the Watcher looks at this player, 0 to 1: psychosis, as a share.

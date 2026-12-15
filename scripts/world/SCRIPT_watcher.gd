@@ -362,6 +362,12 @@ func _move() -> void:
 	_yaw = atan2(here.x - global_position.x, here.z - global_position.z)
 
 
+## How hidden the player is, 0 to 1 (their Vitals' `hidden`: lying down in a building).
+func hidden() -> float:
+	var vitals := get_node_or_null(^"../Vitals") if is_inside_tree() else null
+	return clampf(float(vitals.get("hidden")), 0.0, 1.0) if vitals != null and vitals.get("hidden") != null else 0.0
+
+
 ## Is the player asleep (SCRIPT_sleep.gd, by way of their Vitals)?
 func sleeper() -> bool:
 	var vitals := get_node_or_null(^"../Vitals") if is_inside_tree() else null
@@ -410,7 +416,9 @@ func _sees() -> bool:
 	var chest := _explorer.global_position + Vector3(0, 1.0, 0)
 	var to := chest - eye
 	var along := (_spot - eye).normalized()
-	if to.normalized().dot(along) < cos(deg_to_rad(beam_angle * 1.15)):
+	# (LYING LOW INDOORS, they are harder to pick out: its light must fall the
+	# more squarely on them. Walls stop it altogether, as they stop any sight.)
+	if to.normalized().dot(along) < cos(deg_to_rad(beam_angle * 1.15 * (1.0 - 0.7 * hidden()))):
 		return false
 	var q := PhysicsRayQueryParameters3D.create(eye, chest)
 	if _explorer is CollisionObject3D:
@@ -483,7 +491,7 @@ func _process(delta: float) -> void:
 			# further off it is drawn from (`drawn_from` metres at the worst),
 			# the oftener, and the nearer the player it looks.
 			var hard := scrutiny()
-			if hard > 0.0 and not sleeper() and _rng.randf() < hard and Vector2(here.x - global_position.x, here.z - global_position.z).length() < drawn_from * hard:
+			if hard > 0.0 and not sleeper() and _rng.randf() < hard * (1.0 - hidden()) and Vector2(here.x - global_position.x, here.z - global_position.z).length() < drawn_from * hard:
 				_goal = here + Vector3(cos(a), 0.0, sin(a)) * lerpf(45.0, 5.0, hard) * sqrt(_rng.randf())
 		else:
 			var reach := sweep_reach * lerpf(1.0, 0.25, clampf(_looked / closes_in, 0.0, 1.0))
