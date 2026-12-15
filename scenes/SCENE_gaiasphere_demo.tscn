@@ -20,6 +20,7 @@
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_cow_slicing.gd" id="cowslicing"]
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_crashed_shuttle.gd" id="shuttle"]
 [ext_resource type="Script" path="res://scripts/SCRIPT_vitals.gd" id="vitals"]
+[ext_resource type="Script" path="res://scripts/SCRIPT_sleep.gd" id="sleep"]
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_berry_bushes.gd" id="berrybushes"]
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_world_reflection.gd" id="worldrefl"]
 [ext_resource type="Script" path="res://scripts/SCRIPT_graphics_menu.gd" id="gfxmenu"]
@@ -204,6 +205,9 @@ script = ExtResource("mapmenu")
 
 [node name="Vitals" type="CanvasLayer" parent="."]
 script = ExtResource("vitals")
+
+[node name="Sleep" type="CanvasLayer" parent="."]
+script = ExtResource("sleep")
 
 [node name="LoadingCover" type="CanvasLayer" parent="."]
 script = ExtResource("cover")

@@ -1,0 +1,93 @@
+extends SceneTree
+
+# SLEEP, IN THE WORLD: the real scene, at night. The bedroll can be made; lain
+# down on it, sleep comes, the night goes by faster, and the Watcher (stood in
+# front of the sleeper with its light on them) does not see them; woken, it does.
+#
+#   godot --headless --path . --script res://tests/CHECK_sleep_world.gd
+
+var _scene: Node
+var _fails := 0
+var _step := 0
+var _n := 0
+var _hour0 := 0.0
+
+
+func _initialize() -> void:
+	SwordPlay.tool_at_start = false
+	_scene = (load("res://scenes/SCENE_gaiasphere_demo.tscn") as PackedScene).instantiate()
+	root.add_child(_scene)
+
+
+func _check(what: String, ok: bool, detail := "") -> void:
+	print("sleep world: %s %s %s" % ["ok  " if ok else "FAIL", what, detail])
+	if not ok:
+		_fails += 1
+
+
+func _process(_d: float) -> bool:
+	var explorer := _scene.get_node("Explorer")
+	if not bool(explorer.get("arrived")):
+		return false
+	var sleep := _scene.get_node("Sleep") as Sleep
+	var vitals := _scene.get_node("Vitals") as Vitals
+	var enviro := _scene.get_node("Enviro")
+	var line := _scene.get_node("Watchers") as Watchers
+	var w := line.watchers[0]
+	_n += 1
+	match _step:
+		0:
+			if _n < 30:
+				return false
+			var bag := _scene.get_node("Inventory") as Inventory
+			_check("there is a bedroll to make", Inventory.ITEMS.has("bedroll") and ResourceLoader.exists(Inventory.ITEMS["bedroll"]["icon"]))
+			_check("  and it goes in the bag", bag.add("bedroll", 1) == 0 or bag.count_of("bedroll") == 1, "(%d)" % bag.count_of("bedroll"))
+			enviro.set("hour", 0.5)
+			_step = 1
+			_n = 0
+		1:
+			if _n < 20:
+				return false
+			_check("it is night", sleep.is_night())
+			sleep.nods_off = Vector2(1.0, 1.0)
+			sleep.wakes_worst = 0.0
+			sleep.wakes_open = 0.0
+			_check("lies down", sleep.lie_down() and explorer.get("asleep") == true)
+			_step = 2
+			_n = 0
+		2:
+			if sleep.state != Sleep.ASLEEP and _n < 600:
+				return false
+			_check("sleep comes", sleep.state == Sleep.ASLEEP and vitals.asleep and Engine.time_scale > 5.0, "(after %d frames)" % _n)
+			_hour0 = float(enviro.get("hour"))
+			# The Watcher, put in front of the sleeper with its light on them.
+			line.set_process(false)
+			w.always = true
+			w.patrol = false
+			w.set_process(false)
+			w.global_position = explorer.global_position + Vector3(0, 0, -30)
+			w.presence = 1.0
+			w.call(&"_show")
+			w.set("_spot", explorer.global_position)
+			_step = 3
+			_n = 0
+		3:
+			if _n < 5:
+				return false
+			_check("the watcher does not see a sleeper", not bool(w.call(&"_sees")))
+			vitals.asleep = false
+			_check("  and does see them awake", bool(w.call(&"_sees")))
+			vitals.asleep = true
+			_step = 4
+			_n = 0
+		4:
+			if _n < 120:
+				return false
+			var gone := fposmod(float(enviro.get("hour")) - _hour0, 24.0)
+			_check("the night goes by fast asleep", gone > 0.3, "(%.2f hours in 120 frames)" % gone)
+			sleep.get_up()
+			_check("up again", sleep.state == Sleep.UP and not vitals.asleep and is_equal_approx(Engine.time_scale, 1.0) and explorer.get("asleep") == false)
+			print("sleep world: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
+			quit(1 if _fails > 0 else 0)
+			return true
+	return false

@@ -37,6 +37,8 @@ const ITEMS := {
 	"stairs": {"name": "Plank Stairs", "icon": "res://assets/ui/item_stairs.png"},
 	"foundation": {"name": "Stone Foundation", "icon": "res://assets/ui/item_foundation.png"},
 	"steps": {"name": "Stone Steps", "icon": "res://assets/ui/item_steps.png"},
+	# Lain down on to sleep (SCRIPT_sleep.gd).
+	"bedroll": {"name": "Bedroll", "icon": "res://assets/ui/item_bedroll.png"},
 	"univ_box": {"name": "Storage Box", "icon": "res://assets/ui/item_univ_box.png"},
 	# (Found, not made: the shuttle's crate, knocked loose. SCRIPT_cargo_box.gd.)
 	"univ_cargo": {"name": "Cargo Box", "icon": "res://assets/ui/item_univ_cargo.png"},
@@ -74,6 +76,8 @@ const RECIPES := [
 	{"makes": "stairs", "tab": 0, "needs": {"log": 5}},
 	{"makes": "foundation", "tab": 0, "needs": {"log": 2, "stone": 8}},
 	{"makes": "steps", "tab": 0, "needs": {"log": 2, "stone": 5}},
+	# Something to sleep on (SCRIPT_sleep.gd): fir boughs, rolled.
+	{"makes": "bedroll", "tab": 0, "needs": {"log": 4}},
 	# A box to keep things in (SCRIPT_power.gd's "univ_box").
 	{"makes": "univ_box", "tab": 0, "needs": {"log": 8, "stone": 2}},
 	# Power (SCRIPT_power.gd).

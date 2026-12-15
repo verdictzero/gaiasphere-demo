@@ -55,6 +55,9 @@ var run_allowed := true
 var running := false
 ## False until the loading cover puts the body down (`arrive`).
 var arrived := false
+## LYING DOWN, or asleep (SCRIPT_sleep.gd): the eyes still look about, the
+## feet go nowhere.
+var asleep := false
 ## How hard the water lifts a swimmer to the surface: 1 as it is in open water,
 ## 0 to hang where they are (inside the flooded shuttle, SCRIPT_crashed_shuttle.gd,
 ## so they are not carried up its sloping roof and out of the door before they
@@ -251,6 +254,10 @@ func _physics_process(delta: float) -> void:
 		running = false
 		deep = 0.0
 		swimming = false
+		return
+	if asleep:
+		velocity = Vector3.ZERO
+		running = false
 		return
 	var move := Input.get_vector(&"wv_left", &"wv_right", &"wv_forward", &"wv_back") if not menu else Vector2.ZERO
 	var rise := Input.get_axis(&"wv_down", &"wv_up") if not menu else 0.0

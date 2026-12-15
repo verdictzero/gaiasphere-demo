@@ -115,7 +115,7 @@ var _wet_flash := 0.0
 #              you are awake (`minutes_to_exhaust` from nothing to all of it),
 #              faster running. Past `tired_at` it tells on the body: stamina's
 #              ceiling comes down and it returns more slowly. SLEEP takes it
-#              away (`sleep`: nothing calls it yet, there is no bed).
+#              away (`sleep`: SCRIPT_sleep.gd, on a bedroll).
 #   psychosis  0 sound to 100. IT STARTS AT NOTHING and is moved only by
 #              COMFORT, which the player is never shown.
 #   comfort    -1 wretched to 1 at ease, worked out every moment from what is
@@ -130,7 +130,11 @@ var _wet_flash := 0.0
 # `scrutiny()`: its light is drawn to the player from further off, and it is
 # slower to forget them).
 #
-# TO BUILD ON THIS: a bed calls `sleep(hours, sheltered)`; a fire, a lamp, a
+# THE MORE PSYCHOSIS, THE WORSE THE SLEEP: longer coming and oftener broken
+# (SCRIPT_sleep.gd), and every waking in the night is a time the Watcher can
+# find you.
+#
+# TO BUILD ON THIS: a fire, a lamp, a
 # roof, music call `set_comfort`; a fright calls `unsettle(amount)`; and what
 # psychosis DOES to the player (things seen, things heard) reads `psychosis`
 # or `scrutiny()` and listens for `mind_changed`.
@@ -147,8 +151,10 @@ signal mind_changed(stage: int)
 @export var minutes_to_break := 12.0
 @export var minutes_to_settle := 25.0
 ## What an hour slept in the open at night puts on psychosis (the user:
-## "if the player sleeps outside at night that is uncomfortable and scary").
-@export var sleep_outside_dread := 6.0
+## "if the player sleeps outside at night that is uncomfortable and scary"),
+## and what an hour slept under a roof takes off it. (A night is eight hours.)
+@export var sleep_outside_dread := 3.0
+@export var sleep_sheltered_calm := 4.0
 ## What each of the built-in comforts and discomforts is worth (`_comfort_now`).
 @export var comfort_day := 0.3
 @export var comfort_night_open := -0.5
@@ -160,6 +166,10 @@ signal mind_changed(stage: int)
 
 var fatigue := 0.0
 var psychosis := 0.0
+## ASLEEP (SCRIPT_sleep.gd sets it): fatigue does not climb and comfort does
+## not act, `sleep` does both; and THE WATCHER DOES NOT SEE A SLEEPER
+## (SCRIPT_watcher.gd asks this).
+var asleep := false
 ## What it is now, -1 to 1. HIDDEN: nothing shows it. (Read it to test.)
 var comfort := 0.0
 ## Named amounts of comfort told to it by other things.
@@ -189,15 +199,16 @@ func calm(amount: float) -> void:
 	unsettle(-amount)
 
 
-## SLEPT, `hours` of it (NOTHING CALLS THIS YET: for the bed). It takes
+## SLEPT, `hours` of it (SCRIPT_sleep.gd calls it, a little at a time). It takes
 ## fatigue away, an eighth of all of it an hour; and slept in the open at
 ## night it is no rest for the mind: `sleep_outside_dread` an hour.
-func sleep(hours: float, sheltered := false) -> void:
+func sleep(hours: float, sheltered := false, at_night: Variant = null) -> void:
 	fatigue = clampf(fatigue - 100.0 / 8.0 * hours, 0.0, 100.0)
-	if not sheltered and is_night():
+	var dark: bool = is_night() if at_night == null else bool(at_night)
+	if not sheltered and dark:
 		unsettle(sleep_outside_dread * hours)
 	elif sheltered:
-		calm(sleep_outside_dread * 0.5 * hours)
+		calm(sleep_sheltered_calm * hours)
 
 
 ## How hard the Watcher looks at this player, 0 to 1: psychosis, as a share.
@@ -248,6 +259,12 @@ func _comfort_now() -> float:
 
 
 func _mind(delta: float, running: bool) -> void:
+	if asleep:
+		comfort = 0.0
+		if stage() != _stage:
+			_stage = stage()
+			mind_changed.emit(_stage)
+		return
 	fatigue = minf(fatigue + 100.0 / maxf(minutes_to_exhaust * 60.0, 1.0) * (1.6 if running else 1.0) * delta, 100.0)
 	_cover_in -= delta
 	if _cover_in <= 0.0 and is_inside_tree():

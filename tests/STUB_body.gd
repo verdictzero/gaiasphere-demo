@@ -9,6 +9,7 @@ var deep := 0.0
 var swimming := false
 var swim_tired := false
 var grounded := true
+var asleep := false
 var arrivals := 0
 
 

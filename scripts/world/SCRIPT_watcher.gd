@@ -119,11 +119,6 @@ var post_dry := false
 ## long it then stays away, seconds.
 @export var scared_after := 3.0
 @export var stays_away := 150.0
-## FOR LATER, WHEN THERE IS SLEEPING (`sleeping_odds`): the odds of not waking
-## from a night slept with nothing defending the place, and the share of those
-## odds each armed turret near it takes away.
-@export_range(0.0, 1.0) var sleep_odds := 0.3
-@export_range(0.0, 1.0) var sleep_guard := 0.6
 ## Seconds between its moving of itself (least, most).
 @export var moves_every := Vector2(40.0, 95.0)
 
@@ -367,6 +362,12 @@ func _move() -> void:
 	_yaw = atan2(here.x - global_position.x, here.z - global_position.z)
 
 
+## Is the player asleep (SCRIPT_sleep.gd, by way of their Vitals)?
+func sleeper() -> bool:
+	var vitals := get_node_or_null(^"../Vitals") if is_inside_tree() else null
+	return vitals != null and vitals.get("asleep") == true
+
+
 ## HOW HARD IT LOOKS AT THE PLAYER, 0 to 1 (the user: "the more disturbed the
 ## player is, the more the obelisk scrutinizes them"): the player's psychosis,
 ## asked of their Vitals (SCRIPT_vitals.gd's `scrutiny`). Nought with none.
@@ -400,6 +401,10 @@ func _night() -> bool:
 ## Is the player in the beam, with nothing between them and the eye?
 func _sees() -> bool:
 	if _explorer == null or presence < 0.9:
+		return false
+	# IT DOES NOT SEE A SLEEPER (the user: "the watcher can only detect you
+	# when you're awake"): its light goes over them and on.
+	if sleeper():
 		return false
 	var eye := eye_at()
 	var chest := _explorer.global_position + Vector3(0, 1.0, 0)
@@ -478,7 +483,7 @@ func _process(delta: float) -> void:
 			# further off it is drawn from (`drawn_from` metres at the worst),
 			# the oftener, and the nearer the player it looks.
 			var hard := scrutiny()
-			if hard > 0.0 and _rng.randf() < hard and Vector2(here.x - global_position.x, here.z - global_position.z).length() < drawn_from * hard:
+			if hard > 0.0 and not sleeper() and _rng.randf() < hard and Vector2(here.x - global_position.x, here.z - global_position.z).length() < drawn_from * hard:
 				_goal = here + Vector3(cos(a), 0.0, sin(a)) * lerpf(45.0, 5.0, hard) * sqrt(_rng.randf())
 		else:
 			var reach := sweep_reach * lerpf(1.0, 0.25, clampf(_looked / closes_in, 0.0, 1.0))
@@ -655,26 +660,6 @@ func _leave_behind() -> void:
 	field.global_transform = Transform3D(Basis(Vector3.UP, _yaw), mid)
 	field.emitting = true
 	get_tree().create_timer(lingers + 1.0).timeout.connect(field.queue_free)
-
-
-## AN IDEA KEPT FOR LATER (the user: "player has a chance of suddenly dying from
-## watcher if base undefended / based on defense density, while sleeping, i
-## realize we dont have a bed yet but put this idea in there for later").
-## NOTHING CALLS THIS YET: there is no bed and no sleeping. When there is, a
-## night slept through at `at` is to end in sudden death (Vitals.die with
-## DeathNote.undefended(): YOU DIED, and under it [ DEFEND YOUR BASE BETTER ])
-## with these odds: `sleep_odds` with nothing defending the place, and less for
-## every armed turret near it, each one cutting what is left by `sleep_guard`,
-## so a well-defended base is all but safe and an open camp is a real gamble.
-## (The laser turret is gone, the user: "delete laser turret": nothing counts
-## as a guard until there is a defence again, `defences_near` on Power.) Nought by day (it is not about), and nought while it
-## has been driven off.
-func sleeping_odds(at: Vector3) -> float:
-	if not _night() or _away > 0.0:
-		return 0.0
-	var power := get_node_or_null(^"../Power")
-	var guards := int(power.call(&"defences_near", at)) if power != null and power.has_method(&"defences_near") else 0
-	return sleep_odds * pow(1.0 - sleep_guard, float(guards))
 
 
 ## THE BEAM OF DEATH. Having seen you, it does not only watch: it GATHERS (for

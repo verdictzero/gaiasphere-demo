@@ -38,6 +38,6 @@ static func of(what: Variant) -> DeathNote:
 # ------------------------------------------------------------------ the deaths there are notes for
 
 ## Found asleep by the Watcher, the base not defended well enough (for when
-## there is sleeping: SCRIPT_watcher.gd's `sleeping_odds`).
+## there was to be dying in one's sleep: not now, a sleeper is not seen).
 static func undefended() -> DeathNote:
 	return DeathNote.new("YOU DIED", "DEFEND YOUR BASE BETTER")
