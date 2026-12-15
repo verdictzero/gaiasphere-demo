@@ -43,6 +43,20 @@ func _process(_d: float) -> bool:
 			_check("there is a bedroll to make", Inventory.ITEMS.has("bedroll") and ResourceLoader.exists(Inventory.ITEMS["bedroll"]["icon"]))
 			_check("  and it goes in the bag", bag.add("bedroll", 1) == 0 or bag.count_of("bedroll") == 1, "(%d)" % bag.count_of("bedroll"))
 			enviro.set("hour", 0.5)
+			# (Onto dry open ground: the start is by the wreck and the water.)
+			var world := _scene.get_node("GaiaSphere")
+			var water := _scene.get_node("RiverWater")
+			var from: Vector3 = explorer.global_position
+			for k in 400:
+				var at := from + Vector3(cos(float(k) * 0.7), 0.0, sin(float(k) * 0.7)) * (40.0 + float(k) * 2.0)
+				at.y = float(world.call(&"height_at", at, -1e9))
+				if at.y > -1e8 and bool(world.call(&"is_land", at)) and not Watcher.under_water(water, at):
+					explorer.process_mode = Node.PROCESS_MODE_DISABLED
+					explorer.global_position = at
+					explorer.set("swimming", false)
+					explorer.set("deep", 0.0)
+					print("sleep world: (stood at %s)" % at)
+					break
 			_step = 1
 			_n = 0
 		1:
@@ -68,7 +82,15 @@ func _process(_d: float) -> bool:
 			w.always = true
 			w.patrol = false
 			w.set_process(false)
-			w.global_position = explorer.global_position + Vector3(0, 0, -30)
+			# (Where it has a clear line to them.)
+			var world2 := _scene.get_node("GaiaSphere")
+			for k in 24:
+				var at := explorer.global_position + Vector3(cos(float(k) * 0.26), 0.0, sin(float(k) * 0.26)) * 22.0
+				at.y = float(world2.call(&"height_at", at, at.y))
+				w.global_position = at
+				var eye := at + Vector3(0, w.tall * Watcher.EYE_UP, 0)
+				if w.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, explorer.global_position + Vector3(0, 1.0, 0))).is_empty():
+					break
 			w.presence = 1.0
 			w.call(&"_show")
 			w.set("_spot", explorer.global_position)
