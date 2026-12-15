@@ -11,6 +11,7 @@ var _fails := 0
 var _step := 0
 var _n := 0
 var _hour0 := 0.0
+var _ms0 := 0
 
 
 func _initialize() -> void:
@@ -77,6 +78,7 @@ func _process(_d: float) -> bool:
 				return false
 			_check("sleep comes", sleep.state == Sleep.ASLEEP and vitals.asleep and Engine.time_scale > 5.0, "(after %d frames)" % _n)
 			_hour0 = float(enviro.get("hour"))
+			_ms0 = Time.get_ticks_msec()
 			# The Watcher, put in front of the sleeper with its light on them.
 			line.set_process(false)
 			w.always = true
@@ -112,7 +114,10 @@ func _process(_d: float) -> bool:
 			if _n < 120:
 				return false
 			var gone := fposmod(float(enviro.get("hour")) - _hour0, 24.0)
-			_check("the night goes by fast asleep", gone > 0.3, "(%.2f hours in 120 frames)" % gone)
+			# (Against the clock: awake, an hour of the day takes day_minutes * 2.5 seconds.)
+			var secs := float(Time.get_ticks_msec() - _ms0) / 1000.0
+			var times := gone * float(enviro.get("day_minutes")) * 2.5 / maxf(secs, 0.001)
+			_check("the night goes by fast asleep", times > sleep.speed * 0.6, "(%.2f hours in %.1f s: %.1f times as fast as awake)" % [gone, secs, times])
 			sleep.get_up()
 			_check("up again", sleep.state == Sleep.UP and not vitals.asleep and is_equal_approx(Engine.time_scale, 1.0) and explorer.get("asleep") == false)
 			print("sleep world: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
