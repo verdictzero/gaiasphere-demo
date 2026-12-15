@@ -5,8 +5,9 @@ extends CanvasLayer
 # more during the night. The watcher can only detect you when you're awake. So
 # sleeping through the night is important").
 #
-# A BEDROLL (crafted: SCRIPT_inventory.gd) in the hand, and the use button:
-# you LIE DOWN where you stand. Then:
+# A BEDROLL (crafted: SCRIPT_inventory.gd) in the hand, and the use button
+# sets it down in front of you (THE BEDROLL, below: a placeholder for now).
+# The use button on a bedroll, and you LIE DOWN. Then:
 #
 #   LYING     awake, on your back, looking about. You are falling asleep: it
 #             takes `nods_off` seconds (least, most: the more psychosis the
@@ -28,7 +29,8 @@ extends CanvasLayer
 # It ends at first light. By day there is no sleeping unless you are tired
 # (fatigue past Vitals' `tired_at`), and then only until you are rested.
 #
-# TO BUILD ON THIS: a bed is a thing that calls `lie_down()`; `woke` and
+# TO BUILD ON THIS: a bed is a thing that calls `lie_down()` (and a real
+# bedroll is a model in `set_down`); `woke` and
 # `slept` are there to hang sounds and sights on; `state` says which it is.
 
 enum { UP, LYING, ASLEEP }
@@ -76,10 +78,15 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	layer = 28
+	add_to_group(&"usable")
 	_rng.randomize()
-	_explorer = get_node_or_null(explorer_path)
-	_vitals = get_node_or_null(vitals_path) as Vitals
-	_bag = get_node_or_null(inventory_path) as Inventory
+	# (A test gives it these itself.)
+	if _explorer == null:
+		_explorer = get_node_or_null(explorer_path)
+	if _vitals == null:
+		_vitals = get_node_or_null(vitals_path) as Vitals
+	if _bag == null:
+		_bag = get_node_or_null(inventory_path) as Inventory
 	var enviro := get_node_or_null(enviro_path)
 	if enviro != null and enviro.get("day_minutes") != null:
 		var tilt := deg_to_rad(float(enviro.get("latitude"))) if enviro.get("latitude") != null else 0.0
@@ -103,6 +110,101 @@ func _ready() -> void:
 	_words.offset_bottom = 120.0
 	_words.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_words)
+
+
+# ------------------------------------------------------------ THE BEDROLL
+#
+# SET DOWN IN THE WORLD, and for now A PLACEHOLDER (the user: "have bedroll be
+# a placeholder octahedron with a tooltip"): an eight-sided stone of a thing,
+# half a metre through, pale green, standing on the ground. Looked at from
+# within `bed_reach` metres it says what it is; the use button on it lies you
+# down by it; the other button rolls it up into the bag again.
+
+@export var bed_reach := 4.0
+## Every bedroll that is set down.
+var beds: Array[Node3D] = []
+var _used_at := -1
+var _bed_mesh: Mesh
+
+
+## A bedroll, set down at `at` (a place on the ground).
+func set_down(at: Vector3) -> Node3D:
+	if _bed_mesh == null:
+		# (Six corners, eight faces.)
+		var tips := [Vector3(0, 0.36, 0), Vector3(0, -0.36, 0)]
+		var belt := [Vector3(0.32, 0, 0), Vector3(0, 0, 0.32), Vector3(-0.32, 0, 0), Vector3(0, 0, -0.32)]
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for k in 4:
+			var a: Vector3 = belt[k]
+			var b: Vector3 = belt[(k + 1) % 4]
+			for face: Array in [[tips[0], a, b], [tips[1], b, a]]:
+				st.set_normal(-(face[1] - face[0]).cross(face[2] - face[0]).normalized())
+				for corner: Vector3 in face:
+					st.add_vertex(corner)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.5, 0.72, 0.5)
+		mat.emission_enabled = true
+		mat.emission = Color(0.5, 0.72, 0.5)
+		mat.emission_energy_multiplier = 0.25
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		st.set_material(mat)
+		_bed_mesh = st.commit()
+	var bed := MeshInstance3D.new()
+	bed.name = "Bedroll"
+	bed.mesh = _bed_mesh
+	var stage := get_parent() if get_parent() != null else self
+	stage.add_child(bed)
+	bed.global_position = at + Vector3(0, 0.36, 0)
+	beds.append(bed)
+	return bed
+
+
+## The ground a stride in front of the player, or nothing if there is none.
+func _spot_ahead() -> Variant:
+	var cam := _explorer.get("_cam") as Camera3D
+	if cam == null:
+		return null
+	var ahead := -cam.global_basis.z
+	ahead.y = 0.0
+	var from := _explorer.global_position + ahead.normalized() * 1.6 + Vector3(0, 1.5, 0)
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3(0, -5.0, 0))
+	if _explorer is CollisionObject3D:
+		q.exclude = [(_explorer as CollisionObject3D).get_rid()]
+	var hit := _explorer.get_world_3d().direct_space_state.intersect_ray(q)
+	return hit["position"] if not hit.is_empty() else null
+
+
+## The bedroll looked at along `dir` from `from`, within reach; or nothing.
+func bed_on(from: Vector3, dir: Vector3) -> Node3D:
+	var best: Node3D = null
+	var nearest := bed_reach
+	for bed in beds:
+		if not is_instance_valid(bed):
+			continue
+		var to := bed.global_position - from
+		var along := to.dot(dir)
+		if along > 0.0 and along < nearest and (to - dir * along).length() < 0.5:
+			nearest = along
+			best = bed
+	return best
+
+
+func _aimed() -> Node3D:
+	if beds.is_empty():
+		return null
+	var cam := _explorer.get("_cam") as Camera3D
+	return bed_on(cam.global_position, -cam.global_basis.z) if cam != null else null
+
+
+## THE USE BUTTON (SCRIPT_sword_play.gd asks everything in "usable"): on a
+## bedroll, lie down by it.
+func try_use(from: Vector3, dir: Vector3) -> bool:
+	if state != UP or bed_on(from, dir) == null:
+		return false
+	_used_at = Engine.get_process_frames()
+	lie_down()
+	return true
 
 
 func _exit_tree() -> void:
@@ -208,12 +310,32 @@ func _process(delta: float) -> void:
 	var menu := Inventory.menu_open or GraphicsMenu.menu_open or EnvironmentMenu.menu_open or CrtMenu.menu_open or OptionsMenu.menu_open or MapMenu.menu_open or NetworkMenu.menu_open or TitleMenu.menu_open
 	if state == UP:
 		_shut(0.0, real)
-		if not menu and _bag != null and _bag.slots[_bag.selected] != null and String(_bag.slots[_bag.selected][0]) == bed_item:
+		if menu:
+			return
+		# A BEDROLL LOOKED AT: what it is and what can be done with it, in
+		# words under the middle of the screen; and the other button rolls it
+		# up again. (The use button on it is `try_use`, from the hand.)
+		var bed := _aimed()
+		if bed != null:
 			if _told <= 0.0:
-				_words.text = "LIE DOWN" if cannot() == "" else cannot()
+				var why := cannot()
+				_words.text = "BEDROLL   ·   %s   ·   right click: roll it up" % ("click: sleep" if why == "" else why.to_lower())
 				_words.visible = true
-			if InputMap.has_action(&"wv_attack") and Input.is_action_just_pressed(&"wv_attack"):
-				lie_down()
+			if InputMap.has_action(&"wv_charge") and Input.is_action_just_pressed(&"wv_charge"):
+				beds.erase(bed)
+				bed.queue_free()
+				if _bag != null:
+					_bag.add(bed_item, 1)
+			return
+		# One in the hand: the use button sets it down on the ground in front.
+		if _bag != null and _bag.slots[_bag.selected] != null and String(_bag.slots[_bag.selected][0]) == bed_item:
+			if _told <= 0.0:
+				_words.text = "click: set the bedroll down"
+				_words.visible = true
+			if InputMap.has_action(&"wv_attack") and Input.is_action_just_pressed(&"wv_attack") and Engine.get_process_frames() != _used_at:
+				var spot: Variant = _spot_ahead()
+				if spot != null and _bag.take_selected():
+					set_down(spot)
 		return
 	# Up, by moving; or because something is wrong.
 	var stirred := not menu and InputMap.has_action(&"wv_forward") and (Input.get_vector(&"wv_left", &"wv_right", &"wv_forward", &"wv_back").length() > 0.5 or Input.is_action_just_pressed(&"wv_up"))
@@ -238,8 +360,10 @@ func step(delta: float) -> void:
 			_nod = 0.0
 			_say("IT SEES YOU", 1.0)
 			return
-		if cannot() != "":
-			_say("MORNING" if _by_day == false else "RESTED", 3.0)
+		# (A sleep begun goes on, woken or not, until its end: morning, or by
+		# day until rested.)
+		if (not _by_day and not is_night()) or (_by_day and _vitals.fatigue <= 0.0):
+			_say("MORNING" if not _by_day else "RESTED", 3.0)
 			get_up()
 			return
 		_nod += delta

@@ -70,7 +70,8 @@ func _process(_dt: float) -> bool:
 		t += 0.1
 	_check("  sleep comes", s.state == Sleep.ASLEEP and v.asleep and is_equal_approx(Engine.time_scale, s.speed), "(after %.1f s)" % t)
 	var sound_nod := t
-	while s.state == Sleep.ASLEEP and t < 5000.0:
+	# (Woken or not on the way: until it is over.)
+	while s.state != Sleep.UP and t < 9000.0:
 		s.step(0.5)
 		t += 0.5
 	_check("  and ends rested, and up", s.state == Sleep.UP and v.fatigue <= 0.0 and not v.asleep and is_equal_approx(Engine.time_scale, 1.0), "(fatigue %.1f)" % v.fatigue)
@@ -102,6 +103,18 @@ func _process(_dt: float) -> bool:
 	v.psychosis = 10.0
 	_night(v, s)
 	_check("a night in the open adds psychosis", v.psychosis > 15.0, "(10 -> %.1f)" % v.psychosis)
+	# THE BEDROLL: set down, it is there to be looked at and used; not from
+	# too far, and not looking away.
+	root.add_child(s)
+	var bed := s.set_down(Vector3(0, 0, -2))
+	_check("a bedroll set down is an eight-sided thing in the world", bed.is_inside_tree() and (bed as MeshInstance3D).mesh.get_faces().size() == 24, "(%d corners of faces)" % (bed as MeshInstance3D).mesh.get_faces().size())
+	_check("  looked at, it is found", s.bed_on(Vector3(0, 0.4, 0), Vector3(0, 0, -1)) == bed)
+	_check("  looked away from, it is not", s.bed_on(Vector3(0, 0.4, 0), Vector3(1, 0, 0)) == null)
+	_check("  nor from too far", s.bed_on(Vector3(0, 0.4, 9), Vector3(0, 0, -1)) == null)
+	s.night_override = true
+	_check("  the use button on it lies you down", s.try_use(Vector3(0, 0.4, 0), Vector3(0, 0, -1)) and s.state == Sleep.LYING)
+	_check("  and on nothing does nothing", not s.try_use(Vector3(0, 0.4, 0), Vector3(1, 0, 0)))
+	s.get_up()
 	print("sleep: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
 	quit(1 if _fails > 0 else 0)
 	return true
