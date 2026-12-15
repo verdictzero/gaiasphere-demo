@@ -214,6 +214,9 @@ static func conceal(weight: float, at: Variant = null) -> void:
 func _on_saw() -> void:
 	grudge += 1.0
 	disturb(SEEN)
+	if poking is Vector2i:
+		concern[poking] = concern_of(poking) + concern_caught
+		_poke_left = minf(_poke_left + pokes_seconds, pokes_longest)
 
 
 ## WHERE IT IS, from `from` (in the world): {"out": is it about, "metres",
@@ -290,7 +293,7 @@ func heat_near(at: Vector2, reach: float) -> float:
 
 ## Where the Watcher is on its round, in the field's frame.
 func _where() -> Vector2:
-	return _middle + Vector2(_lane(band, 0), front)
+	return _middle + Vector2(_lane(band, 0), front) + _aside
 
 
 ## The share of its pace it goes at here: slower past hot ground.
@@ -304,6 +307,15 @@ func lingering() -> float:
 ## or nothing: the hotter the ground in reach the oftener there is one, and
 ## the hotter a square the oftener it is the one.
 func hot_spot(from: Vector3) -> Variant:
+	var off: Vector3 = _world.call(&"origin_offset") if _world != null and _world.has_method(&"origin_offset") else Vector3.ZERO
+	# (AT A SITE its light is on it: half its looks with no concern, nearly all with all of it.)
+	var site := _site(poking)
+	if not site.is_empty() and randf() < lerpf(0.5, 0.95, prying()):
+		var on: Vector2 = (site["at"] as Vector2) + Vector2(randf() - 0.5, randf() - 0.5) * CELL * 0.5
+		var there := Vector3(on.x - off.x, 0.0, on.y - off.z)
+		if _world != null and _world.has_method(&"height_at"):
+			there.y = float(_world.call(&"height_at", there, 0.0))
+		return there
 	if heat.is_empty() and lures.is_empty():
 		return null
 	var at := field_of(from)
@@ -320,7 +332,6 @@ func hot_spot(from: Vector3) -> Variant:
 		pick -= float(entry[1])
 		if pick <= 0.0:
 			var mid: Vector2 = entry[0] + Vector2(randf() - 0.5, randf() - 0.5) * CELL * 0.6
-			var off: Vector3 = _world.call(&"origin_offset") if _world != null and _world.has_method(&"origin_offset") else Vector3.ZERO
 			var spot := Vector3(mid.x - off.x, 0.0, mid.y - off.z)
 			if _world != null and _world.has_method(&"height_at"):
 				spot.y = float(_world.call(&"height_at", spot, 0.0))
@@ -328,13 +339,205 @@ func hot_spot(from: Vector3) -> Variant:
 	return null
 
 
+# ------------------------------------------------------------ WHAT IS BUILT
+#
+# (The user: "i feel like it should encounter the cabin and want to poke at
+# the cabin more, and that also escalates its level of concern".) Heat is what
+# was done lately, and cools. WHAT STANDS does not: every piece built, every
+# machine and belt set down, is counted where it stands (`works`, by the same
+# squares), for as long as it stands. Pieces enough together (`site_pieces`
+# in a square and the eight round it) are A SITE: a cabin, a works.
+#
+# THE WATCHER POKES AT A SITE. When its round brings it within `pokes_within`
+# metres of one it has not been to tonight, IT LEAVES ITS LANE: it goes over
+# to it, stands by it and turns its light on it, and its round waits. Then it
+# goes back and on. (So a cabin costs it time, like heat, but every night and
+# not only while it is new.)
+#
+# AND EVERY TIME, IT IS MORE CONCERNED (`concern`, by site):
+#   it came on it at all                      +`concern_met`
+#   more stands there than when it last came  +`concern_grown`
+#   a light is burning there (a lure)         +`concern_lit`
+#   it saw the player while it was at it      +`concern_caught`
+# Concern goes as heat does, slower (half in `concern_days`): a site left
+# alone and dark for a week is a thing it has got used to.
+# (Met every night and nothing else, it settles at about two thirds of
+# `concern_full`: it is what is ADDED there, lit there, and being caught there
+# that take it the rest of the way.)
+#
+# WHAT CONCERN DOES, as it rises to `concern_full`:
+#   IT STAYS LONGER   `pokes_seconds` * (1 + concern), up to `pokes_longest`.
+#   IT COMES NEARER   from `stands_by.x` metres off to `stands_by.y`.
+#   ITS LIGHT STAYS ON IT  the more of its looks are at the site.
+#   IT PRIES          a player lying low inside is the less hidden for it
+#                     (`prying`, which SCRIPT_watcher.gd's `hidden` asks), and
+#                     the sleeper is the likelier woken (SCRIPT_sleep.gd), and
+#                     anyone awake by it is the less at ease (their Vitals'
+#                     comfort, `pried`).
+
+## How many pieces together make a site, and from how far off its lane it goes to one.
+@export var site_pieces := 4
+@export var pokes_within := 115.0
+## Seconds it stays at a site it has no concern for, and the longest it stays at all.
+@export var pokes_seconds := 9.0
+@export var pokes_longest := 80.0
+## How near it stands to the site (with no concern, with all of it), and how
+## fast it goes over to it, metres a second.
+@export var stands_by := Vector2(55.0, 18.0)
+@export var goes_over := 9.0
+@export var concern_met := 0.5
+@export var concern_grown := 1.0
+@export var concern_lit := 1.0
+@export var concern_caught := 2.0
+@export var concern_full := 6.0
+@export var concern_days := 5.0
+## How much of a hidden player's hiding its prying takes away, at the most; and
+## how uneasy it makes anyone awake within `pried_within` metres of the site.
+@export_range(0.0, 1.0) var pries_open := 0.6
+@export var pried_comfort := -0.6
+@export var pried_within := 70.0
+
+signal poked(at: Vector2, concern: float)
+
+## Pieces standing, by square. Concern, by the site's square.
+var works := {}
+var concern := {}
+var poking: Variant = null       # the site it is at (its square), or nothing
+var _poke_left := 0.0
+var _poked := {}                 # the sites it has been to tonight
+var _known := {}                 # how much stood at each when it last came
+var _aside := Vector2.ZERO       # how far off its lane it has gone, to a site
+var _sites: Array = []
+var _sites_stale := true
+
+
+## A piece put up at `at` (in the world); and taken down again.
+static func raise(at: Vector3, pieces := 1) -> void:
+	if _the == null or not is_instance_valid(_the):
+		return
+	var sq := _the._square(_the.field_of(at))
+	_the.works[sq] = maxi(int(_the.works.get(sq, 0)) + pieces, 0)
+	if int(_the.works[sq]) <= 0:
+		_the.works.erase(sq)
+	_the._sites_stale = true
+
+
+static func raze(at: Vector3) -> void:
+	raise(at, -1)
+
+
+func _square(at: Vector2) -> Vector2i:
+	return Vector2i(int(floor(at.x / CELL)), int(floor(at.y / CELL)))
+
+
+## EVERY SITE: each {"sq": its square, "at": where (the field's frame),
+## "pieces": how much stands there}. The most built first; none within two
+## squares of a bigger one (that is the same site).
+func sites() -> Array:
+	if not _sites_stale:
+		return _sites
+	_sites_stale = false
+	_sites = []
+	var found := []
+	for sq: Vector2i in works:
+		var pieces := 0
+		var mid := Vector2.ZERO
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				var n := int(works.get(sq + Vector2i(dx, dy), 0))
+				pieces += n
+				mid += (Vector2(sq + Vector2i(dx, dy)) + Vector2(0.5, 0.5)) * CELL * float(n)
+		if pieces >= site_pieces:
+			found.append({"sq": sq, "at": mid / float(pieces), "pieces": pieces})
+	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a["pieces"]) > int(b["pieces"]) or (int(a["pieces"]) == int(b["pieces"]) and (a["sq"] as Vector2i) < (b["sq"] as Vector2i)))
+	for site: Dictionary in found:
+		var taken := false
+		for other: Dictionary in _sites:
+			var d: Vector2i = (other["sq"] as Vector2i) - (site["sq"] as Vector2i)
+			taken = taken or (absi(d.x) <= 2 and absi(d.y) <= 2)
+		if not taken:
+			_sites.append(site)
+	return _sites
+
+
+func _site(sq: Variant) -> Dictionary:
+	for site: Dictionary in sites():
+		if sq is Vector2i and site["sq"] == sq:
+			return site
+	return {}
+
+
+## How concerned it is about the site at `sq`; and about the one it is at now,
+## as a share of `concern_full` (nought if it is at none).
+func concern_of(sq: Variant) -> float:
+	return float(concern.get(sq, 0.0)) if sq is Vector2i else 0.0
+
+
+func prying() -> float:
+	return clampf(concern_of(poking) / maxf(concern_full, 0.01), 0.0, 1.0)
+
+
+## IT COMES ON A SITE: more concerned, and how long it will stay.
+func _begin_poke(site: Dictionary) -> void:
+	var sq: Vector2i = site["sq"]
+	var more := concern_met
+	if _known.has(sq) and int(site["pieces"]) > int(_known[sq]):
+		more += concern_grown
+	for id: Variant in lures:
+		if (lures[id][0] as Vector2).distance_to(site["at"]) < CELL * 1.5:
+			more += concern_lit
+			break
+	concern[sq] = concern_of(sq) + more
+	_known[sq] = int(site["pieces"])
+	_poked[sq] = true
+	poking = sq
+	_poke_left = minf(pokes_seconds * (1.0 + concern_of(sq)), pokes_longest)
+	poked.emit(site["at"], concern_of(sq))
+
+
+## At a site, `delta` seconds of it: over to it, and when its time is up, done.
+## (False when it is at none: then its round goes on.)
+func _poke(delta: float, held: bool) -> bool:
+	var vitals := get_node_or_null(^"../Vitals")
+	var site := _site(poking)
+	if site.is_empty():
+		poking = null
+		_aside = _aside.move_toward(Vector2.ZERO, goes_over * 2.0 * delta)
+		if vitals != null and vitals.has_method(&"set_comfort"):
+			vitals.call(&"set_comfort", &"pried", 0.0)
+		return false
+	var lane_at := _middle + Vector2(_lane(band, 0), front)
+	var to: Vector2 = (site["at"] as Vector2) - lane_at
+	var near := lerpf(stands_by.x, stands_by.y, prying())
+	var want := to.normalized() * maxf(to.length() - near, 0.0)
+	_aside = _aside.move_toward(want, goes_over * delta)
+	# (Its time there is counted from when it has come: not while it is still
+	# going over, nor while it stands on the player.)
+	if not held and _aside.distance_to(want) < 2.0:
+		_poke_left -= delta
+	var explorer := get_node_or_null(explorer_path) as Node3D
+	if vitals != null and vitals.has_method(&"set_comfort"):
+		var by := explorer != null and field_of(explorer.global_position).distance_to(site["at"]) < pried_within
+		var awake: bool = vitals.get("asleep") != true
+		vitals.call(&"set_comfort", &"pried", pried_comfort * lerpf(0.4, 1.0, prying()) if by and awake else 0.0)
+	if _poke_left <= 0.0:
+		poking = null
+	return true
+
+
 ## The heat going, `delta` seconds of it. (Every couple of seconds, all at once.)
 func _cool(delta: float) -> void:
 	_cool_in += delta
-	if _cool_in < 2.0 or (heat.is_empty() and grudge <= 0.0):
+	if _cool_in < 2.0 or (heat.is_empty() and grudge <= 0.0 and concern.is_empty()):
 		return
 	var day := float(_enviro.get("day_minutes")) * 60.0 if _enviro != null and _enviro.get("day_minutes") != null else 2160.0
 	var keep := pow(0.5, _cool_in / maxf(cools_days * day, 1.0))
+	var used_to := pow(0.5, _cool_in / maxf(concern_days * day, 1.0))
+	for sq: Vector2i in concern.keys():
+		concern[sq] = concern_of(sq) * used_to
+		if concern_of(sq) < 0.05:
+			concern.erase(sq)
 	_cool_in = 0.0
 	grudge = grudge * keep if grudge * keep > 0.05 else 0.0
 	for sq: Vector2i in heat.keys():
@@ -348,13 +551,30 @@ func saved() -> Dictionary:
 	var out := []
 	for sq: Vector2i in heat:
 		out.append([sq.x, sq.y, float(heat[sq])])
-	return {"heat": out, "grudge": grudge}
+	var stands := []
+	for sq: Vector2i in works:
+		stands.append([sq.x, sq.y, int(works[sq])])
+	var minds := []
+	for sq: Vector2i in concern:
+		minds.append([sq.x, sq.y, concern_of(sq), int(_known.get(sq, 0))])
+	return {"heat": out, "grudge": grudge, "works": stands, "concern": minds}
 
 
 func restore(data: Variant) -> void:
 	heat.clear()
 	grudge = 0.0
+	works.clear()
+	concern.clear()
+	_known.clear()
+	_sites_stale = true
 	if data is Dictionary:
+		for entry: Variant in (data as Dictionary).get("works", []):
+			if entry is Array and (entry as Array).size() >= 3:
+				works[Vector2i(int(entry[0]), int(entry[1]))] = int(entry[2])
+		for entry: Variant in (data as Dictionary).get("concern", []):
+			if entry is Array and (entry as Array).size() >= 4:
+				concern[Vector2i(int(entry[0]), int(entry[1]))] = float(entry[2])
+				_known[Vector2i(int(entry[0]), int(entry[1]))] = int(entry[3])
 		grudge = float((data as Dictionary).get("grudge", 0.0))
 		for entry: Variant in (data as Dictionary).get("heat", []):
 			if entry is Array and (entry as Array).size() >= 3:
@@ -401,6 +621,22 @@ func begin() -> void:
 		heading = 1.0 if me.y < 0.0 else -1.0
 	band = 0 if across > 0 else _bands - 1
 	front = -heading * _span(band)
+	_poked.clear()
+	poking = null
+	_aside = Vector2.ZERO
+
+
+## THE SITES, `delta` seconds of them: one near its lane that it has not been
+## to tonight, and it goes over to it. True while it is at one (its round waits).
+func tend(delta: float, night: bool, held := false) -> bool:
+	if not night:
+		poking = null
+	elif not (poking is Vector2i):
+		for site: Dictionary in sites():
+			if not _poked.has(site["sq"]) and (site["at"] as Vector2).distance_to(_middle + Vector2(_lane(band, 0), front)) < pokes_within:
+				_begin_poke(site)
+				break
+	return _poke(delta, held) and night
 
 
 ## On along its lane for `delta` seconds; and at the lane's end, onto the next.
@@ -444,7 +680,9 @@ func _process(delta: float) -> void:
 	if night and not _was_night:
 		begin()
 	_was_night = night
-	if night and not held:
+	if tend(delta, night, held):
+		pass
+	elif night and not held:
 		advance(delta)
 	elif not night and not out:
 		_cool(delta)
@@ -459,12 +697,12 @@ func _process(delta: float) -> void:
 		var w := watchers[i]
 		if not w.is_inside_tree():
 			continue
-		var x := _middle.x + _lane(band, i) - off.x
-		var z := _middle.y + front - off.z
+		var x := _middle.x + _lane(band, i) + _aside.x - off.x
+		var z := _middle.y + front + _aside.y - off.z
 		if (_tick + i) % 4 == 0 or w.post == Vector3.ZERO:
 			var y := float(_world.call(&"height_at", Vector3(x, 0.0, z), -1e9))
 			var at := Vector3(x, y, z)
-			var inside := Vector2(_lane(band, i), front).length() < _reach
+			var inside := (Vector2(_lane(band, i), front) + _aside).length() < _reach
 			w.post_dry = y > -1e8 and inside and not Watcher.under_water(_water, at)
 			# (And the ground it is coming to: it takes `SINKS` seconds to be
 			# gone, so it starts before the water, not at it. Looked at every few

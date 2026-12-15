@@ -56,6 +56,8 @@ signal got_up
 ## open adds to that.
 @export var wakes_worst := 5.0
 @export var wakes_open := 0.7
+## Wakings to a night's length of the Watcher prying at your walls at its most concerned.
+@export var wakes_pried := 9.0
 ## The least a sleep lasts before a waking, seconds of the night.
 @export var least_sleep := 25.0
 ## How long a whole night is, seconds (asked of the sky at the start, if there is one).
@@ -375,7 +377,20 @@ func nod_time() -> float:
 
 ## Wakings to a whole night, as things stand.
 func wakes_a_night() -> float:
-	return wakes_worst * _vitals.scrutiny() * lerpf(1.0, 0.5, shelter) + wakes_open * (1.0 - shelter)
+	# (THE WATCHER AT THE WALL: while it pokes at where you lie, the likelier
+	# you wake, the more concerned it is: SCRIPT_watchers.gd's `prying`.)
+	var line := Watchers.the()
+	var pried := wakes_pried * line.prying() if line != null and _bed_at.distance_to(_at_site(line)) < 60.0 else 0.0
+	return wakes_worst * _vitals.scrutiny() * lerpf(1.0, 0.5, shelter) + wakes_open * (1.0 - shelter) + pried
+
+
+## Where the site the Watcher is poking at is, in the world (far off if none).
+func _at_site(line: Watchers) -> Vector3:
+	var site: Dictionary = line.call(&"_site", line.poking)
+	if site.is_empty():
+		return Vector3(1e9, 0, 1e9)
+	var off: Vector2 = line.field_of(Vector3.ZERO)
+	return Vector3((site["at"] as Vector2).x - off.x, _bed_at.y, (site["at"] as Vector2).y - off.y)
 
 
 func _watched() -> bool:

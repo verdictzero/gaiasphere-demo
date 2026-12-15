@@ -373,7 +373,11 @@ func _move() -> void:
 ## How hidden the player is, 0 to 1 (their Vitals' `hidden`: lying down in a building).
 func hidden() -> float:
 	var vitals := get_node_or_null(^"../Vitals") if is_inside_tree() else null
-	return clampf(float(vitals.get("hidden")), 0.0, 1.0) if vitals != null and vitals.get("hidden") != null else 0.0
+	var much := clampf(float(vitals.get("hidden")), 0.0, 1.0) if vitals != null and vitals.get("hidden") != null else 0.0
+	# (POKING AT WHERE THEY LIE, it pries: the more concerned it is about the
+	# place, the less hidden they are: SCRIPT_watchers.gd's `prying`.)
+	var line := Watchers.the()
+	return much * (1.0 - line.pries_open * line.prying()) if line != null and not phantom else much
 
 
 ## Is the player asleep (SCRIPT_sleep.gd, by way of their Vitals)?

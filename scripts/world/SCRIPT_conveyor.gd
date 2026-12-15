@@ -910,6 +910,7 @@ func _build_part(item: String, from: Vector3, dir: Vector3, click: bool) -> void
 	elif click and (Vitals.debug or _bag.take_selected()):
 		set_down(kind, _plan["at"])
 		Watchers.disturb(Watchers.BUILT)
+		Watchers.raise((_plan["at"] as Transform3D).origin)
 
 
 ## A machine set down by hand: `add_part`, and the ground cleared under it.

@@ -3090,6 +3090,7 @@ func _place() -> void:
 	if Vitals.debug or _bag.take_selected():
 		set_down(item, _plan["at"])
 		Watchers.disturb(Watchers.BUILT)
+		Watchers.raise((_plan["at"] as Transform3D).origin)
 
 
 ## Where a part would go: {} if nowhere, else "at" and "free".

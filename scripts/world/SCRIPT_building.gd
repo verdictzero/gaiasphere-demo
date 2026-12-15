@@ -212,6 +212,7 @@ func _process(_delta: float) -> void:
 	if Vitals.debug or _bag.take_selected():          # (in debug mode a piece is not used up)
 		build(_plan)
 		Watchers.disturb(Watchers.BUILT)
+		Watchers.raise((_plan["at"] as Transform3D).origin)
 
 
 func _new_ghost(item: String) -> void:
@@ -529,6 +530,8 @@ func strike(from: Vector3, dir: Vector3, far := 3.2) -> bool:
 		_bag.add(String(node.get_meta(&"build_item")), 1)
 	# (Taken down again, it is no longer something to look at.)
 	Watchers.conceal(Watchers.BUILT)
+	if node is Node3D:
+		Watchers.raze((node as Node3D).global_position)
 	node.queue_free()
 	return true
 
