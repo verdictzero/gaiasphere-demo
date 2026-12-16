@@ -24,6 +24,7 @@
 [ext_resource type="Script" path="res://scripts/SCRIPT_stealth.gd" id="stealth"]
 [ext_resource type="Script" path="res://scripts/SCRIPT_delusions.gd" id="delusions"]
 [ext_resource type="Script" path="res://scripts/SCRIPT_afterlife.gd" id="afterlife"]
+[ext_resource type="Script" path="res://scripts/SCRIPT_console.gd" id="console"]
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_berry_bushes.gd" id="berrybushes"]
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_world_reflection.gd" id="worldrefl"]
 [ext_resource type="Script" path="res://scripts/SCRIPT_graphics_menu.gd" id="gfxmenu"]
@@ -229,3 +230,6 @@ scatter_paths = [NodePath("../Flora")]
 
 [node name="TitleMenu" type="CanvasLayer" parent="."]
 script = ExtResource("titlemenu")
+
+[node name="Console" type="CanvasLayer" parent="."]
+script = ExtResource("console")
