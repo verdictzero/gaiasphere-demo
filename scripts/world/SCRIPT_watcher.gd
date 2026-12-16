@@ -424,6 +424,9 @@ func _sees() -> bool:
 	# when you're awake"): its light goes over them and on.
 	if sleeper() or phantom:
 		return false
+	# NOR ANYONE IN THE RING (SCRIPT_afterlife.gd): where they come back is safe.
+	if Afterlife.sanctuary(_explorer.global_position):
+		return false
 	var eye := eye_at()
 	var chest := _explorer.global_position + Vector3(0, 1.0, 0)
 	var to := chest - eye

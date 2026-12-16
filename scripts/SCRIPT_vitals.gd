@@ -304,6 +304,7 @@ var _hurt := 0.0             # the red at the screen's edge just after harm
 var _dropping := 0.0         # the fastest this fall has got, metres a second
 var _airborne := false
 var _dead := false
+var _fell_at := Vector3.ZERO     # where they were when they died
 var _shroud: ColorRect
 var _epitaph: Label
 var _epitaph_note: Label
@@ -414,12 +415,16 @@ func die(how: Variant = "YOU DIED") -> void:
 
 ## The end, and the beginning again: the screen goes dark, the player is put
 ## back at the start (unless the island has already done that), mended and fed
-## enough to go on, and the dark lifts. Nothing carried is lost.
+## enough to go on, and the dark lifts. What that costs: SCRIPT_afterlife.gd.
 func _lost(how: Variant, put_back: bool) -> void:
 	if _dead:
 		return
 	_dead = true
+	_fell_at = _explorer.global_position if _explorer != null else Vector3.ZERO
 	var words := DeathNote.of(how)
+	# (COMING BACK: SCRIPT_afterlife.gd. With no note of its own, the screen says what that is.)
+	if words.note.strip_edges() == "" and is_inside_tree() and get_node_or_null(^"../Afterlife") != null:
+		words = DeathNote.new(words.title, "YOU WAKE IN THE RING.  WHAT YOU CARRIED LIES WHERE YOU FELL")
 	_epitaph.text = words.title
 	_epitaph_note.text = words.shown_note()
 	_epitaph_note.visible = _epitaph_note.text != ""
@@ -438,6 +443,11 @@ func _lost(how: Variant, put_back: bool) -> void:
 func _revive(put_back: bool) -> void:
 	if put_back and _explorer != null and _explorer.has_method(&"arrive"):
 		_explorer.call(&"arrive")
+	# (ROGUELITE: back in the ring at first light, the bag left where they fell,
+	# what got them killed blown up: SCRIPT_afterlife.gd.)
+	var after := get_node_or_null(^"../Afterlife") if is_inside_tree() else null
+	if after != null and after.has_method(&"died"):
+		after.call(&"died", _fell_at)
 	health = 100.0
 	oxygen = 100.0
 	hunger = maxf(hunger, 45.0)

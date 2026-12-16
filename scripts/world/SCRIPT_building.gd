@@ -191,6 +191,9 @@ func _process(_delta: float) -> void:
 	if item != _ghost_of:
 		_new_ghost(item)
 	_plan = aim(item, cam.global_position, -cam.global_basis.z, _turns)
+	# (NOTHING IS BUILT IN THE RING: SCRIPT_afterlife.gd.)
+	if not _plan.is_empty() and Afterlife.sanctuary((_plan["at"] as Transform3D).origin):
+		_plan["free"] = false
 	_ghost.visible = not _plan.is_empty()
 	_hint.visible = true
 	_hint.text = "USE  set down      %s  turn      AXE  take down" % ("TURN" if DisplayServer.is_touchscreen_available() else "X / WHEEL")
@@ -476,6 +479,24 @@ func put(b: int, item: String, p: Vector3, look: Vector3, turns := 0) -> Node3D:
 
 ## Everything built, for the save: each building's frame and its pieces (what,
 ## in which slot, where it stands, which hand).
+## BLOWN UP (SCRIPT_afterlife.gd): the pieces within `radius` metres of `at`,
+## all but `keep` of them by chance, which are left standing: a ruin. Where
+## each one that went stood.
+func wreck(at: Vector3, radius: float, keep := 0.3) -> Array:
+	var gone := []
+	for b: Dictionary in _buildings:
+		var slots: Dictionary = b["slots"]
+		for key: Variant in slots.keys():
+			var piece := slots[key] as Node3D
+			if piece == null or not is_instance_valid(piece):
+				continue
+			if Vector2(piece.global_position.x - at.x, piece.global_position.z - at.z).length() < radius and randf() >= keep:
+				gone.append(piece.global_position)
+				slots.erase(key)
+				piece.queue_free()
+	return gone
+
+
 func saved() -> Array:
 	var out: Array = []
 	for b: Dictionary in _buildings:

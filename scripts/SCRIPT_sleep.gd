@@ -307,6 +307,8 @@ func cannot() -> String:
 		return "NO"
 	if _explorer.get("flying") == true or _explorer.get("swimming") == true or _explorer.get("driving") != null:
 		return "NOT HERE"
+	if Afterlife.sanctuary(_explorer.global_position):
+		return "NOT IN THE RING"
 	if not is_night() and _vitals.fatigue < _vitals.tired_at:
 		return "YOU ARE NOT TIRED"
 	return ""
