@@ -56,6 +56,7 @@ const ROW := [
 	[&"wv_turn", "TURN"],
 	[&"wv_delete", "DEL"],
 	[&"wv_move", "MOVE"],
+	[&"wv_console", "CON"],
 ]
 const MOVES := [&"wv_left", &"wv_right", &"wv_forward", &"wv_back"]
 
@@ -133,7 +134,7 @@ func _k() -> float:
 
 
 func _menu_open() -> bool:
-	return Inventory.menu_open or GraphicsMenu.menu_open or EnvironmentMenu.menu_open or CrtMenu.menu_open or OptionsMenu.menu_open or MapMenu.menu_open or NetworkMenu.menu_open or TitleMenu.menu_open
+	return Inventory.menu_open or GraphicsMenu.menu_open or EnvironmentMenu.menu_open or CrtMenu.menu_open or OptionsMenu.menu_open or MapMenu.menu_open or NetworkMenu.menu_open or TitleMenu.menu_open or Console.open
 
 
 ## Flying or swimming: when there is an up and a down.
@@ -344,6 +345,8 @@ func _draw() -> void:
 			on = on or (Inventory.menu_open and not Inventory.crafting)
 		elif action == &"wv_craft":
 			on = on or (Inventory.menu_open and Inventory.crafting)
+		elif action == &"wv_console":
+			on = on or Console.open
 		elif action == &"wv_graphics":
 			on = on or GraphicsMenu.menu_open
 		elif action == &"wv_environment":

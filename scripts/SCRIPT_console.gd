@@ -10,6 +10,13 @@ extends CanvasLayer
 # and the player stands still. Every command is `run(line)`, which gives back
 # what it has to say: so anything else may call it, and a test does.
 #
+# ON A PHONE (the user: "add a way to open the console on mobile, with a
+# command palette"): the touch controls' CON button opens and shuts it
+# (`wv_console`), and under its lines is THE PALETTE: every command as a
+# button, and, a command tapped, the things it can be given as buttons (the
+# hours, the weathers, every item ...), until the line is whole, and then it
+# is run. Nothing need be typed. It is there with a mouse too.
+#
 # TO ADD A COMMAND: a line in COMMANDS (its name, how it is used, what it
 # does) and a branch in `_do`.
 
@@ -38,7 +45,33 @@ const COMMANDS := [
 	["clear", "clear", "wipe this screen"],
 ]
 
+## THE PALETTE: for each command that takes something, what can be tapped for
+## each word after it, in turn ("@items": every item there is). A command not
+## here is run as soon as it is tapped.
+const PALETTE := {
+	"give": [["@items"], ["1", "10", "64"]],
+	"spawn": [["decoy", "screen", "bedroll", "heap", "phantom", "cabin"]],
+	"time": [["dawn", "noon", "dusk", "night", "midnight"]],
+	"weather": [["clear", "cloudy", "overcast", "foggy", "rain", "storm", "golden_fog"]],
+	"tp": [["ring", "home", "heap", "watcher"]],
+	"watcher": [["here", "where", "begin", "scare"]],
+	"heat": [["3", "10", "30", "clear"]],
+	"concern": [["0", "2", "4", "6"]],
+	"grudge": [["0", "1", "3", "6"]],
+	"set": [["health", "hunger", "hydration", "stamina", "oxygen", "fatigue", "psychosis"], ["0", "25", "50", "75", "100"]],
+	"clock": [["on", "off"]],
+	"timescale": [["0.5", "1", "2", "5", "10"]],
+	"daylength": [["5", "15", "36", "60"]],
+}
+## The commands, in the order the palette shows them.
+const ORDER := ["give", "spawn", "time", "weather", "tp", "watcher", "heat", "concern", "grudge", "set", "heal", "god", "fly", "kill", "status", "pos", "clock", "timescale", "daylength", "help", "clear"]
+
 static var open := false
+
+## The words tapped so far of a line being made in the palette; and its page.
+var picked: PackedStringArray = []
+var page := 0
+var _was_captured := false
 
 var lines: PackedStringArray = []
 var typed := ""
@@ -59,6 +92,8 @@ func _ready() -> void:
 	_view.draw.connect(_draw_view)
 	_view.visible = false
 	add_child(_view)
+	if not InputMap.has_action(&"wv_console"):
+		InputMap.add_action(&"wv_console")
 	say("CONSOLE.  help  lists the commands.  `  or  F10  shuts it.")
 
 
@@ -89,10 +124,133 @@ func set_open(to: bool) -> void:
 			explorer.set("asleep", true)
 		else:
 			explorer.set("asleep", _was_asleep)
+	# (The pointer is free while it is open, for the palette.)
+	if to:
+		_was_captured = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		picked = []
+		page = 0
+	elif _was_captured and not DisplayServer.is_touchscreen_available():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_view.queue_redraw()
 
 
+# ------------------------------------------------------------ THE PALETTE
+
+## What can be tapped now: the commands, or what the one being made takes next.
+func choices() -> PackedStringArray:
+	if picked.is_empty():
+		return PackedStringArray(ORDER)
+	var takes: Array = PALETTE[picked[0]][picked.size() - 1]
+	if takes == ["@items"]:
+		var ids := PackedStringArray(Inventory.ITEMS.keys())
+		ids.sort()
+		return ids
+	return PackedStringArray(takes)
+
+
+## A word tapped: the line is the longer by it, and run when it is whole.
+func pick(word: String) -> void:
+	picked.append(word)
+	page = 0
+	if PALETTE.has(picked[0]) and picked.size() - 1 < (PALETTE[picked[0]] as Array).size():
+		_view.queue_redraw()
+		return
+	var line := " ".join(picked)
+	picked = []
+	say("> " + line)
+	var answer := run(line)
+	if answer != "":
+		say(answer)
+
+
+## How tall its lines' panel is, for a screen of `size`.
+func _panel(size: Vector2) -> float:
+	var k := clampf(size.y / 720.0, 0.8, 2.0)
+	return minf(size.y * 0.42, 15.0 * k * 1.3 * 20.0)
+
+
+## THE BUTTONS, as they lie now: each [where, its words, what it does: a word
+## to pick, or "<" back, ">" the next page, "x" shut]. The choices in rows
+## under the panel, as many rows as there is room for; the last row is back,
+## more and shut.
+func chips() -> Array:
+	var size := _view.size
+	var k := clampf(size.y / 720.0, 0.8, 2.0)
+	var px := int(16.0 * k)
+	var high := 40.0 * k
+	var gap := 8.0 * k
+	# (Clear of the touch controls' column down the left, and of the hotbar.)
+	var left := (150.0 if DisplayServer.is_touchscreen_available() else 14.0) * k
+	var right := size.x - 14.0 * k
+	var top := _panel(size) + 12.0 * k
+	var rows := maxi(int((size.y - 120.0 * k - top) / (high + gap)) - 1, 1)
+	var out := []
+	var row := 0
+	var x := left
+	var first_row := -1
+	var pages := 1
+	for word in choices():
+		var wide := maxf(_font.get_string_size(word.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1.0, px).x + 26.0 * k, 64.0 * k)
+		if x + wide > right and x > left:
+			row += 1
+			x = left
+		pages = row / rows + 1
+		if row / rows == page:
+			if first_row < 0:
+				first_row = row
+			out.append([Rect2(x, top + float(row - first_row) * (high + gap), wide, high), word.to_upper(), word])
+		x += wide + gap
+	page = mini(page, pages - 1)
+	var y := top + float(rows) * (high + gap)
+	x = left
+	var ends := []
+	if not picked.is_empty():
+		ends.append(["BACK", "<"])
+	if pages > 1:
+		ends.append(["MORE  %d/%d" % [page + 1, pages], ">"])
+	ends.append(["SHUT", "x"])
+	for e: Array in ends:
+		var wide := _font.get_string_size(e[0], HORIZONTAL_ALIGNMENT_LEFT, -1.0, px).x + 30.0 * k
+		out.append([Rect2(x, y, wide, high), e[0], e[1]])
+		x += wide + gap
+	return out
+
+
+## A touch or a click at `at`: true if it was on a button (and that is done).
+func press(at: Vector2) -> bool:
+	for chip: Array in chips():
+		if (chip[0] as Rect2).has_point(at):
+			match String(chip[2]):
+				"<":
+					picked.remove_at(picked.size() - 1)
+					page = 0
+				">":
+					page += 1
+					if chips().filter(func(c: Array) -> bool: return not (String(c[2]) in ["<", ">", "x"])).is_empty():
+						page = 0
+				"x":
+					set_open(false)
+				_:
+					pick(String(chip[2]))
+			_view.queue_redraw()
+			return true
+	return false
+
+
 func _input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"wv_console"):
+		set_open(not open)
+		get_viewport().set_input_as_handled()
+		return
+	# (The palette: a touch, or a click that is not a touch's shadow.)
+	if open:
+		var touch := event as InputEventScreenTouch
+		var click := event as InputEventMouseButton
+		if (touch != null and touch.pressed and press(touch.position)) \
+				or (click != null and click.pressed and click.button_index == MOUSE_BUTTON_LEFT and click.device != InputEvent.DEVICE_ID_EMULATION and press(click.position)):
+			get_viewport().set_input_as_handled()
+			return
 	var key := event as InputEventKey
 	if key == null:
 		return
@@ -203,7 +361,7 @@ func _do(cmd: String, a: PackedStringArray) -> String:
 		"help":
 			var out := PackedStringArray()
 			for c: Array in COMMANDS:
-				out.append("  %-58s %s" % [c[1], c[2]])
+				out.append("  %s   ·   %s" % [c[1], c[2]])
 			return "\n".join(out)
 		"clear":
 			lines.clear()
@@ -444,14 +602,28 @@ func _draw_view() -> void:
 	var k := clampf(size.y / 720.0, 0.8, 2.0)
 	var px := int(15.0 * k)
 	var row := float(px) * 1.3
-	var tall := minf(size.y * 0.5, row * 20.0)
+	var tall := _panel(size)
 	_view.draw_rect(Rect2(0, 0, size.x, tall), Color(0.03, 0.04, 0.05, 0.88))
 	_view.draw_rect(Rect2(0, tall, size.x, 2.0), Color(0.56, 0.86, 1.0, 0.7))
 	var y := tall - row * 0.6
-	_view.draw_string(_font, Vector2(12.0 * k, y), "> " + typed + "_", HORIZONTAL_ALIGNMENT_LEFT, -1.0, px, Color(0.56, 0.86, 1.0))
+	_view.draw_string(_font, Vector2(12.0 * k, y), "> " + (typed if picked.is_empty() else " ".join(picked) + " ") + "_", HORIZONTAL_ALIGNMENT_LEFT, -1.0, px, Color(0.56, 0.86, 1.0))
 	var i := lines.size() - 1
 	y -= row
 	while i >= 0 and y > row * 0.5:
 		_view.draw_string(_font, Vector2(12.0 * k, y), lines[i], HORIZONTAL_ALIGNMENT_LEFT, size.x - 24.0 * k, px, Color(0.9, 0.92, 0.94, 0.92))
 		y -= row
 		i -= 1
+	# The palette.
+	var chip_px := int(16.0 * k)
+	for chip: Array in chips():
+		var r: Rect2 = chip[0]
+		var ends := String(chip[2]) in ["<", ">", "x"]
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color(0.03, 0.04, 0.05, 0.86)
+		box.border_color = Color(1, 1, 1, 0.3) if ends else Color(0.56, 0.86, 1.0, 0.75)
+		box.set_border_width_all(maxi(1, int(1.5 * k)))
+		box.set_corner_radius_all(int(r.size.y * 0.5))
+		_view.draw_style_box(box, r)
+		var words := String(chip[1])
+		var wide := _font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1.0, chip_px).x
+		_view.draw_string(_font, Vector2(r.position.x + (r.size.x - wide) * 0.5, r.position.y + r.size.y * 0.5 + float(chip_px) * 0.36), words, HORIZONTAL_ALIGNMENT_LEFT, -1.0, chip_px, Color(0.9, 0.92, 0.94, 0.8) if ends else Color(0.93, 0.95, 0.97))
