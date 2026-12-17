@@ -171,6 +171,12 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(delta)
+	Hitch.add(&"Water", hitch_from)
+
+
+func _frame_job(delta: float) -> void:
 	if _rings.is_empty() or material == null:
 		_clock = 0.0
 		return

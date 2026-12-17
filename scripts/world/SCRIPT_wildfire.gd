@@ -359,6 +359,12 @@ func _on_bolt() -> void:
 # ------------------------------------------------------------------ every frame
 
 func _process(delta: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(delta)
+	Hitch.add(&"Wildfire", hitch_from)
+
+
+func _frame_job(delta: float) -> void:
 	_tick += delta
 	if _tick >= 0.25:
 		_weather(_tick)

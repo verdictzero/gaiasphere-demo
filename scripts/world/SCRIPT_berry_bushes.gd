@@ -335,6 +335,12 @@ func today() -> float:
 
 
 func _process(delta: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(delta)
+	Hitch.add(&"BerryBushes", hitch_from)
+
+
+func _frame_job(delta: float) -> void:
 	if _explorer == null:
 		return
 	var here := _explorer.global_position

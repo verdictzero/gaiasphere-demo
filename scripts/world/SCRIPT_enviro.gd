@@ -566,6 +566,12 @@ func _build_rain() -> void:
 # ------------------------------------------------------------------ each frame
 
 func _process(dt: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(dt)
+	Hitch.add(&"Enviro", hitch_from)
+
+
+func _frame_job(dt: float) -> void:
 	if auto_weather and advance:
 		_weather_left -= dt
 		if _weather_left <= 0.0:

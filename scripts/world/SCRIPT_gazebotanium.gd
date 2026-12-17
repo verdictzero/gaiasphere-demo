@@ -230,6 +230,12 @@ func _clear(square: Vector2i) -> void:
 
 
 func _process(delta: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(delta)
+	Hitch.add(&"Crystals", hitch_from)
+
+
+func _frame_job(delta: float) -> void:
 	_gather(delta)
 	if _explorer == null or _field == null:
 		return

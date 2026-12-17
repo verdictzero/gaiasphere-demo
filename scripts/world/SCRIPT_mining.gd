@@ -344,6 +344,12 @@ func _burst(at: Vector3, out: Vector3, grit: int, dust: int, wide := 0.0) -> voi
 
 ## Stones that have had a moment to fall are gathered by walking up to them.
 func _process(delta: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(delta)
+	Hitch.add(&"Mining", hitch_from)
+
+
+func _frame_job(delta: float) -> void:
 	if _stones.is_empty() or _explorer == null:
 		return
 	var here := _explorer.global_position + Vector3(0, 0.9, 0)

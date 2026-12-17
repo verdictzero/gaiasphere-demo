@@ -258,6 +258,12 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(delta)
+	Hitch.add(&"Wakes", hitch_from)
+
+
+func _frame_job(delta: float) -> void:
 	if _n == 0:
 		return
 	var o := global_position

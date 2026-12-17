@@ -501,6 +501,8 @@ func _build_layers() -> void:
 
 	for layer in _layers:
 		layer["tiles"] = {}          # Vector2i -> {bufs, lods: {level: [mmi per kind]}}
+		layer["unpacked"] = {}       # (grass) tile -> [clumps, lots, from what]: opened out, not yet drawn
+		layer["unpacking"] = {}      # (grass) tile -> true while a worker has it
 		layer["cache"] = {}          # Vector2i -> bufs, kept once placed
 		layer["asked"] = {}
 		layer["cam_tile"] = Vector2i(1 << 30, 0)
@@ -1580,6 +1582,22 @@ func _work(li: int, key: Vector2i) -> void:
 	_done_mutex.unlock()
 
 
+## ON A WORKER: a tile of grass opened out from its packed form, in order of
+## lot, and its lots as bytes (for `_grass_shown`). `data` is what it was opened
+## from: checked against the cache when it is taken, in case that was swept since.
+func _unpack_work(li: int, key: Vector2i, data: PackedByteArray, tile: float) -> void:
+	if _closing:
+		return
+	var buf := _unpack_grass(data, key, tile)
+	var lots := PackedByteArray()
+	lots.resize(buf.size() / STRIDE_CUSTOM)
+	for k in lots.size():
+		lots[k] = int(round(buf[k * STRIDE_CUSTOM + 14] * 255.0))
+	_done_mutex.lock()
+	_unpacked.append([li, key, buf, lots, data])
+	_done_mutex.unlock()
+
+
 func _prefill_one(i: int) -> void:
 	var job: Array = _prefill_jobs[i]
 	_work(int(job[0]), job[1])
@@ -1791,11 +1809,21 @@ func prefill_label() -> String:
 
 # ------------------------------------------------------------------ each frame
 
+var _unpacked: Array = []        # from the workers: [layer, tile, its clumps, their lots, what it was opened from]
+
+
 func _drain(limit: int) -> void:
 	_done_mutex.lock()
 	var take := _done.slice(0, limit)
 	_done = _done.slice(limit)
+	var opened := _unpacked
+	_unpacked = []
 	_done_mutex.unlock()
+	for item in opened:
+		var grass := _layers[int(item[0])]
+		(grass["unpacking"] as Dictionary).erase(item[1])
+		(grass["unpacked"] as Dictionary)[item[1]] = [item[2], item[3], item[4]]
+		grass["relook"] = true
 	# (Forget the tile tasks that are done, so the list stays short.)
 	if _tile_tasks.size() > 32:
 		var still: Array[int] = []
@@ -1815,6 +1843,12 @@ func _drain(limit: int) -> void:
 
 
 func _process(_dt: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(_dt)
+	Hitch.add(&"Flora", hitch_from)
+
+
+func _frame_job(_dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or _layers.is_empty() or not CliffRocks.laid_out:
 		return
@@ -1825,11 +1859,15 @@ func _process(_dt: float) -> void:
 	# them all in at once when it is done, and the layers look then.
 	if _prefill_group >= 0 and not _prefilled:
 		return
+	var t := Hitch.now()
 	_drain(24)
+	Hitch.add(&"Flora.arrived", t)
 	var at := cam.global_position
 	_track_heading(at, _dt)
 	for li in _layers.size():
+		t = Hitch.now()
 		_update_layer(li, at)
+		Hitch.add(StringName("Flora." + String(_layers[li]["name"])), t)
 
 
 ## WHERE THE CAMERA IS GOING, metres a second, smoothed: tiles are asked for
@@ -1868,25 +1906,23 @@ static func _tile_distance(key: Vector2i, tile: float, at: Vector3) -> float:
 ## them all again; now the three tiles left behind go and the three come into are
 ## made, and those a couple a frame (`COL_TILES_A_FRAME`): the wreck's rock heaps
 ## are hundreds of shapes a tile, and at truck speed a tile is crossed a second.
-const COL_TILES_A_FRAME := 2
+const COL_TILES_A_FRAME := 1
 
 
 func _rebuild_colliders(layer: Dictionary, cam_tile: Vector2i) -> void:
-	var body: StaticBody3D = layer.get("body")
-	if body == null:
-		body = StaticBody3D.new()
-		body.name = "Colliders"
-		(layer["holder"] as Node3D).add_child(body)
-		layer["body"] = body
+	# A BODY TO A TILE, its shapes put on it BEFORE it goes into the world, so
+	# the physics takes a tile's worth in one go. (They were added one at a time
+	# to a single body already in the world, which works over that body's every
+	# shape each time: measured, tests/CHECK_hitches.gd, at 130 ms for a tile of
+	# the wreck's rock heaps, and over 4 ms in one frame in twelve at speed.)
 	var held: Dictionary = layer.get("col_tiles", {})
 	layer["col_tiles"] = held
 	for key in held.keys():
 		var d: Vector2i = key - cam_tile
 		if absi(d.x) <= 1 and absi(d.y) <= 1:
 			continue
-		for c in held[key]:
-			if is_instance_valid(c):
-				(c as Node).queue_free()
+		if is_instance_valid(held[key]):
+			(held[key] as Node).queue_free()
 		held.erase(key)
 	var cache: Dictionary = layer["cache"]
 	var stride := int(layer["stride"])
@@ -1908,7 +1944,8 @@ func _rebuild_colliders(layer: Dictionary, cam_tile: Vector2i) -> void:
 			layer["col_due"] = true
 			break
 		budget -= 1
-		var made: Array = []
+		var body := StaticBody3D.new()
+		body.name = "Colliders_%d_%d" % [key.x, key.y]
 		for k in kinds.size():
 			var shape: Shape3D = kinds[k].get("shape")
 			var buf: PackedFloat32Array = bufs[k]
@@ -1925,8 +1962,17 @@ func _rebuild_colliders(layer: Dictionary, cam_tile: Vector2i) -> void:
 				cs.transform = Transform3D(basis, Vector3(buf[i + 3], buf[i + 7], buf[i + 11])
 						+ basis.y * float(kinds[k].get("shape_lift", 0.0)))
 				body.add_child(cs)
-				made.append(cs)
-		held[key] = made
+		(layer["holder"] as Node3D).add_child(body)
+		held[key] = body
+
+
+## The bodies a layer's colliders are on now (one to a tile round the camera).
+func _col_bodies(layer: Dictionary) -> Array:
+	var out: Array = []
+	for body: Variant in (layer.get("col_tiles", {}) as Dictionary).values():
+		if is_instance_valid(body):
+			out.append(body)
+	return out
 
 
 # ------------------------------------------------------------------ felling
@@ -2101,13 +2147,13 @@ func _rock_layer() -> Dictionary:
 ## face there. "size" is the boulder's scale, "span" its width in metres.
 func rock_on(from: Vector3, dir: Vector3, reach: float, skip: Array[RID] = []) -> Dictionary:
 	var layer := _rock_layer()
-	var body: StaticBody3D = layer.get("body") if not layer.is_empty() else null
-	if body == null or dir.length() < 0.001:
+	if layer.is_empty() or dir.length() < 0.001:
 		return {}
 	var q := PhysicsRayQueryParameters3D.create(from, from + dir.normalized() * reach)
 	q.exclude = skip
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if hit.is_empty() or hit["collider"] != body:
+	var body := hit.get("collider") as StaticBody3D
+	if body == null or not _col_bodies(layer).has(body):
 		return {}
 	var stone := body.shape_owner_get_owner(body.shape_find_owner(int(hit["shape"]))) as Node3D
 	if stone == null or stone.is_queued_for_deletion():
@@ -2235,9 +2281,8 @@ func _take_out(layer: Dictionary, tree: Dictionary, near: float) -> void:
 	# Its collider goes now. The far impostors are not repacked for one tree
 	# (that walks every tile on the island): a tree near enough to fell is drawn
 	# as a mesh, and the impostors catch up at the next tile crossed.
-	var body: StaticBody3D = layer.get("body")
 	var origin: Vector3 = tree["origin"]
-	if body != null:
+	for body: Node in _col_bodies(layer):
 		for c in body.get_children():
 			var at: Vector3 = (c as Node3D).position
 			if absf(at.x - origin.x) < near and absf(at.z - origin.z) < near:
@@ -2341,8 +2386,7 @@ func _sweep(layer: Dictionary, key: Vector2i, zones: Array) -> void:
 	if open != null:
 		open["bufs"] = bufs
 	layer["rebin"] = true
-	var body: StaticBody3D = layer.get("body")
-	if body != null:
+	for body: Node in _col_bodies(layer):
 		for c in body.get_children():
 			for zone in near:
 				var at: Vector3 = (zone[0] as Transform3D) * Vector3((c as Node3D).position.x, (zone[2] as Vector3).y, (c as Node3D).position.z)
@@ -2416,7 +2460,24 @@ func _update_layer(li: int, at: Vector3) -> void:
 					if tiles.has(key):
 						continue
 					if cache.has(key):
-						tiles[key] = {"bufs": _drawn(layer, key, cache[key]), "lods": {}}
+						if layer.has("packed"):
+							# GRASS IS OPENED OUT ON A WORKER (`_unpack_work`), not here:
+							# a tile's two thousand clumps unpacked and put in order was a
+							# millisecond or two, and stepping into a new tile wants a
+							# whole row of them at once: the hitch at every tile's edge.
+							# It is drawn when it comes back (a frame or two; these are
+							# the tiles past where the grass has faded out).
+							var ready: Dictionary = layer["unpacked"]
+							var packed_now: PackedByteArray = cache[key][0]
+							if ready.has(key) and is_same(ready[key][2], packed_now):
+								tiles[key] = {"bufs": [ready[key][0]], "lots": ready[key][1], "lods": {}}
+								ready.erase(key)
+							elif not (layer["unpacking"] as Dictionary).has(key):
+								ready.erase(key)
+								(layer["unpacking"] as Dictionary)[key] = true
+								_tile_tasks.append(WorkerThreadPool.add_task(_unpack_work.bind(li, key, packed_now, tile)))
+						else:
+							tiles[key] = {"bufs": _drawn(layer, key, cache[key]), "lods": {}}
 					elif streamed and not asked.has(key):
 						# (Drawn range before prefetch: these are wanted now.)
 						ask.append([_tile_distance(key, tile, going) + away - 1e4, key])
@@ -2439,6 +2500,11 @@ func _update_layer(li: int, at: Vector3) -> void:
 				for lod in tiles[key]["lods"]:
 					_close_level(tiles[key]["lods"][lod])
 				tiles.erase(key)
+		if layer.has("packed"):
+			var ready: Dictionary = layer["unpacked"]
+			for key in ready.keys():
+				if not wanted.has(key):
+					ready.erase(key)
 		if layer.has("far") and moved:
 			_repack_far(layer, at, radius)
 		if layer.get("collide", false):

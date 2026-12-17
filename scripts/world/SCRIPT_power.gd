@@ -3038,6 +3038,12 @@ func _in_use(dev: Dev) -> int:
 # ------------------------------------------------------------------ every frame
 
 func _process(delta: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(delta)
+	Hitch.add(&"Power", hitch_from)
+
+
+func _frame_job(delta: float) -> void:
 	if UniTruck.driving and carrying():
 		drop()
 	_run_cables(delta)

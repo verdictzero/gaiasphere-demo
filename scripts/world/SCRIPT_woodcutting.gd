@@ -871,6 +871,12 @@ func _chips(at: Vector3, amount: int, color: Color, spread := Vector3(0.1, 0.1, 
 
 ## Logs that have had a moment to fall are gathered by walking up to them.
 func _process(delta: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(delta)
+	Hitch.add(&"Woodcutting", hitch_from)
+
+
+func _frame_job(delta: float) -> void:
 	_fall_step(delta)
 	if _logs.is_empty() or _explorer == null:
 		return

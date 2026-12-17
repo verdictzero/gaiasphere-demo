@@ -442,6 +442,12 @@ func _sees() -> bool:
 
 
 func _process(delta: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(delta)
+	Hitch.add(&"Watcher", hitch_from)
+
+
+func _frame_job(delta: float) -> void:
 	_away = maxf(_away - delta, 0.0)
 	_shot_lately -= delta
 	if _shot_lately <= 0.0:

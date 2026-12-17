@@ -476,6 +476,12 @@ func _wall_material() -> Material:
 
 
 func _process(dt: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(dt)
+	Hitch.add(&"Cave", hitch_from)
+
+
+func _frame_job(dt: float) -> void:
 	# THE DARK (the user: "deeper you go the darker it is ... i want the player
 	# to have to use the flashlight"): the sky's light goes out as the eye goes
 	# under (`_gloom_to`, below), over a moment, not at a step.

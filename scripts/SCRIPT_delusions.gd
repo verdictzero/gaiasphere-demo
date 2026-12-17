@@ -98,6 +98,12 @@ static func say(truth: String, others: Array, id: int) -> String:
 
 
 func _process(delta: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(delta)
+	Hitch.add(&"Delusions", hitch_from)
+
+
+func _frame_job(delta: float) -> void:
 	# PHANTOMS: at night, disturbed or worse.
 	if _phantom != null:
 		_gone_in -= delta

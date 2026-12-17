@@ -211,6 +211,12 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(_delta)
+	Hitch.add(&"Cliffs", hitch_from)
+
+
+func _frame_job(_delta: float) -> void:
 	if _task >= 0 and WorkerThreadPool.is_task_completed(_task):
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_task = -1
@@ -732,12 +738,12 @@ func set_view(key: String, value: Variant) -> void:
 ## The shards round `here` made solid: a hull each, out to `solid_reach`.
 func _make_solid(here: Vector3) -> void:
 	_solid_at = here
-	if _solid == null:
-		_solid = StaticBody3D.new()
-		_solid.name = "Solid"
-		add_child(_solid)
-	for c in _solid.get_children():
-		c.queue_free()
+	# (A NEW body, filled before it goes into the world and the old one dropped
+	# after: shapes put one at a time on a body already in the world cost a
+	# pass over it each, which was a 75 ms frame along a rock wall.)
+	var old := _solid
+	_solid = StaticBody3D.new()
+	_solid.name = "Solid"
 	var near := PackedInt32Array()
 	var c0 := Vector2i(int(floor((here.x - solid_reach) / CELL)), int(floor((here.z - solid_reach) / CELL)))
 	var c1 := Vector2i(int(floor((here.x + solid_reach) / CELL)), int(floor((here.z + solid_reach) / CELL)))
@@ -764,6 +770,9 @@ func _make_solid(here: Vector3) -> void:
 		cs.shape = hull
 		cs.transform = Transform3D(t.basis.orthonormalized(), t.origin)
 		_solid.add_child(cs)
+	add_child(_solid)
+	if old != null:
+		old.queue_free()
 	if OS.has_environment("CLIFF_SOLID_SAYS"):
 		print("[cliffs] solid round %s: %d rocks in the cells near, %d bodies" % [here.round(), near.size(), _solid.get_child_count()])
 

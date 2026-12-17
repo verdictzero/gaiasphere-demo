@@ -509,6 +509,12 @@ func drink(water: float) -> void:
 
 
 func _process(delta: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(delta)
+	Hitch.add(&"Vitals", hitch_from)
+
+
+func _frame_job(delta: float) -> void:
 	if _explorer == null or not bool(_explorer.get("arrived")) or _dead:
 		return
 	if Input.is_action_just_pressed(&"wv_debug"):

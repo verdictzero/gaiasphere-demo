@@ -116,6 +116,12 @@ func interior_color() -> Color:
 
 
 func _process(_dt: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(_dt)
+	Hitch.add(&"CloudSea", hitch_from)
+
+
+func _frame_job(_dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or _mi == null:
 		return

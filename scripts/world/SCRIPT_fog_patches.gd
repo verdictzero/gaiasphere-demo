@@ -22,6 +22,10 @@ var _enviro: Enviro
 var _mm: MultiMesh
 var _mat: ShaderMaterial
 var _cell := Vector2i(1 << 30, 0)
+## What stands in each cell already worked out (its sheets, sixteen floats each;
+## empty for a cell with none): a step into the next cell then asks the ground
+## only along the new edge, not over all hundred cells again.
+var _known: Dictionary = {}
 
 
 func _ready() -> void:
@@ -61,7 +65,33 @@ static func _hash(x: int, z: int, salt: int) -> float:
 	return float((h ^ (h >> 16)) & 0xFFFFFF) / float(0x1000000)
 
 
+## The sheets of the bank in one cell (none, where there is no ground under it).
+func _bank(x: int, z: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var px := (float(x) + _hash(x, z, 1)) * cell
+	var pz := (float(z) + _hash(x, z, 2)) * cell
+	var ground := float(_world.call(&"height_at", Vector3(px, 0.0, pz), -1e9))
+	if ground < -1e8:
+		return out
+	# A bank is two or three sheets, offset, so it has depth as you pass it.
+	for s in 2 + int(_hash(x, z, 3) * 2.0):
+		var wide := lerpf(34.0, 78.0, _hash(x, z, 10 + s))
+		var tall := lerpf(7.0, 15.0, _hash(x, z, 20 + s))
+		var ox := (_hash(x, z, 30 + s) - 0.5) * 30.0
+		var oz := (_hash(x, z, 40 + s) - 0.5) * 30.0
+		var y := ground + tall * 0.45 + _hash(x, z, 50 + s) * 5.0
+		out.append_array([wide, 0, 0, px + ox, 0, tall, 0, y, 0, 0, 1, pz + oz,
+				_hash(x, z, 60 + s), 0, 0, 0])
+	return out
+
+
 func _process(_dt: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(_dt)
+	Hitch.add(&"Fog", hitch_from)
+
+
+func _frame_job(_dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or _world == null:
 		return
@@ -82,20 +112,12 @@ func _process(_dt: float) -> void:
 		for x in range(here.x - n, here.x + n + 1):
 			if _hash(x, z, patch_seed) > want:
 				continue
-			var px := (float(x) + _hash(x, z, 1)) * cell
-			var pz := (float(z) + _hash(x, z, 2)) * cell
-			var ground := float(_world.call(&"height_at", Vector3(px, 0.0, pz), -1e9))
-			if ground < -1e8:
-				continue
-			# A bank is two or three sheets, offset, so it has depth as you pass it.
-			for s in 2 + int(_hash(x, z, 3) * 2.0):
-				var wide := lerpf(34.0, 78.0, _hash(x, z, 10 + s))
-				var tall := lerpf(7.0, 15.0, _hash(x, z, 20 + s))
-				var ox := (_hash(x, z, 30 + s) - 0.5) * 30.0
-				var oz := (_hash(x, z, 40 + s) - 0.5) * 30.0
-				var y := ground + tall * 0.45 + _hash(x, z, 50 + s) * 5.0
-				buf.append_array([wide, 0, 0, px + ox, 0, tall, 0, y, 0, 0, 1, pz + oz,
-						_hash(x, z, 60 + s), 0, 0, 0])
+			var key := Vector2i(x, z)
+			if not _known.has(key):
+				_known[key] = _bank(x, z)
+			buf.append_array(_known[key])
+	if _known.size() > 4 * (2 * n + 1) * (2 * n + 1):
+		_known.clear()
 	_mm.instance_count = buf.size() / 16
 	if not buf.is_empty():
 		_mm.buffer = buf

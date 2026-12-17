@@ -138,6 +138,12 @@ func _cloud(amount: int, life: float, half: Vector3, size: float, mat: StandardM
 
 
 func _process(_dt: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(_dt)
+	Hitch.add(&"Motes", hitch_from)
+
+
+func _frame_job(_dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or _enviro == null:
 		return

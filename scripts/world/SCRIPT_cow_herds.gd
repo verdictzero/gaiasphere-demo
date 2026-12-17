@@ -94,6 +94,11 @@ var _islet_reach := 0.0
 var _truck := Vector3.INF     # where a truck being driven fast is, or INF
 
 
+## Cows still to be made, [herd, where, about how high], and how many a frame.
+const COWS_A_FRAME := 2
+var _to_come: Array = []
+
+
 func _ready() -> void:
 	_world = get_node_or_null(world_path)
 	_explorer = get_node_or_null(explorer_path)
@@ -155,11 +160,14 @@ func _place(start: Vector3) -> void:
 		var herd := {"home": home, "centre": home, "wait": _rng.randf_range(stay.x, stay.y) * 0.5, "cows": [], "shown": true}
 		var count := _rng.randi_range(herd_size.x, herd_size.y)
 		herd["size"] = count
+		# (The cows themselves a few to a frame from here on, `_to_come`: every
+		# herd's models made in the one frame was a 57 ms stop just as you came to.
+		# The nearest herd is first in the list, so first to be there.)
 		for i in count:
 			var ang := TAU * float(i) / float(count) + _rng.randf_range(-0.4, 0.4)
-			_add_cow(herd, (home as Vector2) + Vector2(cos(ang), sin(ang)) * _rng.randf_range(2.5, 8.0), start.y)
+			_to_come.append([herd, (home as Vector2) + Vector2(cos(ang), sin(ang)) * _rng.randf_range(2.5, 8.0), start.y])
 		_herds.append(herd)
-	print("[cows] %d herds, %d cows" % [_herds.size(), _count()])
+	print("[cows] %d herds, %d cows" % [_herds.size(), _to_come.size()])
 	# THE HERD BY THE WRECK DOES NOT STAY THERE (the user: "make cows run away
 	# from the crash site and relocate to a new meadow"). A shuttle has just come
 	# down through their meadow: a few seconds after you come to, they bolt, all
@@ -569,6 +577,12 @@ func _home(cow: Dictionary, herd: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(delta)
+	Hitch.add(&"Cows", hitch_from)
+
+
+func _frame_job(delta: float) -> void:
 	if _world == null or _explorer == null:
 		return
 	if not _placed:
@@ -577,6 +591,12 @@ func _process(delta: float) -> void:
 		_placed = true
 		_place(_explorer.global_position)
 		return
+	for i in mini(COWS_A_FRAME, _to_come.size()):
+		var next: Array = _to_come.pop_front()
+		_add_cow(next[0], next[1], next[2])
+		var cow: Dictionary = (next[0]["cows"] as Array).back()
+		(cow["node"] as Node3D).visible = bool(next[0]["shown"])
+		(cow["player"] as AnimationPlayer).active = bool(next[0]["shown"])
 	delta = minf(delta, 0.1)
 	_overnight()
 	var me := _explorer.global_position

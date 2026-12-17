@@ -571,6 +571,9 @@ func _exit_tree() -> void:
 	for id in _classifying:
 		WorkerThreadPool.wait_for_task_completion(id)
 	_classifying.clear()
+	for id in _steep_tasks:
+		WorkerThreadPool.wait_for_task_completion(id)
+	_steep_tasks.clear()
 	# Retire every pregeneration lane, then wait it out. Setting the width to zero
 	# first is what makes this bounded: a lane checks it before taking another
 	# chunk, so the wait is one chunk long rather than however much of the island
@@ -597,6 +600,12 @@ func apply_origin_shift(shift: Vector3) -> void:
 
 
 func _process(_delta: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(_delta)
+	Hitch.add(&"Terrain", hitch_from)
+
+
+func _frame_job(_delta: float) -> void:
 	if field == null:
 		return
 	if _bake_loading:
@@ -634,11 +643,19 @@ func _process(_delta: float) -> void:
 		_near_floor = near_levels
 	elif _speed > near_speed.x:
 		_near_floor = mini(1, near_levels)
+	var t := Hitch.now()
 	_drain_classified()
+	Hitch.add(&"Terrain.classed", t)
 	if _frame % maxi(rescan_interval, 1) == 0:
+		t = Hitch.now()
 		_scan(eye)
+		Hitch.add(&"Terrain.scan", t)
+		t = Hitch.now()
 		_free_out_of_range(eye)
+		Hitch.add(&"Terrain.free", t)
+	t = Hitch.now()
 	_drain_results()
+	Hitch.add(&"Terrain.install", t)
 
 
 # ------------------------------------------------------------------ scanning
@@ -793,12 +810,24 @@ func _classify_task(cell: Vector2i, state: Dictionary, base_x: float, base_z: fl
 # classification ran is no longer in `_islands` (or is a new state), and its
 # answer is dropped.
 func _drain_classified() -> void:
-	if _classifying.is_empty():
+	if _classifying.is_empty() and _steep_tasks.is_empty():
 		return
 	_done_mutex.lock()
 	var batch := _classified
 	_classified = []
+	var steeps := _steep_done
+	_steep_done = []
 	_done_mutex.unlock()
+	for got: Array in steeps:
+		((got[0] as Dictionary)["steep"] as Dictionary)[got[1]] = got[2]
+	if _steep_tasks.size() > 48:
+		var still: Array[int] = []
+		for task in _steep_tasks:
+			if WorkerThreadPool.is_task_completed(task):
+				WorkerThreadPool.wait_for_task_completion(task)
+			else:
+				still.append(task)
+		_steep_tasks = still
 	for r in batch:
 		var cell: Vector2i = r["cell"]
 		var state: Dictionary = r["state"]
@@ -958,28 +987,61 @@ func _finest_for(state: Dictionary, ck: Vector2i, x0: float, z0: float) -> int:
 		state["steep"] = {}
 	var known: Dictionary = state["steep"]
 	if not known.has(ck):
-		var isl: IslandField.Island = state["isl"]
-		var step := chunk_size / float(NEAR_PROBE - 1)
-		var heights := PackedFloat32Array()
-		heights.resize(NEAR_PROBE * NEAR_PROBE)
-		for j in NEAR_PROBE:
-			for i in NEAR_PROBE:
-				heights[j * NEAR_PROBE + i] = field.height_at(x0 + float(i) * step, z0 + float(j) * step, isl.base_y)
-		var steepest := 0.0
-		for j in NEAR_PROBE:
-			for i in NEAR_PROBE:
-				var h := heights[j * NEAR_PROBE + i]
-				if i + 1 < NEAR_PROBE:
-					steepest = maxf(steepest, absf(heights[j * NEAR_PROBE + i + 1] - h) / step)
-				if j + 1 < NEAR_PROBE:
-					steepest = maxf(steepest, absf(heights[(j + 1) * NEAR_PROBE + i] - h) / step)
-		known[ck] = steepest
+		# LOOKED OVER ON A WORKER, NOT HERE (the user: "offload terrain to worker
+		# threads"). Six hundred looks at the ground for each chunk coming into
+		# reach, in the scan, on the main thread, was THE hitch in walking:
+		# measured (tests/CHECK_hitches.gd) at up to 0.7 s in one frame, and over
+		# 4 ms in one scan in a hundred. Until the answer is back the chunk is
+		# given no near level; the scan after it is takes it up.
+		if not use_threads:
+			known[ck] = _steepest_in(field, state["isl"], x0, z0)
+		else:
+			if not state.has("steep_asked"):
+				state["steep_asked"] = {}
+			if not (state["steep_asked"] as Dictionary).has(ck):
+				state["steep_asked"][ck] = true
+				_steep_tasks.append(WorkerThreadPool.add_task(_steep_task.bind(state, (state["isl"] as IslandField.Island).cell, ck, x0, z0)))
+			return near_levels
 	var steep := float(known[ck])
 	if steep >= near_steep.y:
 		return 0
 	if steep >= near_steep.x:
 		return maxi(near_levels - 1, 0)
 	return near_levels
+
+
+# A chunk's steepest rise over run, on a grid of `NEAR_PROBE` points a side.
+func _steepest_in(f: IslandField, isl: IslandField.Island, x0: float, z0: float) -> float:
+	var step := chunk_size / float(NEAR_PROBE - 1)
+	var heights := PackedFloat32Array()
+	heights.resize(NEAR_PROBE * NEAR_PROBE)
+	for j in NEAR_PROBE:
+		for i in NEAR_PROBE:
+			heights[j * NEAR_PROBE + i] = f.height_at(x0 + float(i) * step, z0 + float(j) * step, isl.base_y)
+	var steepest := 0.0
+	for j in NEAR_PROBE:
+		for i in NEAR_PROBE:
+			var h := heights[j * NEAR_PROBE + i]
+			if i + 1 < NEAR_PROBE:
+				steepest = maxf(steepest, absf(heights[j * NEAR_PROBE + i + 1] - h) / step)
+			if j + 1 < NEAR_PROBE:
+				steepest = maxf(steepest, absf(heights[(j + 1) * NEAR_PROBE + i] - h) / step)
+	return steepest
+
+
+# ON A WORKER: the same, of a field of its own; taken in `_drain_classified`.
+var _steep_tasks: Array[int] = []
+var _steep_done: Array = []          # [state, chunk, steepest]
+
+
+func _steep_task(state: Dictionary, cell: Vector2i, ck: Vector2i, x0: float, z0: float) -> void:
+	var f := _take_field()
+	var isl := f.island_in_cell(cell)
+	var steepest := _steepest_in(f, isl, x0, z0) if isl != null else 0.0
+	_release_field(f)
+	_done_mutex.lock()
+	_steep_done.append([state, ck, steepest])
+	_done_mutex.unlock()
 
 
 # Distance from the eye to the nearest point of a chunk's footprint, taking the
@@ -1201,7 +1263,9 @@ func _drain_results() -> void:
 		if _pending.has(pk):
 			var id: int = _pending[pk]
 			if id >= 0:
+				var t := Hitch.now()
 				WorkerThreadPool.wait_for_task_completion(id)
+				Hitch.add(&"Terrain.wait", t)
 			_pending.erase(pk)
 		_install(entry)
 
@@ -1230,7 +1294,9 @@ func _install(entry: Dictionary) -> void:
 	if cache.has(key):
 		node = cache[key]
 	else:
+		var t := Hitch.now()
 		node = _chunk_for(entry, res, cells)
+		Hitch.add(&"Terrain.node", t)
 		# Stored even when null: "this chunk is void at this resolution" is a real
 		# answer and the streamer has to be able to remember it. See `_ensure_island`.
 		cache[key] = node

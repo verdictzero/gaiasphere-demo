@@ -668,6 +668,12 @@ func _span(b: int) -> float:
 
 
 func _process(delta: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(delta)
+	Hitch.add(&"Watchers", hitch_from)
+
+
+func _frame_job(delta: float) -> void:
 	if not _ready_to_go:
 		return
 	var out := false

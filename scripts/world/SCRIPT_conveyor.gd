@@ -694,6 +694,12 @@ func _belt_below(mine: Belt, at: Vector3) -> bool:
 # ---- what moves ----
 
 func _process(delta: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(delta)
+	Hitch.add(&"Belts", hitch_from)
+
+
+func _frame_job(delta: float) -> void:
 	if _supports_stale:
 		_stand_supports()
 	if not paused:

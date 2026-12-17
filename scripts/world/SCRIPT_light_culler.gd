@@ -97,6 +97,12 @@ func _put(light: Light3D, on: bool) -> void:
 
 
 func _process(dt: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(dt)
+	Hitch.add(&"Lights", hitch_from)
+
+
+func _frame_job(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return

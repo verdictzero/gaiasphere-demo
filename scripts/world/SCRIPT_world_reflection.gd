@@ -37,5 +37,11 @@ static func steel_material(metal_rough: Texture2D) -> ShaderMaterial:
 
 
 func _process(_delta: float) -> void:
+	var hitch_from := Hitch.now()
+	_frame_job(_delta)
+	Hitch.add(&"Reflection", hitch_from)
+
+
+func _frame_job(_delta: float) -> void:
 	if steel != null:
 		steel.set_shader_parameter(&"lit", 1.0 - maxf(Enviro.gloom, Enviro.buried))
