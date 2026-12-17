@@ -763,10 +763,6 @@ func _make_solid(here: Vector3) -> void:
 		if not _hulls.has(k):
 			var chain: Array = _meshes[k]
 			_hulls[k] = ((chain[mini(2, chain.size() - 1)] as ArrayMesh).create_convex_shape(true, true) as ConvexPolygonShape3D).points
-	if not TerrainBake.meshes_on_workers():
-		_solid_made = _solid_body(here, near)
-		_take_solid()
-		return
 	_solid_task = WorkerThreadPool.add_task(func() -> void: _solid_made = _solid_body(here, near), false, "cliff hulls")
 
 
