@@ -24,7 +24,7 @@ const VIEW_HEIGHTS := [0, 360, 540, 720, 900, 1080, 1440, 2160]
 const CAPS := [30, 60, 90, 120, 0]
 ## Rows per column: the display and the camera on the left, the world in the
 ## middle, and on the right the ambient occlusion, the cliffs and the far ground.
-const PER_COLUMN := 15
+const PER_COLUMN := 17
 const ROWS := [
 	["window_mode", "Window", "step", 0.0, 2.0, 1.0, "WINDOWED,BORDERLESS,FULLSCREEN"],
 	["window_size", "Window size (windowed)", "step", 0.0, 6.0, 1.0,
@@ -45,8 +45,13 @@ const ROWS := [
 	["veg_distance", "Vegetation draw distance", "slide", 0.5, 2.0, 0.05, "x"],
 	["lod_distance", "Vegetation LOD distance", "slide", 0.5, 2.0, 0.05, "x"],
 	["impostor_distance", "Tree impostor distance", "slide", 0.5, 2.0, 0.05, "x"],
-	["grass_distance", "Grass distance", "slide", 0.4, 2.0, 0.05, "x"],
+	["grass_distance", "Grass distance", "slide", 0.3, 2.0, 0.05, "x"],
 	["grass_density", "Grass density", "slide", 0.2, 1.0, 0.05, "%"],
+	# (The share of that density still drawn at the far end of the grass: it thins
+	# with distance. Low, and the grass is a thick patch round the player.)
+	["grass_far", "Grass density at distance", "slide", 0.0, 1.0, 0.05, "%"],
+	# (How far out, as a share of the grass distance, it stays at its full density.)
+	["grass_thick", "Thick grass out to", "slide", 0.1, 0.7, 0.05, "%"],
 	["shadows", "Shadows", "tick"],
 	["shadow_quality", "Shadow quality", "step", 0.0, 2.0, 1.0, "LOW,MEDIUM,HIGH"],
 	["veg_shadows", "Vegetation shadows", "tick"],
@@ -106,7 +111,11 @@ const PRESET_TABLE := {
 		"lod_distance": [0.5, 0.7, 0.9, 1.15, 1.5, 2.0],
 		"impostor_distance": [0.6, 0.8, 1.0, 1.2, 1.6, 2.0],
 		"grass_distance": [0.4, 0.6, 0.85, 1.1, 1.5, 2.0],
-		"grass_density": [0.25, 0.4, 0.6, 0.8, 1.0, 1.0],
+		# (Thick near the player at every level, now that it thins by fading: the
+		# low levels save on how far it runs and how much is left far off.)
+		"grass_density": [0.6, 0.75, 0.9, 1.0, 1.0, 1.0],
+		"grass_far": [0.08, 0.1, 0.15, 0.2, 0.3, 0.4],
+		"grass_thick": [0.3, 0.3, 0.25, 0.25, 0.3, 0.35],
 		"terrain_detail": [0.5, 0.7, 1.0, 1.0, 1.25, 1.5],
 		"shadows": [false, true, true, true, true, true],
 		"shadow_quality": [0.0, 0.0, 1.0, 1.0, 2.0, 2.0],
@@ -150,20 +159,31 @@ const PRESET_TABLE := {
 		"veg_distance": [0.5, 0.6, 0.8, 1.0, 1.2, 1.5],
 		"lod_distance": [0.5, 0.6, 0.8, 1.0, 1.2, 1.5],
 		"impostor_distance": [0.6, 0.7, 0.9, 1.1, 1.3, 1.6],
-		"grass_distance": [0.4, 0.5, 0.7, 0.9, 1.1, 1.4],
-		"grass_density": [0.2, 0.3, 0.45, 0.6, 0.8, 1.0],
+		# GRASS: A THICK PATCH ROUND THE PLAYER (the user: "really dense patch of
+		# grass close to the player is better than farther grass or sparser grass
+		# or grass popping in and out on mobile"). So it does not run far, it is
+		# thick where it is, and it thins hard toward its edge.
+		"grass_distance": [0.3, 0.35, 0.45, 0.55, 0.75, 1.1],
+		"grass_density": [0.6, 0.75, 0.9, 1.0, 1.0, 1.0],
+		"grass_far": [0.05, 0.05, 0.1, 0.12, 0.18, 0.25],
+		"grass_thick": [0.4, 0.4, 0.35, 0.35, 0.3, 0.25],
 		"terrain_detail": [0.5, 0.6, 0.8, 1.0, 1.0, 1.25],
 		"shadows": [false, false, true, true, true, true],
 		"shadow_quality": [0.0, 0.0, 0.0, 0.0, 1.0, 2.0],
 		"shadow_distance": [40.0, 60.0, 80.0, 110.0, 160.0, 240.0],
 		"veg_shadows": [false, false, false, true, true, true],
-		"clouds": [0.0, 0.0, 0.0, 1.0, 1.0, 2.0],
+		# (The clouds are marched, 32 steps at LOW and 80 at MEDIUM, over a quarter
+		# of the sky's pixels; the god rays are a pass over every pixel of 16 or more
+		# readings of the depth. Neither at the default: both from VERY HIGH.)
+		"clouds": [0.0, 0.0, 0.0, 0.0, 1.0, 2.0],
 		"bloom": [false, false, true, true, true, true],
-		"god_rays": [false, false, false, true, true, true],
+		"god_rays": [false, false, false, false, true, true],
 		"water_ssr": [0.0, 0.0, 0.0, 0.0, 1.0, 1.0],
 		"water_ssr_res": [2.0, 2.0, 2.0, 2.0, 2.0, 1.0],
 		"dof": [false, false, false, false, false, true],
-		"ao_method": [0.0, 0.0, 0.0, 1.0, 1.0, 2.0],
+		# (None at HIGH, the default: a pass over every pixel, and the thick grass
+		# round the player does its work there.)
+		"ao_method": [0.0, 0.0, 0.0, 0.0, 1.0, 2.0],
 		"ao_samples": [4.0, 4.0, 4.0, 6.0, 8.0, 12.0],
 		"ao_max_distance": [40.0, 60.0, 80.0, 100.0, 160.0, 200.0],
 		"far_normals": [true, true, true, true, true, true],
@@ -180,7 +200,7 @@ const PRESET_TABLE := {
 const MOBILE_DEFAULT := 3
 ## The settings file's version. A phone's file from before the presets were
 ## re-tuned (no version, or a lower one) is set aside for the new default.
-const FILE_VERSION := 2
+const FILE_VERSION := 4
 
 
 ## What level `level` of `kind` sets: key -> value.
@@ -238,7 +258,7 @@ func _ready() -> void:
 	if _world != null:
 		_terrain_lods = (_world.get("lod_distances") as PackedFloat32Array).duplicate()
 	_defaults = {"veg_distance": 1.0, "lod_distance": 1.0, "impostor_distance": 1.0, "grass_distance": 1.0,
-		"grass_density": 1.0, "terrain_detail": 1.0, "shadow_distance": 220.0, "render_scale": 1.0,
+		"grass_density": 1.0, "grass_far": 0.22, "grass_thick": 0.25, "terrain_detail": 1.0, "shadow_distance": 220.0, "render_scale": 1.0,
 		"clouds": 1.0, "veg_shadows": true, "dof": true, "bloom": true, "god_rays": true, "water_ssr": 1.0, "water_ssr_res": 0.0, "fps": false,
 		"shadows": true, "shadow_quality": 1.0,
 		"window_mode": 0.0, "window_size": 4.0, "view_height": 0.0, "msaa": 0.0, "fxaa": false, "vsync": true, "fps_cap": 4.0, "fov": 75.0,
@@ -321,7 +341,7 @@ func _process(_delta: float) -> void:
 func apply() -> void:
 	if _flora != null:
 		_flora.apply_view(float(values["veg_distance"]), float(values["lod_distance"]), float(values["impostor_distance"]),
-				float(values["grass_distance"]), float(values["grass_density"]), bool(values["veg_shadows"]))
+				float(values["grass_distance"]), float(values["grass_density"]), bool(values["veg_shadows"]), float(values["grass_far"]), float(values["grass_thick"]))
 	if _enviro != null:
 		_enviro.call(&"apply_graphics", values)
 	_apply_display()

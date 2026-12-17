@@ -486,9 +486,10 @@ func _build_layers() -> void:
 		# their leaves, which the ground does not.)
 		"tint": Color(0.78, 0.88, 0.64), "alpha_cut": 0.36, "roughness": 0.7,
 		"wind_bend": 0.16, "wind_flutter": 0.04, "atlas_columns": 3.0, "push_bend": 0.3,
-		"backlight": Color(0.035, 0.05, 0.015), "specular": 0.04, "thin_start": reach * 0.12, "thin_end": reach * 0.6, "thin_keep": 0.22,
-		"fade_start": reach * 0.72, "fade_end": reach * 0.98})
+		"backlight": Color(0.035, 0.05, 0.015), "specular": 0.04, "thin_start": reach * THIN_FROM, "thin_end": reach * THIN_TO, "thin_keep": 0.22,
+		"thin_fade": THIN_FADE, "fade_start": reach * 0.75, "fade_end": reach * 0.98})
 	_blades = blades
+	_thin = {"start": reach * THIN_FROM, "end": reach * THIN_TO, "keep": 0.22, "share": 1.0}
 	_layers.append({
 		"name": "grass", "tile": 10.0, "radius": reach, "stride": STRIDE_CUSTOM,
 		"dists": [], "shadow_lods": 0,
@@ -517,26 +518,54 @@ func _build_layers() -> void:
 
 
 var _blades: ShaderMaterial
+## HOW THE GRASS THINS WITH DISTANCE (SHADER_foliage's thin_*): it is all there
+## to `THIN_FROM` of its reach, and down to its far share by `THIN_TO`; a clump
+## dissolves over the last `THIN_FADE` of its lot. `_thin` is those as they
+## stand now (start, end, keep, share), for `_grass_shown`.
+const THIN_FROM := 0.2
+const THIN_TO := 0.7
+const THIN_FADE := 0.12
+var _thin := {}
+
+
+## How many of a tile's `lots` (its clumps' lots, in order, 0 to 255) can be
+## drawn at all with the nearest of them `near` metres off: the rest are not
+## sent to the card. (The shader does the same sum clump by clump.)
+func _grass_shown(lots: PackedByteArray, near: float) -> int:
+	if _thin.is_empty():
+		return lots.size()
+	var share := float(_thin["share"]) * lerpf(1.0, float(_thin["keep"]), smoothstep(float(_thin["start"]), float(_thin["end"]), near))
+	var under := share * (1.0 + THIN_FADE) * 255.0
+	return lots.size() if under > 255.0 else lots.bsearch(int(ceil(under)))
 
 
 ## THE GRAPHICS MENU'S HAND ON THE PLANTS. Each is a multiple of what the layers
 ## were built with: `veg` how far the plant meshes are drawn, `lod` how far each
 ## level of detail is held before the next takes over, `impostor` how far the
 ## trees' crossed cards reach before the flat boards, `grass` how far the grass
-## runs. `grass_keep` is the share of grass clumps drawn; `shadows` whether
-## plants cast any. Everything open is closed and reopened to the new distances.
-func apply_view(veg: float, lod: float, impostor: float, grass: float, grass_keep: float, shadows: bool) -> void:
+## runs. `grass_keep` is the share of grass clumps drawn; `grass_far` the share
+## of THOSE still drawn at the far end of it (the grass thins with distance);
+## `shadows` whether plants cast any. Everything open is closed and reopened to
+## the new distances.
+func apply_view(veg: float, lod: float, impostor: float, grass: float, grass_keep: float, shadows: bool, grass_far := 0.22,
+		grass_thick := THIN_FROM) -> void:
+	# (The grass is at its full density out to `grass_thick` of its reach, and
+	# down to its far share half the rest of the way on.)
+	var thin_from := clampf(grass_thick, 0.05, 0.7)
+	var thin_to := thin_from + (0.98 - thin_from) * 0.6
 	for layer in _layers:
 		var radius0 := float(layer["radius0"])
 		if String(layer["name"]) == "grass":
 			var reach := radius0 * grass
 			layer["radius"] = reach
 			if _blades != null:
-				_blades.set_shader_parameter("thin_start", reach * 0.12)
-				_blades.set_shader_parameter("thin_end", reach * 0.6)
-				_blades.set_shader_parameter("fade_start", reach * 0.72)
+				_blades.set_shader_parameter("thin_start", reach * thin_from)
+				_blades.set_shader_parameter("thin_end", reach * thin_to)
+				_blades.set_shader_parameter("thin_keep", grass_far)
+				_blades.set_shader_parameter("fade_start", reach * 0.75)
 				_blades.set_shader_parameter("fade_end", reach * 0.98)
 				_blades.set_shader_parameter("keep_share", grass_keep)
+				_thin = {"start": reach * thin_from, "end": reach * thin_to, "keep": grass_far, "share": grass_keep}
 		else:
 			var dists: Array = []
 			for d in layer["dists0"]:
@@ -551,6 +580,7 @@ func apply_view(veg: float, lod: float, impostor: float, grass: float, grass_kee
 				layer["cross_reach"] = maxf(float(layer["cross0"]) * impostor, radius * 1.3)
 		layer["shadow_lods"] = int(layer["shadow_lods0"]) if shadows else 0
 		layer["rebin"] = true
+		layer["levels_due"] = true
 		var tiles: Dictionary = layer["tiles"]
 		for key in tiles:
 			var held: Dictionary = tiles[key]["lods"]
@@ -1469,9 +1499,19 @@ static func _unpack_grass(data: PackedByteArray, key: Vector2i, tile: float) -> 
 	var x0 := float(key.x) * tile - 1.0
 	var z0 := float(key.y) * tile - 1.0
 	var span := (tile + 2.0) / 65535.0
+	# IN ORDER OF LOT (the last byte), lowest first: so that a tile can be drawn
+	# short, only the clumps the distance leaves (`_grass_shown`). A counting sort.
+	var starts := PackedInt32Array()
+	starts.resize(257)
+	for k in n:
+		starts[int(data[k * GRASS_BYTES + 13]) + 1] += 1
+	for v in 256:
+		starts[v + 1] += starts[v]
 	for k in n:
 		var o := k * GRASS_BYTES
-		var i := k * STRIDE_CUSTOM
+		var lot := int(data[o + 13])
+		var i := starts[lot] * STRIDE_CUSTOM
+		starts[lot] += 1
 		var yaw := float(data[o + 8]) / 256.0 * TAU
 		var tall := float(data[o + 9]) / 200.0
 		var wide := tall * float(data[o + 10]) / 100.0
@@ -1604,6 +1644,7 @@ const SOURCES := [
 	"res://scripts/world/SCRIPT_sword_stone.gd",
 	"res://scripts/world/SCRIPT_understory.gd",
 	"res://scripts/world/SCRIPT_berry_bushes.gd",
+	"res://scripts/world/SCRIPT_crashed_shuttle.gd",
 ]
 
 var _bake_tried := false
@@ -2304,6 +2345,7 @@ func _update_layer(li: int, at: Vector3) -> void:
 		layer["cam_tile"] = cam_tile
 		layer["radius_now"] = radius
 		layer["rebin"] = true          # (the tiles in range are about to change)
+		layer["levels_due"] = true
 		var cache: Dictionary = layer["cache"]
 		var asked: Dictionary = layer["asked"]
 		# Tiles are held a band (and a tile) past the radius, so the last level can
@@ -2372,18 +2414,45 @@ func _update_layer(li: int, at: Vector3) -> void:
 	# WHICH LEVELS EACH TILE DRAWS, every frame: usually one, and two while any of
 	# its plants are in the band round a hand-over distance (the shader then picks,
 	# plant by plant and pixel by pixel, which of the two shows).
+	# (NOT WHILE THE CAMERA STANDS STILL: a few hundred tiles a layer were
+	# measured every frame for nothing. Half a metre moved, or the tiles in range
+	# changed, and it is done again.)
+	if not bool(layer.get("levels_due", true)) and at.distance_squared_to(layer.get("seen_at", Vector3.INF)) < 0.25:
+		return
+	layer["levels_due"] = false
+	layer["seen_at"] = at
 	var dists: Array = layer["dists"]
 	var levels := dists.size() + 1
+	var grass := layer.has("packed")
 	for key in tiles:
 		var t: Dictionary = tiles[key]
 		var span := _tile_span(layer, key, at)
 		var held: Dictionary = t["lods"]
+		# GRASS IS DRAWN SHORT: only as many of the tile's clumps as its distance
+		# leaves (they lie in order of lot), not all of them for the shader to fold away.
+		if grass and held.has(0) and held[0][0] != null:
+			if not t.has("lots"):
+				var buf: PackedFloat32Array = t["bufs"][0]
+				var lots := PackedByteArray()
+				lots.resize(buf.size() / STRIDE_CUSTOM)
+				for k in lots.size():
+					lots[k] = int(round(buf[k * STRIDE_CUSTOM + 14] * 255.0))
+				t["lots"] = lots
+			# (By how far off it is ON THE GROUND, less the metre its clumps may lie
+			# outside it: `span` takes the ground for level at zero, and on a hill
+			# would call near grass far and cut what the shader would draw.)
+			var shown := _grass_shown(t["lots"], maxf(_tile_distance(key, tile, at) - 1.6, 0.0))
+			if shown != int(t.get("shown", -2)):
+				t["shown"] = shown
+				((held[0][0] as MultiMeshInstance3D).multimesh).visible_instance_count = shown
 		for lod in levels:
 			var lo := 0.0 if lod == 0 else float(dists[lod - 1])
 			var hi := radius if lod == levels - 1 else float(dists[lod])
 			var need := span.x <= hi * (1.0 + LOD_BAND) and span.y >= lo * (1.0 - LOD_BAND)
 			if need and not held.has(lod):
 				held[lod] = _open_level(layer, key, t["bufs"], lod, lo, hi)
+				t.erase("shown")
+				layer["levels_due"] = true       # (and its grass is cut short next frame)
 			elif not need and held.has(lod):
 				_close_level(held[lod])
 				held.erase(lod)

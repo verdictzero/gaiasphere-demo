@@ -23,15 +23,22 @@ uniform float wind_flutter = 0.03;
 // The texture holds this many plants side by side; INSTANCE_CUSTOM.x picks one.
 uniform float atlas_columns = 1.0;
 // GRASS LEAVES THE PICTURE IN TWO STAGES (0 = neither). First it thins: between
-// `thin_start` and `thin_end` each clump drops out at its own distance, set by a
-// random number it carries, until only `thin_keep` of them are left. Then what
-// remains dissolves through a screen-door dither between `fade_start` and
-// `fade_end`, where the tiles stop being drawn. Nothing pops and nothing shrinks.
+// `thin_start` and `thin_end` the share of clumps drawn falls from `keep_share`
+// to `thin_keep` of that, each clump going at its own distance, set by a random
+// number it carries (its lot: INSTANCE_CUSTOM.z; low lots stay longest). Then
+// what remains dissolves through a screen-door dither between `fade_start` and
+// `fade_end`, where the tiles stop being drawn.
+// NOTHING POPS (the user: "near player grass pops in instead of fading in"): a
+// clump does not go all at once at its distance, it DISSOLVES through the same
+// dither over the last `thin_fade` of its lot, so walking toward thin grass it
+// fills in pixel by pixel. SCRIPT_flora.gd keeps each tile's clumps in order of
+// lot and draws only as many as the nearest of them could need.
 uniform float thin_start = 0.0;
 uniform float thin_end = 0.0;
 uniform float thin_keep : hint_range(0.0, 1.0) = 0.3;
 // The share of the clumps drawn at all (the graphics menu's grass density).
 uniform float keep_share : hint_range(0.0, 1.0) = 1.0;
+uniform float thin_fade : hint_range(0.01, 0.5) = 0.12;
 uniform float fade_start = 0.0;
 uniform float fade_end = 0.0;
 // A PLANT THE PLAYER WALKS INTO GETS OUT OF THE WAY: it dissolves through a dither
@@ -76,10 +83,14 @@ void vertex() {
 	if (fade_end > 0.0) {
 		float d = distance(root, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
 		dissolve = smoothstep(fade_start, fade_end, d);
-		// INSTANCE_CUSTOM.z is the clump's lot: low numbers go first.
-		float gone = smoothstep(thin_start, thin_end, d) * (1.0 - thin_keep);
-		if (INSTANCE_CUSTOM.z < gone || INSTANCE_CUSTOM.y > keep_share) {
+		// The share of the clumps drawn at this distance; a clump is all there
+		// while its lot is under that, and dissolves over the next `thin_fade`.
+		float share = keep_share * mix(1.0, thin_keep, smoothstep(thin_start, thin_end, d));
+		float kept = clamp((share * (1.0 + thin_fade) - INSTANCE_CUSTOM.z) / thin_fade, 0.0, 1.0);
+		if (kept <= 0.0) {
 			VERTEX = root;          // every vertex on one point: no triangle is drawn
+		} else {
+			dissolve = max(dissolve, 1.0 - kept);
 		}
 	}
 	VERTEX += wind_offset(VERTEX, UV2, wind_bend, wind_flutter);

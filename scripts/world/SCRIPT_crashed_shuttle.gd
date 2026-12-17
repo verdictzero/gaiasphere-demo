@@ -302,11 +302,13 @@ static func debris(field: IslandField, at: Vector2, back: Vector2) -> Array:
 			_stone(out, field, rng, at, fore, p, width)
 	# GRAVEL over all of it: round the wreck (thickest in front of the nose), and
 	# all down the skid, in the trench and on the berms.
-	for i in 3500:
+	# (A QUARTER OF WHAT THERE WAS: the user, "reduce the number of rocks, small
+	# rocks, in the shuttle crash path". They were 5,750 meshes in a few tiles.)
+	for i in 900:
 		var swing := rng.randf_range(-PI, PI) * (0.45 if rng.randf() < 0.6 else 1.0)
 		var reach := bowl * 2.2 * sqrt(rng.randf())
 		_stone(out, field, rng, at, fore, at + fore.rotated(swing) * reach, rng.randf_range(0.12, 0.4))
-	for i in 2250:
+	for i in 550:
 		var d := FlowTerrain.CRASH_GOUGE * 0.95 * pow(rng.randf(), 1.3)
 		var wide := lerpf(FlowTerrain.CRASH_WIDE, FlowTerrain.CRASH_WIDE * 0.6, d / FlowTerrain.CRASH_GOUGE)
 		var wander := 1.2 * sin(d * 0.16) + 2.0 * sin(d * 0.037)
