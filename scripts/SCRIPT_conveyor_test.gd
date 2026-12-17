@@ -3,6 +3,9 @@ extends Node3D
 # THE CONVEYOR TEST: a flat yard with the conveyor kit laid out on it
 # (scripts/world/SCRIPT_conveyor.gd), and a camera to fly round it.
 #
+#   (A second line stands beside it: a producer, a STORAGE, a REFINER and a
+#   consumer in a row: `lay_out_stores`.)
+#
 #     a PRODUCER makes cola cans onto a belt that turns twice into
 #     a SPLITTER, which sends them turn about down two belts:
 #       one short, to CONSUMER A, which takes all it is given;
@@ -23,6 +26,8 @@ var producer: Conveyor.Part
 var splitter: Conveyor.Part
 var taker_a: Conveyor.Part
 var taker_b: Conveyor.Part
+var store: Conveyor.Part
+var refiner: Conveyor.Part
 
 var _cam: Camera3D
 var _yaw := 0.0
@@ -60,11 +65,12 @@ func _ready() -> void:
 	conveyor.name = "Conveyor"
 	add_child(conveyor)
 	lay_out()
+	lay_out_stores()
 	_cam = Camera3D.new()
 	_cam.fov = 65.0
 	_cam.far = 600.0
 	add_child(_cam)
-	_cam.look_at_from_position(Vector3(-9, 11, 24), Vector3(12, 1.5, 2))
+	_cam.look_at_from_position(Vector3(-22, 24, 52), Vector3(30, 1.5, 0))
 	_yaw = _cam.rotation.y
 	_pitch = _cam.rotation.x
 	_cam.make_current()
@@ -80,24 +86,39 @@ func _ready() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-## The yard: see the top of this file. Every machine's mouth opens along its own
-## x, so the producer is turned about to send its cans off toward +x.
+## The yard: see the top of this file. Every mouth opens along its machine's
+## own x (one that gives toward -x, one that takes toward +x), so each is turned
+## about here to send its cans off toward +x.
 func lay_out() -> void:
 	var c := conveyor
 	var top := 1.75
-	producer = c.add_part(Conveyor.PRODUCER, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 0)))
-	splitter = c.add_part(Conveyor.SPLITTER, Transform3D(Basis(), Vector3(16, 0, 6)))
-	taker_a = c.add_part(Conveyor.CONSUMER, Transform3D(Basis(), Vector3(36, 0, 0)))
-	taker_b = c.add_part(Conveyor.CONSUMER, Transform3D(Basis(), Vector3(14, 0, -16)))
+	var about := Basis(Vector3.UP, PI)
+	producer = c.add_part(Conveyor.PRODUCER, Transform3D(about, Vector3(0, 0, 0)))
+	splitter = c.add_part(Conveyor.SPLITTER, Transform3D(about, Vector3(30, 0, 14)))
+	taker_a = c.add_part(Conveyor.CONSUMER, Transform3D(about, Vector3(60, 0, 17.1)))
+	taker_b = c.add_part(Conveyor.CONSUMER, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(8, 0, 34)))
 	taker_b.rate = 0.4
 	c.add_belt(producer.outs[0], splitter.ins[0], PackedVector3Array([
-		Vector3(8, top, 0), Vector3(8, top, 6)]))
-	c.add_belt(splitter.outs[0], taker_a.ins[0], PackedVector3Array([
-		Vector3(24, top, 4.7), Vector3(29, top, 0)]))
-	var high := top + 3.0
+		Vector3(14, top, 0), Vector3(14, top, 14)]))
+	c.add_belt(splitter.outs[0], taker_a.ins[0])
+	var high := top + 4.0
 	c.add_belt(splitter.outs[1], taker_b.ins[0], PackedVector3Array([
-		Vector3(25, top, 7.3), Vector3(25, high, 16), Vector3(4, high, 16),
-		Vector3(4, high, -3), Vector3(4, top, -12), Vector3(4, top, -16)]))
+		Vector3(44, top, 10.9), Vector3(44, high, -12), Vector3(8, high, -12),
+		Vector3(8, high, 9), Vector3(8, top, 22)]))
+
+
+## A second line, beside the first: a producer, a STORAGE, a REFINER and a
+## consumer, one after another.
+func lay_out_stores() -> void:
+	var c := conveyor
+	var about := Basis(Vector3.UP, PI)
+	var maker := c.add_part(Conveyor.PRODUCER, Transform3D(about, Vector3(0, 0, -34)))
+	store = c.add_part(Conveyor.STORAGE, Transform3D(about, Vector3(24, 0, -34)))
+	refiner = c.add_part(Conveyor.REFINER, Transform3D(about, Vector3(58, 0, -34)))
+	var taker := c.add_part(Conveyor.CONSUMER, Transform3D(about, Vector3(80, 0, -34)))
+	c.add_belt(maker.outs[0], store.ins[0])
+	c.add_belt(store.outs[0], refiner.ins[0])
+	c.add_belt(refiner.outs[0], taker.ins[0])
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -131,6 +152,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_R:
 			conveyor.clear()
 			lay_out()
+			lay_out_stores()
 		KEY_F11:
 			var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)

@@ -1,12 +1,12 @@
 extends SceneTree
 
-# THE BAG'S PICTURES OF THE CONVEYOR'S THINGS: the three machines and a length of
+# THE BAG'S PICTURES OF THE CONVEYOR'S THINGS: the five machines and a length of
 # belt, each from above one corner, on nothing.
 #
 #   godot --path . --script res://tests/RENDER_conveyor_icons.gd
 # Writes assets/ui/item_conv_<thing>.png (256 square).
 
-const ITEMS := ["conv_producer", "conv_consumer", "conv_splitter", "conv_belt"]
+const ITEMS := ["conv_producer", "conv_consumer", "conv_splitter", "conv_storage", "conv_refiner", "conv_belt"]
 
 var _i := 0
 var _port: SubViewport

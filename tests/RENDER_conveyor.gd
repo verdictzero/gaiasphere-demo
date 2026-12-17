@@ -11,14 +11,15 @@ var _f := 0
 var _yard: Node3D
 var _cam: Camera3D
 var _views := [
-	[Vector3(-9, 11, 24), Vector3(12, 1.5, 2), "conveyor_yard"],
-	[Vector3(20, 22, 30), Vector3(14, 0, 0), "conveyor_above"],
-	[Vector3(9.5, 3.2, -4.5), Vector3(3, 2.6, 1.5), "conveyor_bridge"],
-	[Vector3(11, 4.2, 11.5), Vector3(17, 1.8, 6), "conveyor_splitter"],
-	[Vector3(4.5, 2.9, 3.5), Vector3(0, 2.0, 0), "conveyor_producer"],
-	[Vector3(9.5, 3.4, -12.5), Vector3(14, 2.0, -16), "conveyor_backed_up"],
-	[Vector3(30, 5.5, 22), Vector3(24, 3.5, 13), "conveyor_ramp"],
-	[Vector3(26, 9, 0.01), Vector3(26, 0, 0), "conveyor_down"],
+	[Vector3(-22, 24, 52), Vector3(30, 1.5, 0), "conveyor_yard"],
+	[Vector3(35, 70, 40), Vector3(35, 0, 0), "conveyor_above"],
+	[Vector3(22, 6, -6), Vector3(8, 4, 0), "conveyor_bridge"],
+	[Vector3(22, 9, 30), Vector3(31, 2, 14), "conveyor_splitter"],
+	[Vector3(12, 5, 9), Vector3(1, 2.0, 0), "conveyor_producer"],
+	[Vector3(-4, 6, 20), Vector3(8, 2.0, 32), "conveyor_backed_up"],
+	[Vector3(58, 8, -2), Vector3(44, 4, -6), "conveyor_ramp"],
+	[Vector3(26, 5, -22), Vector3(8, 3.5, -12), "conveyor_legs"],
+	[Vector3(20, 14, -60), Vector3(40, 2, -34), "conveyor_stores"],
 ]
 
 

@@ -52,6 +52,10 @@ func _process(_d: float) -> bool:
 	_yard.set_process(false)
 	var c: Conveyor = _yard.get(&"conveyor")
 	c.set_process(false)
+	# (The first line alone: the second, with the storage and the refiner, has a
+	# check of its own, tests/CHECK_belt_kit.gd.)
+	c.clear()
+	_yard.call(&"lay_out")
 	var a: Conveyor.Part = _yard.get(&"taker_a")
 	var b: Conveyor.Part = _yard.get(&"taker_b")
 	var maker: Conveyor.Part = _yard.get(&"producer")
@@ -63,19 +67,19 @@ func _process(_d: float) -> bool:
 	for belt in c.belts:
 		meshed = meshed and belt.node.mesh.get_surface_count() == 2 and belt.length > 10.0
 	_ok("3 belts, each a frame and a surface (%.1f, %.1f, %.1f m)" % [c.belts[0].length, c.belts[1].length, c.belts[2].length], meshed)
-	var legs: MultiMesh = (c.get(&"_supports") as MultiMeshInstance3D).multimesh
+	var legs_at: Array = c.stood()[0]
 	var want := 0
 	for belt in c.belts:
 		want += int((belt.length - c.support_clear * 2.0) / c.support_every) + 1
 	var under := 0
-	for i in legs.instance_count:
-		var at := legs.get_instance_transform(i).origin
-		if absf(at.x - 4.0) < 1.5 and absf(at.z) < 1.5:
+	for leg: Transform3D in legs_at:
+		var at := leg.origin
+		if absf(at.x - 8.0) < 1.5 and absf(at.z) < 1.5:
 			under += 1
-	_ok("legs: %d stand (%d places, the rest over the lower belt), %d under the bridge" % [legs.instance_count, want, under],
-			legs.instance_count > 20 and legs.instance_count < want and under == 0)
+	_ok("legs: %d stand (%d places, the rest over the lower belt), %d under the bridge" % [legs_at.size(), want, under],
+			legs_at.size() > 20 and legs_at.size() <= want and under == 0)
 
-	_run(c, 14.0)
+	_run(c, 30.0)
 	var first := c.belts[1].at.size() + a.count
 	var second := c.belts[2].at.size() + b.count
 	_ok("splitter turn about: %d one way, %d the other" % [first, second], absi(first - second) <= 1 and first > 3)
@@ -85,7 +89,7 @@ func _process(_d: float) -> bool:
 	_ok("never closer than the gap", _spaced(c))
 
 	b.jammed = true
-	_run(c, 200.0)
+	_run(c, 500.0)
 	var full := int(c.belts[2].length / c.item_gap)
 	var before := a.count
 	_run(c, 60.0)

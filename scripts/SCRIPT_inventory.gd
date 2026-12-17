@@ -66,6 +66,8 @@ const ITEMS := {
 	"conv_producer": {"name": "Magical Producer", "icon": "res://assets/ui/item_conv_producer.png"},
 	"conv_consumer": {"name": "Magical Consumer", "icon": "res://assets/ui/item_conv_consumer.png"},
 	"conv_splitter": {"name": "Belt Splitter", "icon": "res://assets/ui/item_conv_splitter.png"},
+	"conv_storage": {"name": "Belt Storage", "icon": "res://assets/ui/item_conv_storage.png"},
+	"conv_refiner": {"name": "Gazebonium Refiner", "icon": "res://assets/ui/item_conv_refiner.png"},
 	"conv_belt": {"name": "Conveyor Belt", "icon": "res://assets/ui/item_conv_belt.png"},
 }
 
@@ -114,6 +116,8 @@ const RECIPES := [
 	{"makes": "conv_producer", "tab": 3, "needs": {}},
 	{"makes": "conv_splitter", "tab": 3, "needs": {}},
 	{"makes": "conv_consumer", "tab": 3, "needs": {}},
+	{"makes": "conv_storage", "tab": 3, "needs": {}},
+	{"makes": "conv_refiner", "tab": 3, "needs": {}},
 ]
 
 const PANEL := Color(0.075, 0.085, 0.1, 0.9)

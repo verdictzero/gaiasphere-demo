@@ -80,21 +80,21 @@ func _process(_d: float) -> bool:
 				if String(Inventory.RECIPES[i]["makes"]).begins_with("conv_") and (Inventory.RECIPES[i]["needs"] as Dictionary).is_empty() and _bag.craft(i):
 					made += 1
 			var pictures := true
-			for id: String in ["conv_producer", "conv_consumer", "conv_splitter", "conv_belt"]:
+			for id: String in ["conv_producer", "conv_consumer", "conv_splitter", "conv_storage", "conv_refiner", "conv_belt"]:
 				pictures = pictures and ResourceLoader.exists(String(Inventory.ITEMS[id]["icon"]))
-			_check("the four things made for nothing, each with its picture", made == 4 and pictures and Inventory.TABS.has("BELTS"))
+			_check("the six things made for nothing, each with its picture", made == 6 and pictures and Inventory.TABS.has("BELTS"))
 			_hold("conv_producer")
-			_use(Vector3(0, 6, 0), Vector3(8, 0, 0))
+			_use(Vector3(0, 6, 0), Vector3(12, 0, 0))
 		3:
 			var ok := _c.parts.size() == 1 and _c.parts[0].kind == Conveyor.PRODUCER and _bag.count_of("conv_producer") == 0
 			# Its mouth toward where it was set down from.
-			ok = ok and (_c.parts[0].outs[0].heading().dot(Vector3.LEFT) > 0.99) and _c.parts[0].node.position.distance_to(Vector3(8, 0, 0)) < 0.1
+			ok = ok and (_c.parts[0].outs[0].heading().dot(Vector3.LEFT) > 0.99) and _c.parts[0].node.position.distance_to(Vector3(12, 0, 0)) < 0.1
 			_check("a producer in hand, set down with the use button, its mouth toward the eye", ok)
 			_hold("conv_consumer")
-			_use(Vector3(0, 6, 0), Vector3(9, 0, 0.5))
+			_use(Vector3(0, 6, 0), Vector3(13, 0, 0.5))
 		4:
 			_check("not on top of another: \"%s\"" % _hint(), _c.parts.size() == 1 and _bag.count_of("conv_consumer") == 1)
-			_use(Vector3(-2, 6, 0), Vector3(-10, 0, 0))
+			_use(Vector3(-2, 6, 0), Vector3(-12, 0, 0))
 		5:
 			_check("a consumer set down facing it", _c.parts.size() == 2 and _c.parts[1].ins[0].heading().dot(Vector3.RIGHT) > 0.99)
 			_hold("conv_belt")
@@ -102,7 +102,7 @@ func _process(_d: float) -> bool:
 			_wait = 3
 		6:
 			_check("the belt in hand, no mouth looked at: \"%s\"" % _hint(), _hint().begins_with("LOOK AT"))
-			_use(Vector3(0, 3, 6), Vector3(7.2, 1.75, 0))
+			_use(Vector3(0, 3, 6), Vector3(8.0, 1.75, 0))
 		7:
 			_check("the producer's mouth used: a belt begun", _c.get(&"_from") == _c.parts[0].outs[0])
 			_use(Vector3(0, 3, 6), Vector3(0, 0, 3))
@@ -110,7 +110,7 @@ func _process(_d: float) -> bool:
 			var pins: PackedVector3Array = _c.get(&"_pins")
 			_check("the ground used: pinned there, at the belt's height (\"%s\")" % _hint(), pins.size() == 1 and absf(pins[0].y - 1.75) < 0.01
 					and (_c.get(&"_preview") as MeshInstance3D).visible and _c.belts.is_empty())
-			_use(Vector3(0, 3, 6), Vector3(-9.2, 1.75, 0))
+			_use(Vector3(0, 3, 6), Vector3(-9.67, 1.75, 0))
 		9:
 			var ok := _c.belts.size() == 1 and _c.get(&"_from") == null and _bag.count_of("conv_belt") == 1
 			_check("the consumer's mouth used: the belt is there (%.1f m), and still in the bag" % (_c.belts[0].length if ok else 0.0),
@@ -122,8 +122,7 @@ func _process(_d: float) -> bool:
 				_c.advance(1.0 / 60.0)
 			_check("cans cross it: made %d, taken %d, riding %d" % [_c.made, _c.parts[1].count, _c.riding()],
 					_c.parts[1].count > 30 and _c.made == _c.parts[1].count + _c.riding())
-			_check("legs under it (%d)" % (_c.get(&"_supports") as MultiMeshInstance3D).multimesh.instance_count,
-					(_c.get(&"_supports") as MultiMeshInstance3D).multimesh.instance_count >= 3)
+			_check("legs under it (%d)" % _c.supports().x, _c.supports().x >= 3)
 			var kept := _c.saved()
 			_c.clear()
 			_check("cleared", _c.parts.is_empty() and _c.belts.is_empty())
@@ -135,9 +134,9 @@ func _process(_d: float) -> bool:
 		11:
 			var eye := Vector3(0, 3, 8)
 			_check("remove: the belt", _c.remove_at(eye, Vector3(0, 1.75, 3) - eye) and _c.belts.is_empty() and _c.parts.size() == 2)
-			_check("remove: the producer, back in the bag", _c.remove_at(eye, Vector3(8, 1.5, 0) - eye) and _c.parts.size() == 1
+			_check("remove: the producer, back in the bag", _c.remove_at(eye, Vector3(11, 1.5, 0) - eye) and _c.parts.size() == 1
 					and _c.parts[0].kind == Conveyor.CONSUMER and _bag.count_of("conv_producer") == 1)
-			_check("nothing more there to remove", not _c.remove_at(eye, Vector3(8, 1.5, 0) - eye))
+			_check("nothing more there to remove", not _c.remove_at(eye, Vector3(11, 1.5, 0) - eye))
 			_wait = 4
 		12:
 			print("conveyor build: %s" % ("all fine" if _fails == 0 else "%d FAILED" % _fails))

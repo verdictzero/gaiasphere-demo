@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://ck76g5l875nn4"
-path="res://.godot/imported/conveyor_kit.glb-420301ec87c38d8a38e6d3e1507b8e7b.scn"
+uid="uid://q24vabcxgayv"
+path="res://.godot/imported/belt_kit.glb-db7c34a0cd7143186107649729830fcb.scn"
 
 [deps]
 
-source_file="res://assets/conveyor/conveyor_kit.glb"
-dest_files=["res://.godot/imported/conveyor_kit.glb-420301ec87c38d8a38e6d3e1507b8e7b.scn"]
+source_file="res://assets/conveyor/belt_kit.glb"
+dest_files=["res://.godot/imported/belt_kit.glb-db7c34a0cd7143186107649729830fcb.scn"]
 
 [params]
 

@@ -4,14 +4,26 @@ extends Node3D
 # CONVEYOR BELTS: machines with mouths, belts run between the mouths, and things
 # riding the belts from one machine to the next.
 #
-# THE KIT (assets/conveyor/conveyor_kit.glb) is six pieces, found by name:
+# THE KIT (assets/conveyor/belt_kit.glb: the user, "replace our belt stuff with
+# these parts") is nine pieces, found by name:
 #
 #     conveyorBeltFrameExtrudeThis      a short slice of the belt's frame
 #     conveyorBeltSurfaceExtrudeThis    a short slice of the belt itself
-#     conveyorBeltSupportFrame...       a leg, stood under the belt at intervals
+#     conveyorBeltSupportFrameSpaceTheseIntermittently
+#                                       a leg (an arch, 1.6 m), under the belt at intervals
+#     conveyorBeltSupportFrameSpaceExtension(StackTheseUpAsNecessary)
+#                                       3.2 m more of leg, to go under that
 #     magicalObjectProducer             makes things, out of its one mouth
 #     magicalObjectConsumer             takes things, in at its one mouth
-#     magicalBeltSplitter               one mouth in, two out, turn about
+#     splitter                          one mouth in, two out, turn about
+#     storage_device                    in at one end, kept, out at the other
+#     gazebonium_refiner                in at one end, a while inside, out at the other
+#
+# EVERY MOUTH THAT TAKES IS GREEN AND OPENS TOWARD THE MACHINE'S +X; EVERY ONE
+# THAT GIVES IS RED AND OPENS TOWARD ITS -X (the arrows on their sides say so).
+# Each machine stands on legs a metre longer than they need be: its floor is
+# the kit's y = 0, and the metre below goes into the ground, so on ground that
+# is not quite level no leg is left in the air.
 #
 # A BELT IS ITS SLICE'S OUTLINE, EXTRUDED. The two slices are read for their
 # OUTLINE (`_outline`): every edge of the slice that lies across the belt, with
@@ -19,8 +31,11 @@ extends Node3D
 # stays a chamfer. That outline is then swept along the belt's path, a ring of
 # it wherever the path bends (`_sweep`). Nothing of the slice's length is kept:
 # a belt of any length and any shape is one mesh. The legs are the leg piece,
-# stood every `support_every` metres along the belt and stretched down to the
-# ground (`_stand_supports`), left out where another belt runs underneath.
+# stood every `support_every` metres along the belt, AT ITS OWN SIZE, and under
+# it as many of the extension piece as it takes to reach the ground, one on
+# another (the user: "using the height extensions in a stacking manner, not
+# stretching"); the lowest goes into the ground as far as it is too long
+# (`_stand_supports`). Left out where another belt runs underneath.
 #
 # A PATH goes from a mouth that gives to a mouth that takes, by way of any points
 # asked for, straight out of each mouth for `port_lead` metres and its corners
@@ -45,27 +60,46 @@ extends Node3D
 #   THE REMOVE BUTTON on a machine puts it back in the bag, and its belts go
 #   with it; on a belt, takes the belt away.
 
-const KIT := "res://assets/conveyor/conveyor_kit.glb"
+const KIT := "res://assets/conveyor/belt_kit.glb"
 const ITEM := "res://assets/conveyor/wolf_cola.glb"
 const BELT_SHADER := "res://shaders/SHADER_conveyor_belt.gdshader"
 
 const PRODUCER := &"producer"
 const CONSUMER := &"consumer"
 const SPLITTER := &"splitter"
+const STORAGE := &"storage"
+const REFINER := &"refiner"
 ## What each is in the bag (SCRIPT_inventory.gd), and the belt.
-const PART_ITEMS := {"conv_producer": PRODUCER, "conv_consumer": CONSUMER, "conv_splitter": SPLITTER}
+const PART_ITEMS := {"conv_producer": PRODUCER, "conv_consumer": CONSUMER, "conv_splitter": SPLITTER,
+		"conv_storage": STORAGE, "conv_refiner": REFINER}
 const BELT_ITEM := "conv_belt"
-## Each machine's body, as boxes ([size, middle]), and how much ground it wants round its middle.
+## Each machine's body, as boxes ([size, middle], measured off the kit), and
+## how much ground it wants round its middle.
 const BODIES := {
-	PRODUCER: [[Vector3(2.0, 3.3, 2.6), Vector3(0, 1.65, 0)]],
-	CONSUMER: [[Vector3(2.0, 3.3, 2.6), Vector3(0, 1.65, 0)]],
-	SPLITTER: [[Vector3(2.0, 3.3, 2.6), Vector3(0, 1.65, 0)], [Vector3(2.0, 3.3, 5.2), Vector3(2.0, 1.65, 0)]],
+	PRODUCER: [[Vector3(6.0, 4.07, 4.4), Vector3(-1.0, 2.035, 0)]],
+	CONSUMER: [[Vector3(6.0, 4.07, 4.4), Vector3(-0.667, 2.035, 0)]],
+	SPLITTER: [[Vector3(4.0, 4.07, 4.4), Vector3(4.0, 2.035, 0)], [Vector3(5.0, 4.07, 10.4), Vector3(-0.5, 2.035, 0)],
+			[Vector3(3.0, 4.07, 4.2), Vector3(-4.5, 2.035, -3.1)], [Vector3(3.0, 4.07, 4.2), Vector3(-4.5, 2.035, 3.1)]],
+	STORAGE: [[Vector3(21.0, 4.07, 4.4), Vector3(0, 2.035, 0)], [Vector3(14.0, 5.67, 6.35), Vector3(0, 2.835, 0)]],
+	REFINER: [[Vector3(21.0, 4.07, 4.4), Vector3(0, 2.035, 0)], [Vector3(14.0, 5.67, 8.35), Vector3(0, 2.835, 0)],
+			[Vector3(4.0, 7.5, 8.35), Vector3(0, 3.75, 0)]],
 }
-const WIDE := {PRODUCER: 1.7, CONSUMER: 1.7, SPLITTER: 3.3}
-const PIECE_OF := {PRODUCER: "magicalObjectProducer", CONSUMER: "magicalObjectConsumer", SPLITTER: "magicalBeltSplitter"}
+const WIDE := {PRODUCER: 3.6, CONSUMER: 3.6, SPLITTER: 6.5, STORAGE: 10.5, REFINER: 10.5}
+const PIECE_OF := {PRODUCER: "magicalObjectProducer", CONSUMER: "magicalObjectConsumer", SPLITTER: "splitter",
+		STORAGE: "storage_device", REFINER: "gazebonium_refiner"}
+## The mouths of each, in the machine: [the belt's middle at the mouth's back
+## (its height is the belt's), which way out, does it give]. A mouth's back is
+## `MOUTH_DEEP` in from its opening.
+const MOUTH_DEEP := 1.5
+const MOUTHS := {
+	PRODUCER: [[Vector2(-2.5, 0), Vector3.LEFT, true]],
+	CONSUMER: [[Vector2(0.833, 0), Vector3.RIGHT, false]],
+	SPLITTER: [[Vector2(4.5, 0), Vector3.RIGHT, false], [Vector2(-4.5, -3.1), Vector3.LEFT, true], [Vector2(-4.5, 3.1), Vector3.LEFT, true]],
+	STORAGE: [[Vector2(9.0, 0), Vector3.RIGHT, false], [Vector2(-9.0, 0), Vector3.LEFT, true]],
+	REFINER: [[Vector2(9.0, 0), Vector3.RIGHT, false], [Vector2(-9.0, 0), Vector3.LEFT, true]],
+}
 
-## The node asked for the ground's height (`height_at`), for the legs to stand
-## on. With none, the ground is this node's own y = 0.
+
 @export var world_path: NodePath
 @export var explorer_path: NodePath
 @export var inventory_path: NodePath
@@ -90,6 +124,9 @@ const PIECE_OF := {PRODUCER: "magicalObjectProducer", CONSUMER: "magicalObjectCo
 ## What a producer makes a second, and the most a consumer takes (0: all of it).
 @export var producer_rate := 1.5
 @export var consumer_rate := 0.0
+## How many things a storage keeps, and how long a refiner has each, seconds.
+@export var storage_holds := 64
+@export var refine_seconds := 2.0
 ## Stops everything where it is.
 @export var paused := false
 
@@ -118,6 +155,7 @@ class Part:
 	var count := 0           # made, taken, or passed on
 	var turn := 0            # a splitter: which way out is next
 	var jammed := false      # makes nothing, takes nothing
+	var held := PackedInt32Array()   # a storage, a refiner: what is inside, the first in first
 
 
 class Belt:
@@ -155,6 +193,9 @@ var _support_mesh: Mesh
 var _support_xf := Transform3D()
 var _support_tall := 1.6
 var _supports: MultiMeshInstance3D
+var _ext_xf := Transform3D()
+var _ext_tall := 3.2
+var _extensions: MultiMeshInstance3D
 var _supports_stale := false
 var _items: MultiMeshInstance3D
 var _item_xf := Transform3D()
@@ -217,7 +258,8 @@ func _setup() -> void:
 		_piece[String(mi.name)] = mi
 	var frame := _find("conveyorBeltFrame")
 	var surface := _find("conveyorBeltSurface")
-	var support := _find("conveyorBeltSupport")
+	var support := _find("conveyorBeltSupportFrameSpaceTheseIntermittently")
+	var extension := _find("conveyorBeltSupportFrameSpaceExtension")
 	# The belt's top is where the surface slice lies; everything is measured from it.
 	_belt_top = (surface.transform * surface.mesh.get_aabb()).get_center().y
 	_surface = _outline(surface, _belt_top)
@@ -239,6 +281,17 @@ func _setup() -> void:
 	_supports.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	_supports.multimesh.mesh = _support_mesh
 	add_child(_supports)
+	# (The extension: its top where the leg's foot is.)
+	_ext_xf = extension.transform
+	var ext_box := _ext_xf * extension.mesh.get_aabb()
+	_ext_tall = ext_box.size.y
+	_ext_xf.origin.y -= ext_box.end.y
+	_extensions = MultiMeshInstance3D.new()
+	_extensions.name = "SupportExtensions"
+	_extensions.multimesh = MultiMesh.new()
+	_extensions.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	_extensions.multimesh.mesh = extension.mesh
+	add_child(_extensions)
 	# The thing carried: its mesh, stood on its base and scaled to `item_height`.
 	var can: Node3D = (load(ITEM) as PackedScene).instantiate()
 	var can_mesh: MeshInstance3D = can.find_children("*", "MeshInstance3D", true, false)[0]
@@ -281,10 +334,10 @@ func _find(starts: String) -> MeshInstance3D:
 
 # ---- machines ----
 
-## A machine set down: `kind` is PRODUCER, CONSUMER or SPLITTER; `xf` is where
+## A machine set down: `kind` is PRODUCER, CONSUMER, SPLITTER, STORAGE or REFINER; `xf` is where
 ## its floor's middle goes (in this node). EVERY MOUTH OF THE KIT'S MACHINES
-## OPENS ALONG ITS OWN X: a producer's and a consumer's (and a splitter's way
-## in) toward -X, a splitter's two ways out toward +X.
+## OPENS ALONG ITS OWN X: one that takes toward +X, one that gives toward -X
+## (`MOUTHS`).
 func add_part(kind: StringName, xf: Transform3D) -> Part:
 	_setup()
 	var p := Part.new()
@@ -303,17 +356,12 @@ func add_part(kind: StringName, xf: Transform3D) -> Part:
 	p.node.transform = xf
 	add_child(p.node)
 	p.node.add_child(part_model(kind))
-	match kind:
-		PRODUCER:
-			p.rate = producer_rate
-			_port(p, Vector3(0.5, _belt_top, 0), Vector3.LEFT, true)
-		CONSUMER:
-			p.rate = consumer_rate
-			_port(p, Vector3(0.5, _belt_top, 0), Vector3.LEFT, false)
-		SPLITTER:
-			_port(p, Vector3(0.5, _belt_top, 0), Vector3.LEFT, false)
-			_port(p, Vector3(1.5, _belt_top, -1.3), Vector3.RIGHT, true)
-			_port(p, Vector3(1.5, _belt_top, 1.3), Vector3.RIGHT, true)
+	if kind == PRODUCER:
+		p.rate = producer_rate
+	elif kind == CONSUMER:
+		p.rate = consumer_rate
+	for mouth: Array in MOUTHS[kind]:
+		_port(p, Vector3((mouth[0] as Vector2).x, _belt_top, (mouth[0] as Vector2).y), mouth[1], mouth[2])
 	parts.append(p)
 	return p
 
@@ -652,12 +700,15 @@ func _ground(at: Vector3) -> float:
 
 
 # A leg every `support_every` metres, the row of them centred on the belt, each
-# turned to the belt's heading there and stretched from the ground to the
-# frame's underside. None within `support_clear` of an end, and none where it
-# would come down through another belt running below.
+# turned to the belt's heading there, its top at the frame's underside, AND
+# NEVER STRETCHED: under it go as many extensions as reach the ground, each
+# under the last, and what is too long of the lowest piece is in the ground.
+# None within `support_clear` of an end, and none where it would come down
+# through another belt running below.
 func _stand_supports() -> void:
 	_supports_stale = false
-	var all: Array[Transform3D] = []
+	var legs: Array[Transform3D] = []
+	var more: Array[Transform3D] = []
 	for b in belts:
 		var span := b.length - support_clear * 2.0
 		if span < 0.0:
@@ -673,12 +724,36 @@ func _stand_supports() -> void:
 			if top - foot < 0.05:
 				continue
 			var ahead := Vector3(-xf.basis.z.x, 0, -xf.basis.z.z).normalized()
-			var stand := Basis(ahead, Vector3.UP * ((top - foot) / _support_tall), ahead.cross(Vector3.UP))
-			all.append(Transform3D(stand, Vector3(xf.origin.x, foot, xf.origin.z)) * _support_xf)
-	var mm := _supports.multimesh
-	mm.instance_count = all.size()
-	for i in all.size():
-		mm.set_instance_transform(i, all[i])
+			var stand := Basis(ahead, Vector3.UP, ahead.cross(Vector3.UP))
+			var under := top - _support_tall
+			legs.append(Transform3D(stand, Vector3(xf.origin.x, under, xf.origin.z)) * _support_xf)
+			while under > foot + 0.01 and more.size() < 4096:
+				more.append(Transform3D(stand, Vector3(xf.origin.x, under, xf.origin.z)) * _ext_xf)
+				under -= _ext_tall
+	_stood = [legs, more]
+	for pair: Array in [[_supports, legs], [_extensions, more]]:
+		var mm := (pair[0] as MultiMeshInstance3D).multimesh
+		var all: Array[Transform3D] = pair[1]
+		mm.instance_count = all.size()
+		for i in all.size():
+			mm.set_instance_transform(i, all[i])
+
+
+## Where every leg stands, and every extension ([legs, extensions], a Transform3D each).
+var _stood: Array = [[], []]
+
+
+func stood() -> Array:
+	if _supports_stale:
+		_stand_supports()
+	return _stood
+
+
+## How many legs stand, and how many extensions under them.
+func supports() -> Vector2i:
+	if _supports_stale:
+		_stand_supports()
+	return Vector2i(_supports.multimesh.instance_count, _extensions.multimesh.instance_count)
 
 
 func _belt_below(mine: Belt, at: Vector3) -> bool:
@@ -720,6 +795,15 @@ func advance(dt: float) -> void:
 			_put(p.outs[0].belt, made)
 			p.count += 1
 			p.wait = 1.0 / p.rate
+		# (A storage, a refiner: the first in goes out, when there is room for it
+		# and, a refiner, when it has had its time.)
+		if (p.kind == STORAGE or p.kind == REFINER) and not p.held.is_empty() and not p.jammed and p.wait <= 0.0 \
+				and p.outs[0].belt != null and _room(p.outs[0].belt):
+			_put(p.outs[0].belt, p.held[0])
+			p.held.remove_at(0)
+			p.count += 1
+			if p.kind == REFINER and not p.held.is_empty():
+				p.wait = refine_seconds
 	# (The last belt laid first: a belt mostly feeds one laid after it, and so
 	# finds the room that one made this same step.)
 	for bi in range(belts.size() - 1, -1, -1):
@@ -758,6 +842,19 @@ func _take(p: Part, id: int) -> bool:
 			return false
 		p.count += 1
 		p.wait = 1.0 / p.rate if p.rate > 0.0 else 0.0
+		return true
+	if p.kind == STORAGE:
+		if p.held.size() >= storage_holds:
+			return false
+		p.held.append(id)
+		return true
+	if p.kind == REFINER:
+		# (One being refined, and one waiting at the door.)
+		if p.held.size() >= 2:
+			return false
+		if p.held.is_empty():
+			p.wait = refine_seconds
+		p.held.append(id)
 		return true
 	if p.kind == SPLITTER:
 		# Turn about: the way out after the one that had the last, and if that
@@ -840,7 +937,8 @@ func aim_part(kind: StringName, from: Vector3, dir: Vector3) -> Dictionary:
 			free = false
 	# Its way-in side (the mouth of a producer or a consumer) toward whoever sets it down.
 	var flat := Vector3(dir.x, 0, dir.z).normalized()
-	var yaw := atan2(-flat.z, flat.x) + float(_turns) * deg_to_rad(15.0)
+	# (A producer's one mouth is toward its -X; every way in is toward +X.)
+	var yaw := atan2(-flat.z, flat.x) + (0.0 if kind == PRODUCER else PI) + float(_turns) * deg_to_rad(15.0)
 	return {"at": Transform3D(Basis(Vector3.UP, yaw), at), "free": free}
 
 
@@ -857,7 +955,7 @@ func port_at(from: Vector3, dir: Vector3, gives := -1, but: Part = null) -> Port
 			if port.belt != null or (gives >= 0 and port.gives != (gives == 1)):
 				continue
 			# (The mouth's opening, not its back wall.)
-			var mouth := to_global(port.place() + port.heading() * 1.3)
+			var mouth := to_global(port.place() + port.heading() * MOUTH_DEEP)
 			var t := (mouth - from).dot(dir)
 			if t < 0.0 or t > reach + 2.0:
 				continue
@@ -1059,7 +1157,7 @@ func _puff(at: Vector3) -> void:
 func saved() -> Dictionary:
 	var out := {"parts": [], "belts": []}
 	for p in parts:
-		(out["parts"] as Array).append([String(p.kind), p.node.transform, p.rate, p.jammed])
+		(out["parts"] as Array).append([String(p.kind), p.node.transform, p.rate, p.jammed, p.held])
 	for b in belts:
 		(out["belts"] as Array).append([parts.find(b.from.part), b.from.part.outs.find(b.from),
 				parts.find(b.to.part), b.to.part.ins.find(b.to), b.via])
@@ -1072,6 +1170,8 @@ func restore(data: Dictionary) -> void:
 		var p := add_part(StringName(row[0]), row[1])
 		p.rate = float(row[2])
 		p.jammed = bool(row[3])
+		if row.size() > 4 and row[4] is PackedInt32Array:
+			p.held = row[4]
 	for row: Array in data.get("belts", []):
 		if int(row[0]) < parts.size() and int(row[2]) < parts.size() and int(row[0]) >= 0 and int(row[2]) >= 0:
 			add_belt(parts[int(row[0])].outs[int(row[1])], parts[int(row[2])].ins[int(row[3])], row[4])
