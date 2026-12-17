@@ -2469,13 +2469,17 @@ func _update_layer(li: int, at: Vector3) -> void:
 							# the tiles past where the grass has faded out).
 							var ready: Dictionary = layer["unpacked"]
 							var packed_now: PackedByteArray = cache[key][0]
-							if ready.has(key) and is_same(ready[key][2], packed_now):
+							# (Is it what the tile holds NOW: by its length. Not `is_same`: an
+							# array that has been to a worker and back is another one.)
+							if ready.has(key) and (ready[key][2] as PackedByteArray).size() == packed_now.size():
 								tiles[key] = {"bufs": [ready[key][0]], "lots": ready[key][1], "lods": {}}
 								ready.erase(key)
 							elif not (layer["unpacking"] as Dictionary).has(key):
 								ready.erase(key)
 								(layer["unpacking"] as Dictionary)[key] = true
-								_tile_tasks.append(WorkerThreadPool.add_task(_unpack_work.bind(li, key, packed_now, tile)))
+								# (Ahead of the planting and siting in the pool: these are small,
+								# and the grass is waiting on them to be seen at all.)
+								_tile_tasks.append(WorkerThreadPool.add_task(_unpack_work.bind(li, key, packed_now, tile), true))
 						else:
 							tiles[key] = {"bufs": _drawn(layer, key, cache[key]), "lods": {}}
 					elif streamed and not asked.has(key):

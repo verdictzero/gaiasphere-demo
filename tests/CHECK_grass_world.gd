@@ -120,6 +120,15 @@ func _process(_d: float) -> bool:
 				var cam := root.get_camera_3d().global_position
 				var tally := _tally(flora, cam)
 				_rows.append(tally)
+				if OS.has_environment("GRASS_SAYS"):
+					var gl := _layer(flora)
+					var with0 := 0
+					for k: Vector2i in gl["tiles"]:
+						if (gl["tiles"][k]["lods"] as Dictionary).has(0):
+							with0 += 1
+					print("grass:   (tiles %d, with level 0 %d, cache %d, unpacked %d, unpacking %d, relook %s, lods keys %s)" % [(gl["tiles"] as Dictionary).size(), with0, (gl["cache"] as Dictionary).size(),
+							(gl["unpacked"] as Dictionary).size(), (gl["unpacking"] as Dictionary).size(), gl.get("relook"),
+							[] if (gl["tiles"] as Dictionary).is_empty() else ((gl["tiles"] as Dictionary).values()[0]["lods"] as Dictionary).keys()])
 				print("grass: %-7s %-9s  reach %2.0f m  %3d tiles  %6d clumps in range, %6d sent (%2d%%)  near 12 m: %d of %d whole" % [
 						kind, GraphicsMenu.LEVELS[level % 6], float(_layer(flora)["radius"]), tally[0], tally[1], tally[2],
 						int(round(100.0 * float(tally[2]) / maxf(float(tally[1]), 1.0))), tally[5], tally[4]])
