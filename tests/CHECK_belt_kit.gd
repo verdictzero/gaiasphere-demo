@@ -94,26 +94,40 @@ func _process(_d: float) -> bool:
 	_check("a belt 6.4 m higher: two extensions under each leg of the raised run, none stretched", highest == 2 and whole and stand.y > 10,
 			"(%d legs, %d extensions, at most %d to a leg)" % [stand.x, stand.y, highest])
 	_check("  each extension's top at the foot of what stands on it", joined)
+	# A STORAGE: puts away what comes until it is full, and then passes it on.
 	c.clear()
+	c.storage_slots = 2
 	maker = c.add_part(Conveyor.PRODUCER, Transform3D(about, Vector3.ZERO))
 	var store := c.add_part(Conveyor.STORAGE, Transform3D(about, Vector3(24, 0, 0)))
 	taker = c.add_part(Conveyor.CONSUMER, Transform3D(about, Vector3(48, 0, 0)))
 	c.add_belt(maker.outs[0], store.ins[0])
 	c.add_belt(store.outs[0], taker.ins[0])
+	var room := 2 * Inventory.STACK
+	_run(40.0)
+	_check("a storage filling: everything that reaches it is put away, nothing comes out", c.stored(store) > 30 and c.stored(store) < room
+			and taker.count == 0 and c.belts[1].at.is_empty() and c.made == c.riding() + c.stored(store), "(%d put away of %d, %d made)" % [c.stored(store), room, c.made])
+	_run(120.0)
+	_check("full, it spills over into its way out", c.stored(store) == room and store.spilled > 20 and taker.count > 10
+			and c.made == c.riding() + room + taker.count, "(%d kept, %d passed on, %d taken)" % [c.stored(store), store.spilled, taker.count])
+	_check("  what it kept is cans, stacked as the bag stacks", store.slots.size() == 2 and store.slots[0] == [Conveyor.CAN_ITEM, Inventory.STACK] and store.slots[1] == [Conveyor.CAN_ITEM, Inventory.STACK]
+			and Inventory.ITEMS.has(Conveyor.CAN_ITEM) and ResourceLoader.exists(String(Inventory.ITEMS[Conveyor.CAN_ITEM]["icon"])))
 	taker.jammed = true
 	_run(120.0)
-	_check("a storage with its way out shut fills, and then its belt backs up", store.held.size() == c.storage_holds and c.made == c.riding() + store.held.size(),
-			"(%d kept of %d, %d made)" % [store.held.size(), c.storage_holds, c.made])
 	var made := c.made
 	_run(10.0)
-	_check("  and the producer stops", c.made == made)
-	var order := true
-	for i in range(1, store.held.size()):
-		order = order and store.held[i] > store.held[i - 1]
+	_check("  full and its way out shut: the belt backs up and the producer stops", c.made == made)
+	# (A stack taken out by hand: there is room again, and it is put away again.)
 	taker.jammed = false
-	_run(240.0)
-	_check("  opened, it empties, the first in first; nothing is lost", order and c.made == c.riding() + store.held.size() + taker.count and taker.count > 100,
-			"(%d made, %d taken, %d kept, %d riding)" % [c.made, taker.count, store.held.size(), c.riding()])
+	store.slots[1] = null
+	var spilled := store.spilled
+	_run(30.0)
+	_check("  a stack taken out: it fills that again before it passes any more on", c.stored(store) > Inventory.STACK and c.stored(store) <= room,
+			"(%d kept, %d more passed on while filling)" % [c.stored(store), store.spilled - spilled])
+	var held := c.saved()
+	var had := c.stored(store)
+	c.restore(held)
+	_check("  saved and put back with what it holds", c.parts[1].kind == Conveyor.STORAGE and c.stored(c.parts[1]) == had, "(%d)" % had)
+	c.storage_slots = 9
 	c.clear()
 	maker = c.add_part(Conveyor.PRODUCER, Transform3D(about, Vector3.ZERO))
 	var refiner := c.add_part(Conveyor.REFINER, Transform3D(about, Vector3(24, 0, 0)))

@@ -139,6 +139,32 @@ func _process(_d: float) -> bool:
 			_check("nothing more there to remove", not _c.remove_at(eye, Vector3(11, 1.5, 0) - eye))
 			_wait = 4
 		12:
+			# A STORAGE, OPENED: nothing of the conveyor's in hand, looked at, used.
+			var store := _c.add_part(Conveyor.STORAGE, Transform3D(Basis(), Vector3(0, 0, -20)))
+			_c.store(store, Conveyor.CAN_ITEM, 70)
+			var eye := Vector3(0, 3, -10)
+			var to := Vector3(0, 2.5, -20) - eye
+			_hold("conv_belt")
+			_check("a storage: not opened with the belt in hand", not _c.can_use(eye, to))
+			for i in _bag.slots.size():
+				if _bag.slots[i] == null:
+					_bag.selected = i
+					break
+			_check("  looked at with an empty hand, it can be", _c.can_use(eye, to) and _c.use_label() == "OPEN THE STORAGE" and not _c.can_use(eye, -to))
+			_check("  it is not taken up with things in it", not _c.remove_at(eye, to) and _c.parts.has(store))
+			_check("  used", _c.try_use(eye, to))
+			_wait = 12
+		13:
+			var store: Conveyor.Part = _c.parts[_c.parts.size() - 1]
+			_check("  its slots are up over the bag's: 70 cans in two stacks", Inventory.looting and is_same(_bag.get(&"_loot"), store.slots)
+					and store.slots[0] == [Conveyor.CAN_ITEM, 64] and store.slots[1] == [Conveyor.CAN_ITEM, 6])
+			_bag.call(&"set_open", false)
+			store.slots[0] = null
+			store.slots[1] = null
+			var eye := Vector3(0, 3, -10)
+			_check("  emptied, it is taken up, back into the bag", _c.remove_at(eye, Vector3(0, 2.5, -20) - eye) and not _c.parts.has(store) and _bag.count_of("conv_storage") == 2)
+			_wait = 3
+		14:
 			print("conveyor build: %s" % ("all fine" if _fails == 0 else "%d FAILED" % _fails))
 			quit(1 if _fails > 0 else 0)
 			return true

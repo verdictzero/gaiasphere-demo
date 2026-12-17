@@ -20,7 +20,7 @@ Nine pieces, found by their names. As handed over
 | `magicalObjectProducer` | makes cans; its mouth opens toward its -X |
 | `magicalObjectConsumer` | takes cans; its mouth opens toward its +X |
 | `splitter` | in at its +X mouth, out turn about at its two -X mouths |
-| `storage_device` | in at +X, keeps up to `storage_holds`, out at -X, the first in first |
+| `storage_device` | a chest on the line: in at +X, put away in its `storage_slots` slots until full, then passed on out at -X; opened by hand like a chest |
 | `gazebonium_refiner` | in at +X, each kept `refine_seconds`, out at -X |
 
 Green mouths take and open toward +X; red mouths give and open toward -X. The

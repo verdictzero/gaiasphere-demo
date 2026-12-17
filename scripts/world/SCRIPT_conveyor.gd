@@ -16,8 +16,18 @@ extends Node3D
 #     magicalObjectProducer             makes things, out of its one mouth
 #     magicalObjectConsumer             takes things, in at its one mouth
 #     splitter                          one mouth in, two out, turn about
-#     storage_device                    in at one end, kept, out at the other
+#     storage_device                    in at one end, KEPT; full, on out at the other
 #     gazebonium_refiner                in at one end, a while inside, out at the other
+#
+# A STORAGE IS A CHEST ON THE LINE (the user: "storage should fill up and then
+# spill over into its outlet after full, storage will have a chest-like
+# inventory screen"). What comes in at its mouth is put away in its slots
+# (`storage_slots` of them, stacked as the bag stacks); with no room left, what
+# comes in goes straight on out of its other mouth, and if that way is shut it
+# waits on the belt. Nothing it has put away goes out again by itself: LOOKED
+# AT AND USED, with nothing of the conveyor's in hand, its slots come up over
+# the bag's (Inventory.open_loot) and are emptied, or filled, by hand. A can
+# taken out is a thing in the bag (`CAN_ITEM`). It is taken up only empty.
 #
 # EVERY MOUTH THAT TAKES IS GREEN AND OPENS TOWARD THE MACHINE'S +X; EVERY ONE
 # THAT GIVES IS RED AND OPENS TOWARD ITS -X (the arrows on their sides say so).
@@ -73,6 +83,8 @@ const REFINER := &"refiner"
 const PART_ITEMS := {"conv_producer": PRODUCER, "conv_consumer": CONSUMER, "conv_splitter": SPLITTER,
 		"conv_storage": STORAGE, "conv_refiner": REFINER}
 const BELT_ITEM := "conv_belt"
+## What rides the belts, as a thing in the bag (out of a storage).
+const CAN_ITEM := "conv_can"
 ## Each machine's body, as boxes ([size, middle], measured off the kit), and
 ## how much ground it wants round its middle.
 const BODIES := {
@@ -124,8 +136,10 @@ const MOUTHS := {
 ## What a producer makes a second, and the most a consumer takes (0: all of it).
 @export var producer_rate := 1.5
 @export var consumer_rate := 0.0
-## How many things a storage keeps, and how long a refiner has each, seconds.
-@export var storage_holds := 64
+## How many slots a storage has (nine to a row of its screen), how far off it
+## is opened from, and how long a refiner has each thing, seconds.
+@export var storage_slots := 9
+@export var storage_reach := 9.0
 @export var refine_seconds := 2.0
 ## Stops everything where it is.
 @export var paused := false
@@ -155,7 +169,9 @@ class Part:
 	var count := 0           # made, taken, or passed on
 	var turn := 0            # a splitter: which way out is next
 	var jammed := false      # makes nothing, takes nothing
-	var held := PackedInt32Array()   # a storage, a refiner: what is inside, the first in first
+	var held := PackedInt32Array()   # a refiner: what is inside, the first in first
+	var slots: Array = []            # a storage: its slots, as the bag's are (null or [id, count])
+	var spilled := 0                 # a storage: how many it has passed on, full
 
 
 class Belt:
@@ -224,6 +240,7 @@ func _ready() -> void:
 	_bag = get_node_or_null(inventory_path) as Inventory
 	if _bag == null:
 		return
+	add_to_group(&"usable")
 	_ghost_ok = Building._ghost_material(Color(0.5, 0.85, 1.0, 0.42))
 	_ghost_no = Building._ghost_material(Color(1.0, 0.25, 0.2, 0.42))
 	_preview = MeshInstance3D.new()
@@ -356,6 +373,8 @@ func add_part(kind: StringName, xf: Transform3D) -> Part:
 	p.node.transform = xf
 	add_child(p.node)
 	p.node.add_child(part_model(kind))
+	if kind == STORAGE:
+		p.slots.resize(storage_slots)
 	if kind == PRODUCER:
 		p.rate = producer_rate
 	elif kind == CONSUMER:
@@ -375,6 +394,15 @@ func part_model(kind: StringName) -> MeshInstance3D:
 	# the kit's layout and not the machine's: only its height off the floor is.)
 	body.transform = Transform3D(Basis(), Vector3(0, piece.position.y, 0))
 	return body
+
+
+## One of the things carried, by itself, standing on its base.
+func can_model() -> MeshInstance3D:
+	_setup()
+	var mi := MeshInstance3D.new()
+	mi.mesh = _items.multimesh.mesh
+	mi.transform = _item_xf
+	return mi
 
 
 ## A straight length of belt by itself (the bag's picture of it).
@@ -795,14 +823,14 @@ func advance(dt: float) -> void:
 			_put(p.outs[0].belt, made)
 			p.count += 1
 			p.wait = 1.0 / p.rate
-		# (A storage, a refiner: the first in goes out, when there is room for it
-		# and, a refiner, when it has had its time.)
-		if (p.kind == STORAGE or p.kind == REFINER) and not p.held.is_empty() and not p.jammed and p.wait <= 0.0 \
+		# (A refiner: the first in goes out, when there is room for it and it
+		# has had its time.)
+		if p.kind == REFINER and not p.held.is_empty() and not p.jammed and p.wait <= 0.0 \
 				and p.outs[0].belt != null and _room(p.outs[0].belt):
 			_put(p.outs[0].belt, p.held[0])
 			p.held.remove_at(0)
 			p.count += 1
-			if p.kind == REFINER and not p.held.is_empty():
+			if not p.held.is_empty():
 				p.wait = refine_seconds
 	# (The last belt laid first: a belt mostly feeds one laid after it, and so
 	# finds the room that one made this same step.)
@@ -844,10 +872,16 @@ func _take(p: Part, id: int) -> bool:
 		p.wait = 1.0 / p.rate if p.rate > 0.0 else 0.0
 		return true
 	if p.kind == STORAGE:
-		if p.held.size() >= storage_holds:
-			return false
-		p.held.append(id)
-		return true
+		# Put away, while there is room; and with none, on out the other side.
+		if store(p, CAN_ITEM, 1) == 0:
+			p.count += 1
+			return true
+		var o := p.outs[0]
+		if o.belt != null and _room(o.belt):
+			_put(o.belt, id)
+			p.spilled += 1
+			return true
+		return false
 	if p.kind == REFINER:
 		# (One being refined, and one waiting at the door.)
 		if p.held.size() >= 2:
@@ -867,6 +901,67 @@ func _take(p: Part, id: int) -> bool:
 				p.count += 1
 				return true
 	return false
+
+
+## `count` of a thing into a storage's slots, stacked as the bag stacks: how
+## many did NOT fit.
+func store(p: Part, id: String, count: int) -> int:
+	for i in p.slots.size():
+		if count <= 0:
+			break
+		if p.slots[i] != null and p.slots[i][0] == id and int(p.slots[i][1]) < Inventory.STACK:
+			var fit := mini(count, Inventory.STACK - int(p.slots[i][1]))
+			p.slots[i][1] = int(p.slots[i][1]) + fit
+			count -= fit
+	for i in p.slots.size():
+		if count <= 0:
+			break
+		if p.slots[i] == null:
+			var fit := mini(count, Inventory.STACK)
+			p.slots[i] = [id, fit]
+			count -= fit
+	return count
+
+
+## How many of everything a storage has put away.
+func stored(p: Part) -> int:
+	var n := 0
+	for s: Variant in p.slots:
+		if s != null:
+			n += int(s[1])
+	return n
+
+
+# ---- a storage, opened ----
+
+## The storage looked at from near enough, with nothing of the conveyor's in
+## hand (the use button is the belt's and the machines' then), or null.
+func storage_at(from: Vector3, dir: Vector3) -> Part:
+	if _bag == null or holding() != "":
+		return null
+	var hit := _ray(from, dir.normalized(), storage_reach)
+	var p: Part = null if hit.is_empty() else _part_of(hit["collider"])
+	return p if p != null and p.kind == STORAGE else null
+
+
+func can_use(from: Vector3, dir: Vector3) -> bool:
+	return storage_at(from, dir) != null
+
+
+func use_label() -> String:
+	return "OPEN THE STORAGE"
+
+
+## Used: its slots over the bag's. (A moment later: the click that opened it is
+## not also a click on the screen.)
+func try_use(from: Vector3, dir: Vector3) -> bool:
+	var p := storage_at(from, dir)
+	if p == null or Inventory.menu_open:
+		return false
+	get_tree().create_timer(0.05).timeout.connect(func() -> void:
+		if parts.has(p) and not Inventory.menu_open and not TitleMenu.menu_open:
+			_bag.open_loot("BELT STORAGE", p.slots))
+	return true
 
 
 ## How many things are on the belts.
@@ -979,6 +1074,10 @@ func _build() -> void:
 		_ghost.visible = false
 	_hint.visible = item != ""
 	if item == "":
+		# (Nothing of the conveyor's in hand: a storage looked at can be opened.)
+		if cam != null and not _menus() and storage_at(cam.global_position, -cam.global_basis.z) != null:
+			_hint.visible = true
+			_hint.text = "USE: OPEN THE STORAGE   ·   %s: TAKE IT UP (EMPTY)" % Power.other_button()
 		return
 	var from := cam.global_position
 	var dir := -cam.global_basis.z
@@ -1118,6 +1217,9 @@ func remove_at(from: Vector3, dir: Vector3) -> bool:
 	var far := reach if hit.is_empty() else from.distance_to(hit["position"] as Vector3)
 	var p: Part = null if hit.is_empty() else _part_of(hit["collider"])
 	if p != null:
+		# (A storage is taken up only empty, as a chest is.)
+		if p.kind == STORAGE and stored(p) > 0:
+			return false
 		var at := p.node.global_position + Vector3.UP * 1.6
 		for id: String in PART_ITEMS:
 			if PART_ITEMS[id] == p.kind and _bag != null:
@@ -1157,7 +1259,7 @@ func _puff(at: Vector3) -> void:
 func saved() -> Dictionary:
 	var out := {"parts": [], "belts": []}
 	for p in parts:
-		(out["parts"] as Array).append([String(p.kind), p.node.transform, p.rate, p.jammed, p.held])
+		(out["parts"] as Array).append([String(p.kind), p.node.transform, p.rate, p.jammed, p.held, p.slots.duplicate(true)])
 	for b in belts:
 		(out["belts"] as Array).append([parts.find(b.from.part), b.from.part.outs.find(b.from),
 				parts.find(b.to.part), b.to.part.ins.find(b.to), b.via])
@@ -1172,6 +1274,9 @@ func restore(data: Dictionary) -> void:
 		p.jammed = bool(row[3])
 		if row.size() > 4 and row[4] is PackedInt32Array:
 			p.held = row[4]
+		if row.size() > 5 and row[5] is Array and p.kind == STORAGE:
+			for i in mini((row[5] as Array).size(), p.slots.size()):
+				p.slots[i] = row[5][i]
 	for row: Array in data.get("belts", []):
 		if int(row[0]) < parts.size() and int(row[2]) < parts.size() and int(row[0]) >= 0 and int(row[2]) >= 0:
 			add_belt(parts[int(row[0])].outs[int(row[1])], parts[int(row[2])].ins[int(row[3])], row[4])

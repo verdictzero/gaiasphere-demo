@@ -6,7 +6,7 @@ extends SceneTree
 #   godot --path . --script res://tests/RENDER_conveyor_icons.gd
 # Writes assets/ui/item_conv_<thing>.png (256 square).
 
-const ITEMS := ["conv_producer", "conv_consumer", "conv_splitter", "conv_storage", "conv_refiner", "conv_belt"]
+const ITEMS := ["conv_producer", "conv_consumer", "conv_splitter", "conv_storage", "conv_refiner", "conv_belt", "conv_can"]
 
 var _i := 0
 var _port: SubViewport
@@ -51,7 +51,10 @@ func _next() -> void:
 		_model.free()
 	var item: String = ITEMS[_i]
 	# (The machines with their mouths toward the eye.)
-	_model = _conveyor.belt_model(3.0) if item == Conveyor.BELT_ITEM else _conveyor.part_model(Conveyor.PART_ITEMS[item])
+	if item == Conveyor.CAN_ITEM:
+		_model = _conveyor.can_model()
+	else:
+		_model = _conveyor.belt_model(3.0) if item == Conveyor.BELT_ITEM else _conveyor.part_model(Conveyor.PART_ITEMS[item])
 	_port.add_child(_model)
 	var box: AABB = _model.transform * (_model as MeshInstance3D).mesh.get_aabb()
 	var mid := box.get_center()

@@ -68,6 +68,8 @@ const ITEMS := {
 	"conv_splitter": {"name": "Belt Splitter", "icon": "res://assets/ui/item_conv_splitter.png"},
 	"conv_storage": {"name": "Belt Storage", "icon": "res://assets/ui/item_conv_storage.png"},
 	"conv_refiner": {"name": "Gazebonium Refiner", "icon": "res://assets/ui/item_conv_refiner.png"},
+	# (What rides the belts, out of a storage: SCRIPT_conveyor.gd.)
+	"conv_can": {"name": "Wolf Cola", "icon": "res://assets/ui/item_conv_can.png"},
 	"conv_belt": {"name": "Conveyor Belt", "icon": "res://assets/ui/item_conv_belt.png"},
 }
 
