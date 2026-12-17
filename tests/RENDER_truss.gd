@@ -35,7 +35,7 @@ func _initialize() -> void:
 	root.add_child(ground)
 	var cam := Camera3D.new()
 	root.add_child(cam)
-	cam.look_at_from_position(Vector3(7.5, 4.2, 8.5), Vector3(1, 2.2, 0))
+	cam.look_at_from_position(Vector3(4.6, 2.6, 4.4), Vector3(1.6, 1.7, 0.6))
 	var body := CharacterBody3D.new()
 	body.set_script(load("res://tests/STUB_body.gd"))
 	root.add_child(body)

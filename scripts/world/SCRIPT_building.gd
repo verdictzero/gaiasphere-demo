@@ -517,13 +517,24 @@ static func _frame_beams() -> Array:
 	return out
 
 
-## The beams as one mesh, and a short brace across each top corner; in the
-## plank kit's own wood.
+## WHERE THE KIT'S THREE LONG TIMBERS LIE ON ITS SHEET (plank_kit_basecolor):
+## [u from, v from, u long, v deep], the grain running along u.
+const TIMBER_STRIPS := [[0.012, 0.624, 0.468, 0.074], [0.012, 0.730, 0.468, 0.074], [0.498, 0.626, 0.452, 0.072]]
+## How long a timber a whole strip is, metres.
+const STRIP_LONG := 2.3
+
+## The beams as one mesh, and a short brace across each top corner. EVERY ONE
+## IS A TIMBER (the user: "make sure the textures on the frame timbers make
+## sense / have ends where appropriate / grain follows long axes"): its four
+## long faces wear a length of one of the kit's own timbers, the grain along
+## it, and its two ends are end grain (rings and checks: `timber_end.png`).
 static func _frame_mesh() -> ArrayMesh:
 	if _frame != null:
 		return _frame
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sides := SurfaceTool.new()
+	sides.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ends := SurfaceTool.new()
+	ends.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var parts: Array = []
 	for beam: Array in FRAME_BEAMS:
 		parts.append([Transform3D(Basis.IDENTITY, beam[0]), beam[1]])
@@ -536,10 +547,8 @@ static func _frame_mesh() -> ArrayMesh:
 				var mid := Vector3(sx * edge, STOREY - 0.3, sz * edge) + inward * 0.22
 				var basis := Basis(Vector3(0, 0, 1) if along_x else Vector3(1, 0, 0), (PI * 0.25) * (sx if along_x else -sz))
 				parts.append([Transform3D(basis, mid), Vector3(BEAM * 0.7, 0.5, BEAM * 0.7)])
-	for part: Array in parts:
-		var box := BoxMesh.new()
-		box.size = part[1]
-		st.append_from(box, 0, part[0])
+	for i in parts.size():
+		_timber(sides, ends, parts[i][0], parts[i][1], i)
 	var wood := StandardMaterial3D.new()
 	var kit := load(KIT + "plank_kit/wall_a_lod0.glb") as PackedScene
 	var from: Material = null
@@ -551,14 +560,67 @@ static func _frame_mesh() -> ArrayMesh:
 		scene.free()
 	if from is BaseMaterial3D:
 		wood = (from as BaseMaterial3D).duplicate()
-		wood.uv1_triplanar = true
-		wood.uv1_world_triplanar = true
-		wood.uv1_scale = Vector3(0.5, 0.5, 0.5)
 	else:
 		wood.albedo_color = Color(0.5, 0.36, 0.22)
-	st.set_material(wood)
-	_frame = st.commit()
+	var grain := StandardMaterial3D.new()
+	grain.albedo_texture = load(KIT + "plank_kit/timber_end.png")
+	grain.roughness = 0.95
+	sides.generate_tangents()
+	sides.set_material(wood)
+	ends.set_material(grain)
+	_frame = sides.commit()
+	_frame = ends.commit(_frame)
 	return _frame
+
+
+## One timber, `size` in the frame of `at`: its longest side is its length.
+static func _timber(sides: SurfaceTool, ends: SurfaceTool, at: Transform3D, size: Vector3, n: int) -> void:
+	var axis := 0 if size.x >= size.y and size.x >= size.z else (1 if size.y >= size.z else 2)
+	var along := Vector3.ZERO
+	along[axis] = 1.0
+	var a := Vector3.ZERO
+	a[(axis + 1) % 3] = 1.0
+	var b := Vector3.ZERO
+	b[(axis + 2) % 3] = 1.0
+	var long := size[axis]
+	var half_a := size[(axis + 1) % 3] * 0.5
+	var half_b := size[(axis + 2) % 3] * 0.5
+	# THE FOUR LONG FACES: each a length of a strip, begun somewhere of its own
+	# along it, so no two timbers (nor two faces of one) show the same knots.
+	var faces := [[a, b, half_a, half_b], [-a, b, half_a, half_b], [b, a, half_b, half_a], [-b, a, half_b, half_a]]
+	for k in 4:
+		var out: Vector3 = faces[k][0]
+		var across: Vector3 = faces[k][1]
+		var strip: Array = TIMBER_STRIPS[(n + k) % TIMBER_STRIPS.size()]
+		var u_long := float(strip[2]) * minf(long / STRIP_LONG, 1.0)
+		var u_from := float(strip[0]) + (float(strip[2]) - u_long) * fposmod(float(n * 7 + k * 3) * 0.381966, 1.0)
+		var quad: Array = []
+		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			quad.append([out * float(faces[k][2]) + along * (corner.x * long * 0.5) + across * (corner.y * float(faces[k][3])),
+					Vector2(u_from + (corner.x * 0.5 + 0.5) * u_long, float(strip[1]) + (corner.y * 0.5 + 0.5) * float(strip[3]))])
+		_quad(sides, at, quad, out)
+	# ITS TWO ENDS: end grain, each a different turn of the picture.
+	for side: float in [-1.0, 1.0]:
+		var quad: Array = []
+		var turn := float((n + int(side)) % 4) * PI * 0.5
+		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			quad.append([along * (side * long * 0.5) + a * (corner.x * half_a) + b * (corner.y * half_b),
+					Vector2(0.5, 0.5) + (corner * 0.42).rotated(turn)])
+		_quad(ends, at, quad, along * side)
+
+
+## Four corners ([where, uv] each, in order round the face) as two triangles
+## facing `out`.
+static func _quad(st: SurfaceTool, at: Transform3D, quad: Array, out: Vector3) -> void:
+	var order := [0, 1, 2, 0, 2, 3]
+	var p0: Vector3 = quad[0][0]
+	# (The engine's front is clockwise: turned about if these come the other way.)
+	if ((quad[1][0] as Vector3) - p0).cross((quad[2][0] as Vector3) - p0).dot(out) > 0.0:
+		order = [0, 2, 1, 0, 3, 2]
+	for i: int in order:
+		st.set_normal((at.basis * out).normalized())
+		st.set_uv(quad[i][1])
+		st.add_vertex(at * (quad[i][0] as Vector3))
 
 
 func _box(body: StaticBody3D, at: Vector3, size: Vector3, turn := Vector3.ZERO) -> void:
