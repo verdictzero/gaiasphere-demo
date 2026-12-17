@@ -128,11 +128,25 @@ func _stand(of: String, kind: String, field: IslandField, where: Vector2, tall: 
 	# a leaning stone a little deeper, so that no corner of its foot is in the air.
 	var foot := Vector3(0.0, box.position.y, 0.0) * size
 	var wide := maxf(box.size.x, box.size.z) * size
+	var long := box.size.y * size
+	# ONE THAT HAS FALLEN LIES ALONG THE GROUND IT FELL ON: its lean is set by the
+	# ground at its foot and at its head, so that on a slope neither end is in
+	# the air (some were, by two metres: they were laid level whatever the hill).
+	if absf(lean) > deg_to_rad(45.0):
+		var head := where + Vector2(over.x, over.z) * long * sin(absf(lean))
+		var rise := field.height_at(head.x, head.y, ground) - ground
+		lean = clampf(PI * 0.5 - atan2(rise, long * sin(absf(lean))), deg_to_rad(50.0), deg_to_rad(125.0))
+		basis = Basis(over.cross(Vector3.UP).normalized(), -lean) * Basis(Vector3.UP, yaw)
+	else:
+		# ONE THAT STANDS has its foot in the ground at its LOWEST corner: on a
+		# slope the ground falls away under one side of it.
+		for corner: Vector2 in [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1)]:
+			ground = minf(ground, field.height_at(where.x + corner.x * wide * 0.5, where.y + corner.y * wide * 0.5, ground))
 	var deep := sunk * box.size.y * size + sin(absf(lean)) * wide * 0.5
 	# (ONE THAT HAS FALLEN LIES ON THE GROUND, not in it: turned about its foot
 	# its whole length is at its foot's height, so sunk as a standing one is it
 	# was buried to its upper side. It is laid with most of its thickness out.)
-	deep = lerpf(deep, -wide * 0.22, smoothstep(deg_to_rad(45.0), deg_to_rad(78.0), absf(lean)))
+	deep = -wide * 0.22 if absf(lean) > deg_to_rad(45.0) else deep
 	var at := Vector3(where.x, ground - deep, where.y) - basis * foot
 	var reach := wide * 0.5 + sin(absf(lean)) * box.size.y * size
 	# What is swept bare under it: its own foot's width, and as long as it lies

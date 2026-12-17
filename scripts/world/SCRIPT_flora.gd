@@ -226,8 +226,9 @@ func _hits(which: int, f: IslandField, x: float, z: float, spare: float) -> bool
 ## a worker's own, or the island's from the main thread.)
 func bush_barred(f: IslandField, x: float, z: float, wide: float) -> bool:
 	var reach := clampf(wide * 0.3, 0.25, 0.9)
+	# (NOR ON THE COBBLED WAY, nor hanging over it: half its crown clear of it.)
 	return _hits(ROCKS, f, x, z, reach * 0.6) or _hits(TREES, f, x, z, reach) or CliffRocks.covers(x, z, 0.4) \
-			or dune(x, z) > 0.05
+			or dune(x, z) > 0.05 or _on_path(x, z, wide * 0.5 + 0.5)
 
 
 ## The same, asked from the main thread of the island's own field.
@@ -936,6 +937,10 @@ func _place_ferns(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 	var z0 := float(key.y) * tile
 	var kinds := [int(_hash(key.x, key.y, 21) * 4.0) % 4, int(_hash(key.x, key.y, 22) * 3.0) % 3]
 	var n := int(round(tile / grid))
+	# (Is any of this tile in the wood round the island's edge? Its corners and its middle.)
+	var tile_rim := 0.0
+	for corner: Vector2 in [Vector2(0.5, 0.5), Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]:
+		tile_rim = maxf(tile_rim, rim_of(f.sample(x0 + corner.x * tile, z0 + corner.y * tile)))
 	for iz in n:
 		for ix in n:
 			var cx := key.x * n + ix
@@ -947,25 +952,35 @@ func _place_ferns(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 			# THE FERNS ARE THE BAND ROUND A MEADOW (`fern_ring`), thick there. Deep
 			# in the wood, among the trees and bushes, only the odd drift of them;
 			# out in the meadow's grass, none.
+			# AND THE WOOD ROUND THE ISLAND'S EDGE (`rim_of`; the user: "make sure
+			# forest surrounding island has significant understory bushes and
+			# ferns"): thick with them under its trees, meadow's noise or no.
+			# (Asked of the ground only in tiles that are in that wood.)
+			var s := {}
+			var rim := 0.0
+			if tile_rim > 0.25:
+				s = f.sample(x, z)
+				rim = rim_of(s)
 			var edge := minf(meadow_edge(x, z), Vector2(x, z).distance_to(_islet) - _clearing)
-			if edge < -3.0 - 4.0 * _hash(cx, cz, 32):
+			if rim <= 0.5 and edge < -3.0 - 4.0 * _hash(cx, cz, 32):
 				continue
 			var ring := ring_of(edge)
 			var zones := wood_zones(x, z)
-			if zones.y > 0.35 and ring < 0.5:
+			if rim <= 0.5 and zones.y > 0.35 and ring < 0.5:
 				continue
-			if _hash(cx, cz, 25) > maxf(maxf((drift - 0.28) * 1.5, zones.x * 1.4) * 0.45, ring * 1.3) * density:
+			if _hash(cx, cz, 25) > maxf(maxf(maxf((drift - 0.28) * 1.5, zones.x * 1.4) * 0.45, ring * 1.3), rim * 0.6) * density:
 				continue
 			if _on_path(x, z, 1.3) or dune(x, z) > 0.05:
 				continue
-			var s := f.sample(x, z)
+			if s.is_empty():
+				s = f.sample(x, z)
 			if not bool(s.get("on_land", false)):
 				continue
 			var surface := String(s.get("surface", ""))
 			if surface == "rock" or surface == "sand":
 				continue
 			# (None on a cliff's face, ROCK_FACE, nor in a cliff's rock.)
-			if float(s.get("slope", 0.0)) > STEEP or CliffRocks.covers(x, z, 0.4) \
+			if float(s.get("slope", 0.0)) > STEEP * (1.6 if rim > 0.5 else 1.0) or CliffRocks.covers(x, z, 0.4) \
 					or float(s.get("mask", 1.0)) < EDGE * (0.8 + 0.5 * _hash(cx, cz, 37)) \
 					or float(s.get("flow_weight", 0.0)) > 0.4 \
 					or float(s.get("flatten", 0.0)) > 0.25:
@@ -2240,6 +2255,30 @@ var _cleared: Array = []     # ground that has been built on: [world to its own 
 ## stays gone for the run, for tiles placed later as well as those here now.
 ## `spare`: the names of layers left standing there (a fire that takes the grass,
 ## the ferns and the bushes and leaves the trees: ["trees", "boulders"]).
+## HOW WOODED IT IS at a place, 0 (open ground) to 1 (in among the trees): by
+## the trees standing within `within` metres of it, `full` of them being a wood.
+## (For what being out in the open means to the player: SCRIPT_vitals.gd.)
+func wooded_at(at: Vector3, within := 14.0, full := 5) -> float:
+	for layer in _layers:
+		if String(layer["name"]) != "trees":
+			continue
+		var tile := float(layer["tile"])
+		var cache: Dictionary = layer["cache"]
+		var stride := int(layer["stride"])
+		var count := 0
+		for z in range(int(floor((at.z - within) / tile)), int(floor((at.z + within) / tile)) + 1):
+			for x in range(int(floor((at.x - within) / tile)), int(floor((at.x + within) / tile)) + 1):
+				var key := Vector2i(x, z)
+				if not cache.has(key):
+					continue
+				for buf: PackedFloat32Array in _drawn(layer, key, cache[key]):
+					for i in range(0, buf.size(), stride):
+						if Vector2(buf[i + 3] - at.x, buf[i + 11] - at.z).length() < within:
+							count += 1
+		return clampf(float(count) / float(maxi(full, 1)), 0.0, 1.0)
+	return 0.0
+
+
 func clear_ground(frame: Transform3D, half: Vector2, spare := PackedStringArray()) -> void:
 	var zone := [frame.affine_inverse(), half, frame.origin, half.length(), spare]
 	_cleared.append(zone)

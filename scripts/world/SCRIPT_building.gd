@@ -24,6 +24,13 @@ extends Node3D
 #                        roof rises 45 degrees from the edge nearest you
 #   wall, doorway, gable stand on the edge of a square nearest where you point,
 #                        facing out of it; aim high on a wall to build on top
+#   truss frame          (the user: "truss frames ... that you can attach walls to
+#                        so players can arbitrarily place walls everywhere /
+#                        anywhere") an open cube of beams filling a square and a
+#                        storey: on any ground, flat or not, on top of another,
+#                        or out sideways from one into the air. It carries the
+#                        grid with it: walls, floors and roofs go on its edges
+#                        and faces as they do anywhere else on the grid.
 #
 # Nothing has to rest on anything: there are no rules of support yet. What is
 # built lasts as long as the run does. The ground under a foundation or steps
@@ -54,6 +61,8 @@ const PIECES := {
 	"floor": {"sits": "square", "files": ["plank_kit/floor_a", "plank_kit/floor_b", "plank_kit/floor_c"]},
 	"roof": {"sits": "square", "files": ["plank_kit/roof_a", "plank_kit/roof_b", "plank_kit/roof_c", "plank_kit/roof_d"]},
 	"stairs": {"sits": "square", "files": ["plank_kit/stairs_a", "plank_kit/stairs_b"]},
+	# (No model of its own in the kit: beams made here, `_frame_mesh`.)
+	"frame": {"sits": "square", "files": []},
 	"wall": {"sits": "edge", "files": ["plank_kit/wall_a", "plank_kit/wall_b", "plank_kit/wall_c", "plank_kit/wall_d",
 		"plank_kit/wall_e", "plank_kit/wall_f", "plank_kit/wall_g", "plank_kit/wall_h"]},
 	"doorway": {"sits": "edge", "files": ["plank_kit/doorway_a", "plank_kit/doorway_b"]},
@@ -129,7 +138,12 @@ var _kept: Array = []
 func warm(stage: Node3D) -> void:
 	var files: Array = []
 	for item in PIECES:
-		files.append(KIT + String(PIECES[item]["files"][0]) + "_lod0.glb")
+		if not (PIECES[item]["files"] as Array).is_empty():
+			files.append(KIT + String(PIECES[item]["files"][0]) + "_lod0.glb")
+	var truss := MeshInstance3D.new()
+	truss.mesh = _frame_mesh()
+	stage.add_child(truss)
+	truss.global_transform = Transform3D(stage.global_basis.scaled(Vector3.ONE * 0.1), stage.global_position - stage.global_basis.y * 0.9)
 	files.append(KIT + "plank_kit/door_a_lod0.glb")
 	var i := 0
 	for path in files:
@@ -225,6 +239,12 @@ func _new_ghost(item: String) -> void:
 	_ghost = Node3D.new()
 	_ghost.name = "Ghost"
 	add_child(_ghost)
+	if item == "frame":
+		var truss := MeshInstance3D.new()
+		truss.mesh = _frame_mesh()
+		truss.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_ghost.add_child(truss)
+		return
 	var files: Array = [PIECES[item]["files"][0]]
 	if PIECES[item].has("other_hand"):
 		files.append(PIECES[item]["other_hand"][0])
@@ -319,6 +339,16 @@ func place(item: String, p: Vector3, look: Vector3, turns: int) -> Dictionary:
 	var way: Vector3 = WAYS[posmod(ahead + turns, 4)]
 	var facing := atan2(-way.x, -way.z)                    # the turn that takes a model's -z to `way`
 	match item:
+		"frame":
+			# The square and the storey on YOUR SIDE of what you point at: on the
+			# ground it stands there; pointed at the side of another it goes on
+			# beside it, at its top on top of it. (It takes ground as it finds it:
+			# its posts go into a slope, by up to half a storey.)
+			var q := p - look * 0.08
+			var cell := Vector2i(int(floor(q.x / CELL)), int(floor(q.z / CELL)))
+			var level := int(floor((q.y + 0.5) / STOREY)) * int(STOREY)
+			return {"item": item, "key": "X:%d:%d:%d" % [cell.x, cell.y, level],
+				"stands": Transform3D(Basis.IDENTITY, Vector3((float(cell.x) + 0.5) * CELL, level, (float(cell.y) + 0.5) * CELL))}
 		"foundation", "steps":
 			# The square on your side of what you point at; its top level with the
 			# floor above the ground there.
@@ -384,9 +414,17 @@ func build(plan: Dictionary) -> Node3D:
 	var key := String(plan["key"])
 	var at: Transform3D = plan["at"]
 	var files: Array = PIECES[item]["other_hand"] if bool(plan.get("other_hand", false)) else PIECES[item]["files"]
-	var file := String(files[absi(hash(key)) % files.size()])        # the same piece in the same place, every time
+	var file := String(files[absi(hash(key)) % files.size()]) if not files.is_empty() else ""        # the same piece in the same place, every time
 	var piece: Node3D
-	if item == "doorway":
+	if item == "frame":
+		piece = Node3D.new()
+		var truss := MeshInstance3D.new()
+		truss.mesh = _frame_mesh()
+		piece.add_child(truss)
+		var frame_body := StaticBody3D.new()
+		piece.add_child(frame_body)
+		_solid(item, frame_body, false)
+	elif item == "doorway":
 		var door := Door.new()
 		door.variant = file.right(1)
 		piece = door
@@ -419,6 +457,10 @@ func build(plan: Dictionary) -> Node3D:
 ## What stops you, for each kind of piece (in the piece's own frame).
 func _solid(item: String, body: StaticBody3D, other_hand: bool) -> void:
 	match item:
+		"frame":
+			# Its beams, and nothing between them: it is walked through.
+			for beam: Array in FRAME_BEAMS:
+				_box(body, beam[0], beam[1])
 		"foundation":
 			_box(body, Vector3(0, 0.5, 0), Vector3(2.0, 1.0, 2.0))
 		"steps":
@@ -451,6 +493,72 @@ func _solid(item: String, body: StaticBody3D, other_hand: bool) -> void:
 			var cs := CollisionShape3D.new()
 			cs.shape = shape
 			body.add_child(cs)
+
+
+## THE TRUSS FRAME'S BEAMS, in its own frame (its middle at the foot of its
+## storey): [where the middle of each is, its size]. Four posts, the four beams
+## round its foot and the four round its head, all inside the square by half
+## their own thickness, so that a wall on its edge lies against them.
+const BEAM := 0.14
+static var FRAME_BEAMS: Array = _frame_beams()
+static var _frame: ArrayMesh
+
+
+static func _frame_beams() -> Array:
+	var out: Array = []
+	var edge := CELL * 0.5 - BEAM * 0.5
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			out.append([Vector3(sx * edge, STOREY * 0.5, sz * edge), Vector3(BEAM, STOREY, BEAM)])
+	for y: float in [BEAM * 0.5, STOREY - BEAM * 0.5]:
+		for s: float in [-1.0, 1.0]:
+			out.append([Vector3(0, y, s * edge), Vector3(CELL - BEAM * 2.0, BEAM, BEAM)])
+			out.append([Vector3(s * edge, y, 0), Vector3(BEAM, BEAM, CELL - BEAM * 2.0)])
+	return out
+
+
+## The beams as one mesh, and a short brace across each top corner; in the
+## plank kit's own wood.
+static func _frame_mesh() -> ArrayMesh:
+	if _frame != null:
+		return _frame
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var parts: Array = []
+	for beam: Array in FRAME_BEAMS:
+		parts.append([Transform3D(Basis.IDENTITY, beam[0]), beam[1]])
+	# (The braces: from each post, a little down from its head, up to each beam it carries.)
+	var edge := CELL * 0.5 - BEAM * 0.5
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			for along_x: bool in [true, false]:
+				var inward := Vector3(-sx, 0, 0) if along_x else Vector3(0, 0, -sz)
+				var mid := Vector3(sx * edge, STOREY - 0.3, sz * edge) + inward * 0.22
+				var basis := Basis(Vector3(0, 0, 1) if along_x else Vector3(1, 0, 0), (PI * 0.25) * (sx if along_x else -sz))
+				parts.append([Transform3D(basis, mid), Vector3(BEAM * 0.7, 0.5, BEAM * 0.7)])
+	for part: Array in parts:
+		var box := BoxMesh.new()
+		box.size = part[1]
+		st.append_from(box, 0, part[0])
+	var wood := StandardMaterial3D.new()
+	var kit := load(KIT + "plank_kit/wall_a_lod0.glb") as PackedScene
+	var from: Material = null
+	if kit != null:
+		var scene := kit.instantiate()
+		for mi in scene.find_children("*", "MeshInstance3D", true, false):
+			from = (mi as MeshInstance3D).get_active_material(0)
+			break
+		scene.free()
+	if from is BaseMaterial3D:
+		wood = (from as BaseMaterial3D).duplicate()
+		wood.uv1_triplanar = true
+		wood.uv1_world_triplanar = true
+		wood.uv1_scale = Vector3(0.5, 0.5, 0.5)
+	else:
+		wood.albedo_color = Color(0.5, 0.36, 0.22)
+	st.set_material(wood)
+	_frame = st.commit()
+	return _frame
 
 
 func _box(body: StaticBody3D, at: Vector3, size: Vector3, turn := Vector3.ZERO) -> void:

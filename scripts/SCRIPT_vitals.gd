@@ -162,6 +162,20 @@ signal mind_changed(stage: int)
 @export var comfort_worn_out := -0.3
 @export var comfort_in_want := -0.2
 @export var comfort_watched := -1.0
+## THE WEATHER (the user: "being out in a storm / rained on should increase
+## psychosis"): rained on in the open, at the hardest rain; out in a
+## thunderstorm, on top of that; and a thunderstorm heard from under a roof.
+## OUT IN A FIELD AT NIGHT WITH NO LIGHT (the user: "being in a field vs
+## covered in the forest / bushes at night no light, extra increase in
+## psychosis"): on top of the night in the open, by how bare the ground round
+## the player is (none of it in among the trees). A torch or a lit pole ends it.
+@export var comfort_night_field := -0.35
+@export var flora_path: NodePath = ^"../Flora"
+## How wooded it is where the player stands, 0 to 1 (asked of the Flora).
+var wooded := 1.0
+@export var comfort_rained_on := -0.45
+@export var comfort_storm_open := -0.35
+@export var comfort_storm_cover := -0.1
 @export var enviro_path: NodePath = ^"../Enviro"
 
 var fatigue := 0.0
@@ -246,9 +260,12 @@ func _comfort_now() -> float:
 	var c := 0.0
 	if is_night():
 		c += comfort_night_cover if _cover else comfort_night_open
+		if not _cover and float(_comforts.get(&"light", 0.0)) <= 0.0:
+			c += comfort_night_field * (1.0 - wooded)
 	elif is_inside_tree() and get_node_or_null(enviro_path) != null:
 		c += comfort_day
 	c += comfort_worn_out * smoothstep(tired_at, 100.0, fatigue)
+	c += _weather_comfort()
 	if hunger < 20.0:
 		c += comfort_in_want
 	if hydration < 20.0:
@@ -261,6 +278,18 @@ func _comfort_now() -> float:
 	for amount: float in _comforts.values():
 		c += amount
 	return clampf(c, -1.0, 1.0)
+
+
+## What the weather takes: the rain on a player with no roof over them, and a
+## thunderstorm (less of it under one).
+func _weather_comfort() -> float:
+	var enviro := get_node_or_null(enviro_path) if is_inside_tree() else null
+	if enviro == null or not enviro.has_method(&"rain_now"):
+		return 0.0
+	var storm := float(enviro.call(&"storm_now"))
+	if _cover:
+		return comfort_storm_cover * storm
+	return comfort_rained_on * float(enviro.call(&"rain_now")) + comfort_storm_open * storm
 
 
 func _mind(delta: float, running: bool) -> void:
@@ -278,6 +307,8 @@ func _mind(delta: float, running: bool) -> void:
 		var q := PhysicsRayQueryParameters3D.create(from, from + Vector3(0, 9.0, 0))
 		q.exclude = [_explorer.get_rid()]
 		_cover = not _explorer.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+		var flora := get_node_or_null(flora_path)
+		wooded = float(flora.call(&"wooded_at", _explorer.global_position)) if flora != null and flora.has_method(&"wooded_at") else 1.0
 	comfort = _comfort_now()
 	if comfort < 0.0:
 		psychosis = minf(psychosis - comfort * 100.0 / maxf(minutes_to_break * 60.0, 1.0) * delta, 100.0)

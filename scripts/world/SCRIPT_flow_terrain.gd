@@ -389,9 +389,15 @@ func _place_causeway() -> void:
 			_cw_out = sh.y
 
 
-## The causeway's two ends (on the islet, on the outer shore) in world metres.
+## How far past the water's edge the cobbled way runs on at each end, metres:
+## over the beach, through the dunes and INTO THE WOOD (the user: "make sure
+## that land bridge to center island doesnt stop at beaches and extends into the
+## forest on each side").
+const WAY_INLAND := 48.0
+
+## The cobbled way's two ends (on the islet, on the outer shore) in world metres.
 func causeway_ends() -> PackedVector2Array:
-	return PackedVector2Array([_lag_c + _cw_dir * (_cw_in - 6.0), _lag_c + _cw_dir * (_cw_out + 6.0)])
+	return PackedVector2Array([_lag_c + _cw_dir * (_cw_in - WAY_INLAND), _lag_c + _cw_dir * (_cw_out + WAY_INLAND)])
 
 
 ## How much of the causeway stands at a point: 1 on its top, falling to 0 down its banks.

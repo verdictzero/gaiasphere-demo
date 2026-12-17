@@ -29,6 +29,7 @@ const ITEMS := {
 	"berry": {"name": "Berries", "icon": "res://assets/ui/item_berry.png"},
 	"beef": {"name": "Raw Beef", "icon": "res://assets/ui/item_beef.png"},
 	"steak": {"name": "Cooked Beef", "icon": "res://assets/ui/item_steak.png"},
+	"frame": {"name": "Truss Frame", "icon": "res://assets/ui/item_frame.png"},
 	"wall": {"name": "Plank Wall", "icon": "res://assets/ui/item_wall.png"},
 	"doorway": {"name": "Doorway and Door", "icon": "res://assets/ui/item_doorway.png"},
 	"floor": {"name": "Plank Floor", "icon": "res://assets/ui/item_floor.png"},
@@ -72,6 +73,7 @@ const ITEMS := {
 ## The crafting menu's tabs, in order; each recipe says which it is under ("tab").
 const TABS := ["BUILDING", "POWER", "WATER", "BELTS"]
 const RECIPES := [
+	{"makes": "frame", "tab": 0, "needs": {"log": 2}},
 	{"makes": "wall", "tab": 0, "needs": {"log": 4}},
 	{"makes": "doorway", "tab": 0, "needs": {"log": 6}},
 	{"makes": "floor", "tab": 0, "needs": {"log": 3}},

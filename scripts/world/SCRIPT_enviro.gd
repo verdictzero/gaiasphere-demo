@@ -159,6 +159,16 @@ func _ready() -> void:
 
 # ------------------------------------------------------------------ the API
 
+## How hard it is raining now, 0 (dry) to 1 (a storm's rain); and how much of a
+## THUNDERSTORM it is, 0 to 1 (by its lightning).
+func rain_now() -> float:
+	return clampf(float(_now.get("rain", 0.0)), 0.0, 1.0)
+
+
+func storm_now() -> float:
+	return clampf(float(_now.get("bolts", 0.0)) / 7.0, 0.0, 1.0)
+
+
 func set_weather(to: String, seconds := 12.0) -> void:
 	if not WEATHERS.has(to):
 		push_warning("enviro: no weather called '%s'" % to)

@@ -94,7 +94,7 @@ func _ready() -> void:
 	add_child(_view)
 	if not InputMap.has_action(&"wv_console"):
 		InputMap.add_action(&"wv_console")
-	say("CONSOLE.  help  lists the commands.  `  or  F10  shuts it.")
+	say("CONSOLE.  help  lists the commands.  ~  shuts it.")
 
 
 func _exit_tree() -> void:
@@ -254,7 +254,8 @@ func _input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key == null:
 		return
-	var toggles := key.physical_keycode == KEY_QUOTELEFT or key.keycode == KEY_F10
+	# (THE ~ KEY, wherever a keyboard has it; F10 is the graphics menu's.)
+	var toggles := key.physical_keycode == KEY_QUOTELEFT or key.keycode == KEY_QUOTELEFT or key.keycode == KEY_ASCIITILDE
 	if not open:
 		if toggles and key.pressed and not key.echo:
 			set_open(true)
