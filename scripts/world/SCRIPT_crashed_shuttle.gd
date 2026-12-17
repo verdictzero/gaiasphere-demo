@@ -417,35 +417,43 @@ func _dust(field: IslandField, at: Vector2, back: Vector2) -> void:
 		along += seg
 
 
-## THE CARGO BOX IT DROPPED COMING DOWN (SCRIPT_cargo_box.gd): in the gouge,
-## back up it from the wreck, on the first dry ground well clear of the water
-## and a little further, lying askew.
+## THE CARGO BOX IT DROPPED COMING DOWN (SCRIPT_cargo_box.gd): UNDER THE WATER,
+## JUST BEHIND THE WRECK (the user: "put the starter crate underwater just
+## behind the shuttle"). On the bed of the gouge a few metres back from the
+## hull's tail, at the nearest place deep enough that the whole box is under
+## (`BOX_UNDER` of water over its foot); if the bed is nowhere that deep so
+## near, at the deepest of it. Lying askew, its lamp blinking down there.
+const BOX_BEHIND := Vector2(3.0, 16.0)       ## how far back from the hull's tail it is looked for, metres
+const BOX_UNDER := 1.4
+
+
 func _drop_box(field: IslandField, at: Vector2, back: Vector2) -> void:
-	var along := 6.0
-	var dry := -1.0
-	while along < FlowTerrain.CRASH_GOUGE * 0.6:
-		var p := at + back * along
-		if field.height_at(p.x, p.y, -1e9) > _level + 1.0:
-			dry = along
+	var spot := at + back * (HULL_HALF_LENGTH + BOX_BEHIND.x)
+	var deepest := INF
+	var along := HULL_HALF_LENGTH + BOX_BEHIND.x
+	while along <= HULL_HALF_LENGTH + BOX_BEHIND.y:
+		# (On the gouge's floor, which wanders: the lowest ground across it there.)
+		var here := at + back * along
+		var low := INF
+		for step in range(-4, 5):
+			var q := at + back * along + Vector2(-back.y, back.x) * float(step)
+			var h := field.height_at(q.x, q.y, INF)
+			if h < low:
+				low = h
+				here = q
+		if low < deepest:
+			deepest = low
+			spot = here
+		if low < _level - BOX_UNDER:
 			break
-		along += 2.0
-	if dry < 0.0:
-		return
-	# (On the gouge's floor, which wanders: the lowest ground across it there.)
-	var spot := at + back * (dry + 7.0)
-	var lowest := INF
-	for step in range(-8, 9):
-		var q := at + back * (dry + 7.0) + Vector2(-back.y, back.x) * float(step)
-		var h := field.height_at(q.x, q.y, INF)
-		if h < lowest:
-			lowest = h
-			spot = q
+		along += 1.0
 	var box := CargoBox.new()
 	box.name = "CargoBox"
 	box.place = Vector3(spot.x, field.height_at(spot.x, spot.y, _level) - 0.1, spot.y)
 	box.yaw = atan2(back.x, back.y) + 0.6
 	get_parent().add_child.call_deferred(box)
-	print("[shuttle] its cargo box lies %.0f m back up the gouge, at %s" % [dry + 7.0, box.place])
+	print("[shuttle] its cargo box lies %.0f m behind the wreck, %.1f m of water over its foot, at %s" % [
+			(spot - at).length(), _level - box.place.y, box.place])
 
 
 func _bubbles() -> void:
