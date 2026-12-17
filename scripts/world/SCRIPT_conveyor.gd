@@ -10,7 +10,7 @@ extends Node3D
 #     conveyorBeltFrameExtrudeThis      a short slice of the belt's frame
 #     conveyorBeltSurfaceExtrudeThis    a short slice of the belt itself
 #     conveyorBeltSupportFrameSpaceTheseIntermittently
-#                                       a leg (an arch, 1.6 m), under the belt at intervals
+#                                       a leg (an arch, 1.6 m as made), under the belt at intervals
 #     conveyorBeltSupportFrameSpaceExtension(StackTheseUpAsNecessary)
 #                                       3.2 m more of leg, to go under that
 #     magicalObjectProducer             makes things, out of its one mouth
@@ -31,8 +31,8 @@ extends Node3D
 #
 # EVERY MOUTH THAT TAKES IS GREEN AND OPENS TOWARD THE MACHINE'S +X; EVERY ONE
 # THAT GIVES IS RED AND OPENS TOWARD ITS -X (the arrows on their sides say so).
-# Each machine stands on legs a metre longer than they need be: its floor is
-# the kit's y = 0, and the metre below goes into the ground, so on ground that
+# Each machine stands on legs a metre (as made) longer than they need be: its
+# floor is the kit's y = 0, and what is below goes into the ground, so on ground that
 # is not quite level no leg is left in the air.
 #
 # A BELT IS ITS SLICE'S OUTLINE, EXTRUDED. The two slices are read for their
@@ -71,6 +71,16 @@ extends Node3D
 #   with it; on a belt, takes the belt away.
 
 const KIT := "res://assets/conveyor/belt_kit.glb"
+## THE KIT IS USED SMALLER THAN IT WAS MADE (the user: "scale everything so a
+## single-high conveyor belt support plus the belt is half the height of the
+## player"). As made, a leg and the frame on it stand 1.9 m; the player is
+## 1.8 m (SCRIPT_explorer.gd's capsule); so everything of the kit is `SCALE`
+## of its made size, and a leg with its belt comes to 0.9 m. Every measure
+## below that is the kit's (BODIES, WIDE, MOUTHS, MOUTH_DEEP) is as made, and is
+## multiplied by SCALE where it is used.
+const PLAYER_TALL := 1.8
+const MADE_TALL := 1.9
+const SCALE := PLAYER_TALL * 0.5 / MADE_TALL
 const ITEM := "res://assets/conveyor/wolf_cola.glb"
 const BELT_SHADER := "res://shaders/SHADER_conveyor_belt.gdshader"
 
@@ -120,26 +130,26 @@ const MOUTHS := {
 ## The longest belt there can be, metres.
 @export var belt_most := 200.0
 ## Metres a second every belt runs at.
-@export var belt_speed := 2.5
+@export var belt_speed := 1.25
 ## The least distance between two things on a belt, centre to centre.
-@export var item_gap := 0.5
+@export var item_gap := 0.25
 ## How tall a thing stands on the belt, metres (the can is scaled to it).
-@export var item_height := 0.575
+@export var item_height := 0.27
 ## A leg under the belt every this many metres.
-@export var support_every := 4.0
+@export var support_every := 2.0
 ## No leg this close to either end of a belt (the ends are inside machines).
-@export var support_clear := 2.5
+@export var support_clear := 1.2
 ## How far a belt runs straight out of a mouth before it may turn.
-@export var port_lead := 2.5
+@export var port_lead := 1.2
 ## The radius a belt's corners are rounded to.
-@export var turn_radius := 2.5
+@export var turn_radius := 1.2
 ## What a producer makes a second, and the most a consumer takes (0: all of it).
 @export var producer_rate := 1.5
 @export var consumer_rate := 0.0
 ## How many slots a storage has (nine to a row of its screen), how far off it
 ## is opened from, and how long a refiner has each thing, seconds.
 @export var storage_slots := 9
-@export var storage_reach := 9.0
+@export var storage_reach := 6.0
 @export var refine_seconds := 2.0
 ## Stops everything where it is.
 @export var paused := false
@@ -273,6 +283,7 @@ func _setup() -> void:
 	var kit: Node = (load(KIT) as PackedScene).instantiate()
 	for mi: MeshInstance3D in kit.find_children("*", "MeshInstance3D", true, false):
 		_piece[String(mi.name)] = mi
+		mi.transform = Transform3D(Basis().scaled(Vector3.ONE * SCALE), Vector3.ZERO) * mi.transform
 	var frame := _find("conveyorBeltFrame")
 	var surface := _find("conveyorBeltSurface")
 	var support := _find("conveyorBeltSupportFrameSpaceTheseIntermittently")
@@ -363,9 +374,9 @@ func add_part(kind: StringName, xf: Transform3D) -> Part:
 	for box: Array in BODIES[kind]:
 		var shape := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
-		bs.size = box[0]
+		bs.size = (box[0] as Vector3) * SCALE
 		shape.shape = bs
-		shape.position = box[1]
+		shape.position = (box[1] as Vector3) * SCALE
 		solid.add_child(shape)
 	solid.set_meta(&"conveyor_part", true)
 	p.node = solid
@@ -380,7 +391,7 @@ func add_part(kind: StringName, xf: Transform3D) -> Part:
 	elif kind == CONSUMER:
 		p.rate = consumer_rate
 	for mouth: Array in MOUTHS[kind]:
-		_port(p, Vector3((mouth[0] as Vector2).x, _belt_top, (mouth[0] as Vector2).y), mouth[1], mouth[2])
+		_port(p, Vector3((mouth[0] as Vector2).x * SCALE, _belt_top, (mouth[0] as Vector2).y * SCALE), mouth[1], mouth[2])
 	parts.append(p)
 	return p
 
@@ -392,7 +403,7 @@ func part_model(kind: StringName) -> MeshInstance3D:
 	var body := piece.duplicate() as MeshInstance3D
 	# (Where the piece stood in the kit, and which way it was turned there, is
 	# the kit's layout and not the machine's: only its height off the floor is.)
-	body.transform = Transform3D(Basis(), Vector3(0, piece.position.y, 0))
+	body.transform = Transform3D(Basis().scaled(Vector3.ONE * SCALE), Vector3(0, piece.position.y, 0))
 	return body
 
 
@@ -789,7 +800,7 @@ func _belt_below(mine: Belt, at: Vector3) -> bool:
 		if b == mine:
 			continue
 		for p in b.pts:
-			if p.y < at.y - 0.5 and Vector2(p.x - at.x, p.z - at.z).length_squared() < 1.7 * 1.7:
+			if p.y < at.y - 0.5 * SCALE and Vector2(p.x - at.x, p.z - at.z).length_squared() < 1.7 * 1.7 * SCALE * SCALE:
 				return true
 	return false
 
@@ -1028,7 +1039,7 @@ func aim_part(kind: StringName, from: Vector3, dir: Vector3) -> Dictionary:
 	if on != null and (on.has_meta(&"conveyor_part") or on.has_meta(&"power_device")):
 		free = false
 	for p in parts:
-		if p.node.position.distance_to(at) < float(WIDE[kind]) + float(WIDE[p.kind]):
+		if p.node.position.distance_to(at) < (float(WIDE[kind]) + float(WIDE[p.kind])) * SCALE:
 			free = false
 	# Its way-in side (the mouth of a producer or a consumer) toward whoever sets it down.
 	var flat := Vector3(dir.x, 0, dir.z).normalized()
@@ -1041,7 +1052,7 @@ func aim_part(kind: StringName, from: Vector3, dir: Vector3) -> Dictionary:
 ## a machine other than `but`), or null.
 func port_at(from: Vector3, dir: Vector3, gives := -1, but: Part = null) -> Port:
 	var best: Port = null
-	var best_d := 1.6
+	var best_d := 1.1
 	dir = dir.normalized()
 	for p in parts:
 		if p == but:
@@ -1050,7 +1061,7 @@ func port_at(from: Vector3, dir: Vector3, gives := -1, but: Part = null) -> Port
 			if port.belt != null or (gives >= 0 and port.gives != (gives == 1)):
 				continue
 			# (The mouth's opening, not its back wall.)
-			var mouth := to_global(port.place() + port.heading() * MOUTH_DEEP)
+			var mouth := to_global(port.place() + port.heading() * MOUTH_DEEP * SCALE)
 			var t := (mouth - from).dot(dir)
 			if t < 0.0 or t > reach + 2.0:
 				continue
@@ -1121,7 +1132,7 @@ func set_down(kind: StringName, at: Transform3D) -> Part:
 	var p := add_part(kind, at)
 	for grower in [get_node_or_null(^"../Flora"), get_node_or_null(^"../BerryBushes"), get_node_or_null(^"../Understory")]:
 		if grower != null and grower.has_method(&"clear_ground"):
-			grower.call(&"clear_ground", global_transform * at, Vector2.ONE * (float(WIDE[kind]) + 1.0))
+			grower.call(&"clear_ground", global_transform * at, Vector2.ONE * (float(WIDE[kind]) * SCALE + 1.0))
 	return p
 
 
@@ -1220,7 +1231,7 @@ func remove_at(from: Vector3, dir: Vector3) -> bool:
 		# (A storage is taken up only empty, as a chest is.)
 		if p.kind == STORAGE and stored(p) > 0:
 			return false
-		var at := p.node.global_position + Vector3.UP * 1.6
+		var at := p.node.global_position + Vector3.UP * 1.6 * SCALE
 		for id: String in PART_ITEMS:
 			if PART_ITEMS[id] == p.kind and _bag != null:
 				_bag.add(id, 1)
@@ -1228,7 +1239,7 @@ func remove_at(from: Vector3, dir: Vector3) -> bool:
 		_puff(at)
 		return true
 	var best: Belt = null
-	var best_d := 1.1
+	var best_d := 0.7
 	var best_at := Vector3.ZERO
 	for b in belts:
 		for i in range(0, b.pts.size(), 2):

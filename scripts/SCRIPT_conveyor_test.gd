@@ -70,7 +70,7 @@ func _ready() -> void:
 	_cam.fov = 65.0
 	_cam.far = 600.0
 	add_child(_cam)
-	_cam.look_at_from_position(Vector3(-22, 24, 52), Vector3(30, 1.5, 0))
+	_cam.look_at_from_position(Vector3(-22, 24, 52) * Conveyor.SCALE, Vector3(30, 1.5, 0) * Conveyor.SCALE)
 	_yaw = _cam.rotation.y
 	_pitch = _cam.rotation.x
 	_cam.make_current()
@@ -91,31 +91,33 @@ func _ready() -> void:
 ## about here to send its cans off toward +x.
 func lay_out() -> void:
 	var c := conveyor
-	var top := 1.75
+	var k := Conveyor.SCALE
+	var top := 1.75 * k
 	var about := Basis(Vector3.UP, PI)
-	producer = c.add_part(Conveyor.PRODUCER, Transform3D(about, Vector3(0, 0, 0)))
-	splitter = c.add_part(Conveyor.SPLITTER, Transform3D(about, Vector3(30, 0, 14)))
-	taker_a = c.add_part(Conveyor.CONSUMER, Transform3D(about, Vector3(60, 0, 17.1)))
-	taker_b = c.add_part(Conveyor.CONSUMER, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(8, 0, 34)))
+	producer = c.add_part(Conveyor.PRODUCER, Transform3D(about, Vector3(0, 0, 0) * k))
+	splitter = c.add_part(Conveyor.SPLITTER, Transform3D(about, Vector3(30, 0, 14) * k))
+	taker_a = c.add_part(Conveyor.CONSUMER, Transform3D(about, Vector3(60, 0, 17.1) * k))
+	taker_b = c.add_part(Conveyor.CONSUMER, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(8, 0, 34) * k))
 	taker_b.rate = 0.4
 	c.add_belt(producer.outs[0], splitter.ins[0], PackedVector3Array([
-		Vector3(14, top, 0), Vector3(14, top, 14)]))
+		Vector3(14 * k, top, 0 * k), Vector3(14 * k, top, 14 * k)]))
 	c.add_belt(splitter.outs[0], taker_a.ins[0])
-	var high := top + 4.0
+	var high := top + 4.0 * k
 	c.add_belt(splitter.outs[1], taker_b.ins[0], PackedVector3Array([
-		Vector3(44, top, 10.9), Vector3(44, high, -12), Vector3(8, high, -12),
-		Vector3(8, high, 9), Vector3(8, top, 22)]))
+		Vector3(44 * k, top, 10.9 * k), Vector3(44 * k, high, -12 * k), Vector3(8 * k, high, -12 * k),
+		Vector3(8 * k, high, 9 * k), Vector3(8 * k, top, 22 * k)]))
 
 
 ## A second line, beside the first: a producer, a STORAGE, a REFINER and a
 ## consumer, one after another.
 func lay_out_stores() -> void:
 	var c := conveyor
+	var k := Conveyor.SCALE
 	var about := Basis(Vector3.UP, PI)
-	var maker := c.add_part(Conveyor.PRODUCER, Transform3D(about, Vector3(0, 0, -34)))
-	store = c.add_part(Conveyor.STORAGE, Transform3D(about, Vector3(24, 0, -34)))
-	refiner = c.add_part(Conveyor.REFINER, Transform3D(about, Vector3(58, 0, -34)))
-	var taker := c.add_part(Conveyor.CONSUMER, Transform3D(about, Vector3(80, 0, -34)))
+	var maker := c.add_part(Conveyor.PRODUCER, Transform3D(about, Vector3(0, 0, -34) * k))
+	store = c.add_part(Conveyor.STORAGE, Transform3D(about, Vector3(24, 0, -34) * k))
+	refiner = c.add_part(Conveyor.REFINER, Transform3D(about, Vector3(58, 0, -34) * k))
+	var taker := c.add_part(Conveyor.CONSUMER, Transform3D(about, Vector3(80, 0, -34) * k))
 	c.add_belt(maker.outs[0], store.ins[0])
 	c.add_belt(store.outs[0], refiner.ins[0])
 	c.add_belt(refiner.outs[0], taker.ins[0])

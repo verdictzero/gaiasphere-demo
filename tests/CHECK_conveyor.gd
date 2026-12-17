@@ -62,10 +62,10 @@ func _process(_d: float) -> bool:
 	var frame: Conveyor.Outline = c.get(&"_frame")
 	var surface: Conveyor.Outline = c.get(&"_surface")
 	_ok("outlines: frame %d edges, belt %d, frame's underside %.2f" % [frame.pos.size() / 2, surface.pos.size() / 2, frame.low],
-			frame.pos.size() / 2 >= 20 and surface.pos.size() / 2 == 4 and absf(frame.low + 0.15) < 0.01)
+			frame.pos.size() / 2 >= 20 and surface.pos.size() / 2 == 4 and absf(frame.low + 0.15 * Conveyor.SCALE) < 0.01)
 	var meshed := c.belts.size() == 3
 	for belt in c.belts:
-		meshed = meshed and belt.node.mesh.get_surface_count() == 2 and belt.length > 10.0
+		meshed = meshed and belt.node.mesh.get_surface_count() == 2 and belt.length > 10.0 * Conveyor.SCALE
 	_ok("3 belts, each a frame and a surface (%.1f, %.1f, %.1f m)" % [c.belts[0].length, c.belts[1].length, c.belts[2].length], meshed)
 	var legs_at: Array = c.stood()[0]
 	var want := 0
@@ -74,7 +74,8 @@ func _process(_d: float) -> bool:
 	var under := 0
 	for leg: Transform3D in legs_at:
 		var at := leg.origin
-		if absf(at.x - 8.0) < 1.5 and absf(at.z) < 1.5:
+		# (Of the raised belt's: the lower one's own legs stand there too.)
+		if at.y > 1.0 * Conveyor.SCALE and absf(at.x - 8.0 * Conveyor.SCALE) < 1.5 * Conveyor.SCALE and absf(at.z) < 1.5 * Conveyor.SCALE:
 			under += 1
 	_ok("legs: %d stand (%d places, the rest over the lower belt), %d under the bridge" % [legs_at.size(), want, under],
 			legs_at.size() > 20 and legs_at.size() <= want and under == 0)

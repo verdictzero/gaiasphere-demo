@@ -15,7 +15,7 @@ var _views := [
 	[Vector3(35, 70, 40), Vector3(35, 0, 0), "conveyor_above"],
 	[Vector3(22, 6, -6), Vector3(8, 4, 0), "conveyor_bridge"],
 	[Vector3(22, 9, 30), Vector3(31, 2, 14), "conveyor_splitter"],
-	[Vector3(12, 5, 9), Vector3(1, 2.0, 0), "conveyor_producer"],
+	[Vector3(16, 4, 12), Vector3(6, 1.6, 0), "conveyor_producer"],
 	[Vector3(-4, 6, 20), Vector3(8, 2.0, 32), "conveyor_backed_up"],
 	[Vector3(58, 8, -2), Vector3(44, 4, -6), "conveyor_ramp"],
 	[Vector3(26, 5, -22), Vector3(8, 3.5, -12), "conveyor_legs"],
@@ -39,6 +39,18 @@ func _process(_d: float) -> bool:
 		var c: Conveyor = _yard.get(&"conveyor")
 		for i in 60 * 150:
 			c.advance(1.0 / 60.0)
+		# (Someone the player's size, 1.8 m, standing by the first belt and by the storage.)
+		for at: Vector3 in [Vector3(9, 0, 3), Vector3(20, 0, -29)]:
+			var who := MeshInstance3D.new()
+			var body := CapsuleMesh.new()
+			body.radius = 0.35
+			body.height = Conveyor.PLAYER_TALL
+			var paint := StandardMaterial3D.new()
+			paint.albedo_color = Color(1.0, 0.85, 0.1)
+			body.material = paint
+			who.mesh = body
+			who.position = at * Conveyor.SCALE + Vector3(0, Conveyor.PLAYER_TALL * 0.5, 0)
+			_yard.add_child(who)
 		print("conveyor: made %d, riding %d, A %d, B %d" % [c.made, c.riding(), (_yard.get(&"taker_a") as Conveyor.Part).count, (_yard.get(&"taker_b") as Conveyor.Part).count])
 	if _f < 4:
 		return false
@@ -47,7 +59,7 @@ func _process(_d: float) -> bool:
 		quit()
 		return true
 	if (_f - 4) % 4 == 0:
-		_cam.look_at_from_position(_views[i][0], _views[i][1])
+		_cam.look_at_from_position((_views[i][0] as Vector3) * Conveyor.SCALE, (_views[i][1] as Vector3) * Conveyor.SCALE)
 	if (_f - 4) % 4 == 3:
 		root.get_texture().get_image().save_png(_out + _views[i][2] + ".png")
 	return false

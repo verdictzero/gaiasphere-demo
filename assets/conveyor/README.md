@@ -23,6 +23,8 @@ Nine pieces, found by their names. As handed over
 | `storage_device` | a chest on the line: in at +X, put away in its `storage_slots` slots until full, then passed on out at -X; opened by hand like a chest |
 | `gazebonium_refiner` | in at +X, each kept `refine_seconds`, out at -X |
 
+Everything of the kit is used at `Conveyor.SCALE` (about 0.47) of its made size, so that a leg with the belt on it stands 0.9 m: half the player. The measures here are as made.
+
 Green mouths take and open toward +X; red mouths give and open toward -X. The
 belt runs along the kit's X, 2 m wide, its top 1.75 m off the floor (y = 0).
 Each machine's legs go a metre below that floor, into the ground. A slice may

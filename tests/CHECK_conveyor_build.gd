@@ -102,15 +102,15 @@ func _process(_d: float) -> bool:
 			_wait = 3
 		6:
 			_check("the belt in hand, no mouth looked at: \"%s\"" % _hint(), _hint().begins_with("LOOK AT"))
-			_use(Vector3(0, 3, 6), Vector3(8.0, 1.75, 0))
+			_use(Vector3(0, 3, 6), Vector3(12.0 - 4.0 * Conveyor.SCALE, 1.75 * Conveyor.SCALE, 0))
 		7:
 			_check("the producer's mouth used: a belt begun", _c.get(&"_from") == _c.parts[0].outs[0])
 			_use(Vector3(0, 3, 6), Vector3(0, 0, 3))
 		8:
 			var pins: PackedVector3Array = _c.get(&"_pins")
-			_check("the ground used: pinned there, at the belt's height (\"%s\")" % _hint(), pins.size() == 1 and absf(pins[0].y - 1.75) < 0.01
+			_check("the ground used: pinned there, at the belt's height (\"%s\")" % _hint(), pins.size() == 1 and absf(pins[0].y - 1.75 * Conveyor.SCALE) < 0.01
 					and (_c.get(&"_preview") as MeshInstance3D).visible and _c.belts.is_empty())
-			_use(Vector3(0, 3, 6), Vector3(-9.67, 1.75, 0))
+			_use(Vector3(0, 3, 6), Vector3(-12.0 + 2.333 * Conveyor.SCALE, 1.75 * Conveyor.SCALE, 0))
 		9:
 			var ok := _c.belts.size() == 1 and _c.get(&"_from") == null and _bag.count_of("conv_belt") == 1
 			_check("the consumer's mouth used: the belt is there (%.1f m), and still in the bag" % (_c.belts[0].length if ok else 0.0),
@@ -133,17 +133,17 @@ func _process(_d: float) -> bool:
 			_wait = 4
 		11:
 			var eye := Vector3(0, 3, 8)
-			_check("remove: the belt", _c.remove_at(eye, Vector3(0, 1.75, 3) - eye) and _c.belts.is_empty() and _c.parts.size() == 2)
-			_check("remove: the producer, back in the bag", _c.remove_at(eye, Vector3(11, 1.5, 0) - eye) and _c.parts.size() == 1
+			_check("remove: the belt", _c.remove_at(eye, Vector3(0, 1.75 * Conveyor.SCALE, 3) - eye) and _c.belts.is_empty() and _c.parts.size() == 2)
+			_check("remove: the producer, back in the bag", _c.remove_at(eye, Vector3(11.5, 0.9, 0) - eye) and _c.parts.size() == 1
 					and _c.parts[0].kind == Conveyor.CONSUMER and _bag.count_of("conv_producer") == 1)
-			_check("nothing more there to remove", not _c.remove_at(eye, Vector3(11, 1.5, 0) - eye))
+			_check("nothing more there to remove", not _c.remove_at(eye, Vector3(11.5, 0.9, 0) - eye))
 			_wait = 4
 		12:
 			# A STORAGE, OPENED: nothing of the conveyor's in hand, looked at, used.
 			var store := _c.add_part(Conveyor.STORAGE, Transform3D(Basis(), Vector3(0, 0, -20)))
 			_c.store(store, Conveyor.CAN_ITEM, 70)
-			var eye := Vector3(0, 3, -10)
-			var to := Vector3(0, 2.5, -20) - eye
+			var eye := Vector3(0, 2, -15)
+			var to := Vector3(0, 1.2, -20) - eye
 			_hold("conv_belt")
 			_check("a storage: not opened with the belt in hand", not _c.can_use(eye, to))
 			for i in _bag.slots.size():
@@ -161,8 +161,8 @@ func _process(_d: float) -> bool:
 			_bag.call(&"set_open", false)
 			store.slots[0] = null
 			store.slots[1] = null
-			var eye := Vector3(0, 3, -10)
-			_check("  emptied, it is taken up, back into the bag", _c.remove_at(eye, Vector3(0, 2.5, -20) - eye) and not _c.parts.has(store) and _bag.count_of("conv_storage") == 2)
+			var eye := Vector3(0, 2, -15)
+			_check("  emptied, it is taken up, back into the bag", _c.remove_at(eye, Vector3(0, 1.2, -20) - eye) and not _c.parts.has(store) and _bag.count_of("conv_storage") == 2)
 			_wait = 3
 		14:
 			print("conveyor build: %s" % ("all fine" if _fails == 0 else "%d FAILED" % _fails))

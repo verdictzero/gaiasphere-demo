@@ -36,7 +36,10 @@ func _process(_d: float) -> bool:
 	var c := _c
 	for kind: StringName in Conveyor.PIECE_OF:
 		var model := c.part_model(kind)
-		var box: AABB = model.transform * model.mesh.get_aabb()
+		# (Measured as the kit was made: the model is `Conveyor.SCALE` of that.)
+		var k := Conveyor.SCALE
+		var shown: AABB = model.transform * model.mesh.get_aabb()
+		var box := AABB(shown.position / k, shown.size / k)
 		var fine := absf(box.position.y + 1.0) < 0.01
 		var says := ""
 		for mouth: Array in Conveyor.MOUTHS[kind]:
@@ -53,8 +56,15 @@ func _process(_d: float) -> bool:
 		_check("%s: legs a metre under its floor, mouths at its ends, its body the model's size" % kind, fine, "(%s )" % says)
 		model.free()
 	var about := Basis(Vector3.UP, PI)
+	var s := Conveyor.SCALE
+	# THE SIZE OF IT: a leg and the belt on it, half as tall as the player.
+	var slice := c.belt_model(1.0)
+	var belt_box := slice.mesh.get_aabb()
+	_check("a leg with its belt on it stands half the player's height", absf(belt_box.end.y - 0.9) < 0.01 and absf(float(c.get(&"_support_tall")) + belt_box.size.y - 0.9) < 0.01,
+			"(the frame's top %.3f m up, the leg %.3f m and the frame %.3f; the player %.1f)" % [belt_box.end.y, float(c.get(&"_support_tall")), belt_box.size.y, Conveyor.PLAYER_TALL])
+	slice.free()
 	var maker := c.add_part(Conveyor.PRODUCER, Transform3D(about, Vector3.ZERO))
-	var taker := c.add_part(Conveyor.CONSUMER, Transform3D(about, Vector3(40, 0, 0)))
+	var taker := c.add_part(Conveyor.CONSUMER, Transform3D(about, Vector3(40, 0, 0) * s))
 	c.add_belt(maker.outs[0], taker.ins[0])
 	var stand := c.supports()
 	_check("a low belt: legs, and no extensions (the leg reaches)", stand.x >= 6 and stand.y == 0, "(%d legs, %d extensions)" % [stand.x, stand.y])
@@ -62,13 +72,13 @@ func _process(_d: float) -> bool:
 	var legs: Array = c.stood()[0]
 	var whole := true
 	for xf: Transform3D in legs:
-		whole = whole and xf.basis.get_scale().is_equal_approx(Vector3.ONE)
+		whole = whole and xf.basis.get_scale().is_equal_approx(Vector3.ONE * s)
 	_check("  at their own size", whole)
 	c.clear()
 	maker = c.add_part(Conveyor.PRODUCER, Transform3D(about, Vector3.ZERO))
-	taker = c.add_part(Conveyor.CONSUMER, Transform3D(about, Vector3(90, 0, 0)))
-	var top := 1.75
-	c.add_belt(maker.outs[0], taker.ins[0], PackedVector3Array([Vector3(25, top + 6.4, 0), Vector3(65, top + 6.4, 0)]))
+	taker = c.add_part(Conveyor.CONSUMER, Transform3D(about, Vector3(90, 0, 0) * s))
+	var top := 1.75 * s
+	c.add_belt(maker.outs[0], taker.ins[0], PackedVector3Array([Vector3(25 * s, top + 6.4 * s, 0), Vector3(65 * s, top + 6.4 * s, 0)]))
 	stand = c.supports()
 	legs = c.stood()[0]
 	var more: Array = c.stood()[1]
@@ -76,30 +86,30 @@ func _process(_d: float) -> bool:
 	var highest := 0
 	var by_leg := {}
 	for xf: Transform3D in more:
-		whole = whole and xf.basis.get_scale().is_equal_approx(Vector3.ONE)
+		whole = whole and xf.basis.get_scale().is_equal_approx(Vector3.ONE * s)
 		var key := "%.2f %.2f" % [xf.origin.x, xf.origin.z]
 		by_leg[key] = int(by_leg.get(key, 0)) + 1
 		highest = maxi(highest, by_leg[key])
 	var joined := true
 	for xf: Transform3D in legs:
-		whole = whole and xf.basis.get_scale().is_equal_approx(Vector3.ONE)
+		whole = whole and xf.basis.get_scale().is_equal_approx(Vector3.ONE * s)
 		var foot := (xf * (c.get(&"_support_xf") as Transform3D).affine_inverse()).origin.y
-		if foot > 3.0:
+		if foot > 3.0 * s:
 			var met := false
 			for under: Transform3D in more:
 				var e := under * (c.get(&"_ext_xf") as Transform3D).affine_inverse()
 				if Vector2(e.origin.x - xf.origin.x, e.origin.z - xf.origin.z).length() < 0.05 and absf(e.origin.y - foot) < 0.01:
 					met = true
 			joined = joined and met
-	_check("a belt 6.4 m higher: two extensions under each leg of the raised run, none stretched", highest == 2 and whole and stand.y > 10,
+	_check("a belt two extensions higher: two extensions under each leg of the raised run, none stretched", highest == 2 and whole and stand.y > 10,
 			"(%d legs, %d extensions, at most %d to a leg)" % [stand.x, stand.y, highest])
 	_check("  each extension's top at the foot of what stands on it", joined)
 	# A STORAGE: puts away what comes until it is full, and then passes it on.
 	c.clear()
 	c.storage_slots = 2
 	maker = c.add_part(Conveyor.PRODUCER, Transform3D(about, Vector3.ZERO))
-	var store := c.add_part(Conveyor.STORAGE, Transform3D(about, Vector3(24, 0, 0)))
-	taker = c.add_part(Conveyor.CONSUMER, Transform3D(about, Vector3(48, 0, 0)))
+	var store := c.add_part(Conveyor.STORAGE, Transform3D(about, Vector3(24, 0, 0) * s))
+	taker = c.add_part(Conveyor.CONSUMER, Transform3D(about, Vector3(48, 0, 0) * s))
 	c.add_belt(maker.outs[0], store.ins[0])
 	c.add_belt(store.outs[0], taker.ins[0])
 	var room := 2 * Inventory.STACK
@@ -130,8 +140,8 @@ func _process(_d: float) -> bool:
 	c.storage_slots = 9
 	c.clear()
 	maker = c.add_part(Conveyor.PRODUCER, Transform3D(about, Vector3.ZERO))
-	var refiner := c.add_part(Conveyor.REFINER, Transform3D(about, Vector3(24, 0, 0)))
-	taker = c.add_part(Conveyor.CONSUMER, Transform3D(about, Vector3(48, 0, 0)))
+	var refiner := c.add_part(Conveyor.REFINER, Transform3D(about, Vector3(24, 0, 0) * s))
+	taker = c.add_part(Conveyor.CONSUMER, Transform3D(about, Vector3(48, 0, 0) * s))
 	c.add_belt(maker.outs[0], refiner.ins[0])
 	c.add_belt(refiner.outs[0], taker.ins[0])
 	_run(60.0)
