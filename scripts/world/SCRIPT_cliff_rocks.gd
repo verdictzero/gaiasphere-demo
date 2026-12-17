@@ -129,6 +129,10 @@ var _cells := {}           # Vector2i (CELL metres) -> [indices into _rocks], fo
 var _laid := false
 
 
+var _solid_task := -1
+var _solid_made: StaticBody3D
+
+
 func _ready() -> void:
 	var world := get_node_or_null(world_path)
 	_explorer = get_node_or_null(explorer_path) as Node3D
@@ -224,6 +228,10 @@ func _frame_job(_delta: float) -> void:
 		_laid = true
 		_write_cache(_rocks)
 		_build()
+	if _solid_task >= 0 and WorkerThreadPool.is_task_completed(_solid_task):
+		WorkerThreadPool.wait_for_task_completion(_solid_task)
+		_solid_task = -1
+		_take_solid()
 	if _rocks.is_empty() or _explorer == null:
 		return
 	# (Round the truck when it is being driven: the driver's own body is left
@@ -736,45 +744,72 @@ func set_view(key: String, value: Variant) -> void:
 
 
 ## The shards round `here` made solid: a hull each, out to `solid_reach`.
+## THE BODY IS MADE ON A WORKER, hulls and all, and only put into the world
+## here (the old one dropped as it goes in). Made in the frame, along a rock
+## wall, it was a 72 ms stop every few seconds at a truck's speed
+## (tests/CHECK_hitches.gd).
 func _make_solid(here: Vector3) -> void:
+	if _solid_task >= 0:
+		return
 	_solid_at = here
-	# (A NEW body, filled before it goes into the world and the old one dropped
-	# after: shapes put one at a time on a body already in the world cost a
-	# pass over it each, which was a 75 ms frame along a rock wall.)
-	var old := _solid
-	_solid = StaticBody3D.new()
-	_solid.name = "Solid"
 	var near := PackedInt32Array()
 	var c0 := Vector2i(int(floor((here.x - solid_reach) / CELL)), int(floor((here.z - solid_reach) / CELL)))
 	var c1 := Vector2i(int(floor((here.x + solid_reach) / CELL)), int(floor((here.z + solid_reach) / CELL)))
 	for cz in range(c0.y, c1.y + 1):
 		for cx in range(c0.x, c1.x + 1):
 			near.append_array(_cells.get(Vector2i(cx, cz), PackedInt32Array()))
+	# (The hull of each kind of shard, once, here: a mesh is not to be read on a worker.)
+	for k in _meshes.size():
+		if not _hulls.has(k):
+			var chain: Array = _meshes[k]
+			_hulls[k] = ((chain[mini(2, chain.size() - 1)] as ArrayMesh).create_convex_shape(true, true) as ConvexPolygonShape3D).points
+	if not TerrainBake.meshes_on_workers():
+		_solid_made = _solid_body(here, near)
+		_take_solid()
+		return
+	_solid_task = WorkerThreadPool.add_task(func() -> void: _solid_made = _solid_body(here, near), false, "cliff hulls")
+
+
+## (On a worker.) A body, not in the world, holding the hulls of the rocks in `near` within reach of `here`.
+func _solid_body(here: Vector3, near: PackedInt32Array) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = "Solid"
 	for index in near:
 		var rock: Array = _rocks[index]
 		var t: Transform3D = rock[1]
 		if Vector2(t.origin.x - here.x, t.origin.z - here.z).length() > solid_reach:
 			continue
-		var k := int(rock[0])
-		if not _hulls.has(k):
-			var chain: Array = _meshes[k]
-			_hulls[k] = ((chain[mini(2, chain.size() - 1)] as ArrayMesh).create_convex_shape(true, true) as ConvexPolygonShape3D).points
 		# (Its scale put into the hull's points: a shape is not to be scaled unevenly.)
 		var scale := t.basis.get_scale()
 		var pts := PackedVector3Array()
-		for q: Vector3 in _hulls[k]:
+		for q: Vector3 in _hulls[int(rock[0])]:
 			pts.append(q * scale)
 		var hull := ConvexPolygonShape3D.new()
 		hull.points = pts
 		var cs := CollisionShape3D.new()
 		cs.shape = hull
 		cs.transform = Transform3D(t.basis.orthonormalized(), t.origin)
-		_solid.add_child(cs)
+		body.add_child(cs)
+	return body
+
+
+func _take_solid() -> void:
+	if _solid != null:
+		_solid.queue_free()
+	_solid = _solid_made
+	_solid_made = null
 	add_child(_solid)
-	if old != null:
-		old.queue_free()
 	if OS.has_environment("CLIFF_SOLID_SAYS"):
-		print("[cliffs] solid round %s: %d rocks in the cells near, %d bodies" % [here.round(), near.size(), _solid.get_child_count()])
+		print("[cliffs] solid round %s: %d bodies" % [_solid_at.round(), _solid.get_child_count()])
+
+
+func _exit_tree() -> void:
+	if _solid_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_solid_task)
+		_solid_task = -1
+	if _solid_made != null:
+		_solid_made.free()
+		_solid_made = null
 
 
 ## FIRST TIMES (SCRIPT_prewarm.gd): one shard drawn behind the loading screen, so
