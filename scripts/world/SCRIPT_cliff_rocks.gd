@@ -763,7 +763,7 @@ func _make_solid(here: Vector3) -> void:
 		if not _hulls.has(k):
 			var chain: Array = _meshes[k]
 			_hulls[k] = ((chain[mini(2, chain.size() - 1)] as ArrayMesh).create_convex_shape(true, true) as ConvexPolygonShape3D).points
-	_solid_task = WorkerThreadPool.add_task(func() -> void: _solid_made = _solid_body(here, near), false, "cliff hulls")
+	_solid_task = WorkerThreadPool.add_task(func() -> void: _solid_made = _solid_body(here, near), true, "cliff hulls")   # (ahead of the streaming: you can walk into these)
 
 
 ## (On a worker.) A body, not in the world, holding the hulls of the rocks in `near` within reach of `here`.

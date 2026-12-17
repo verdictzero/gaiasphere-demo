@@ -73,10 +73,11 @@ var post := Vector3.ZERO
 var draws := Callable()
 var post_dry := false
 ## How tall it stands, how wide and how deep, metres. (Taller than the nine to
-## four to one it began as: the user, "taller".)
-@export var tall := 17.0
-@export var wide := 4.8
-@export var deep := 1.2
+## four to one it began as: the user, "taller". And then three times that every
+## way, 51 m: the user, "the watcher needs to 3x as big". Its cubes with it.)
+@export var tall := 51.0
+@export var wide := 14.4
+@export var deep := 3.6
 ## How many cubes its body is made of (a little over half as many on a phone).
 @export var cubes := 3200
 ## ITS SHAPE IS NEVER STILL (the user: "i need the watcher's geometry to be
@@ -88,7 +89,7 @@ var post_dry := false
 ## you. All of it is done on the card (SHADER_watcher_cubes.gdshaderinc): the
 ## script only says how many cubes there are.
 @export var changes := 28.0
-@export var block := Vector2(0.05, 0.3)
+@export var block := Vector2(0.15, 0.9)
 @export_range(0.0, 0.9) var gone := 0.3
 ## How far from the player it comes up (least, most), and how near it lets them.
 @export var stands_off := Vector2(45.0, 85.0)

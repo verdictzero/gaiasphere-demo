@@ -239,14 +239,14 @@ func _deal(rows: Array, here: Vector3, far: bool, counts: PackedInt32Array, dist
 			one[11] = at.z
 			one[12] = 1.0
 			if to_far:
-				(out[kind][count - 1] as PackedFloat32Array).append_array(one)
+				out[kind][count - 1].append_array(one)   # (not through a cast: that appends to a copy)
 			if away > near_reach:
 				continue
 			for level in count - 1:
 				var lo := dists[level - 1] * (1.0 - LOD_BAND) - REFILL if level > 0 else -1.0
 				var hi := dists[level] * (1.0 + LOD_BAND) + REFILL
 				if away >= lo and away <= hi:
-					(out[kind][level] as PackedFloat32Array).append_array(one)
+					out[kind][level].append_array(one)
 	_mutex.lock()
 	_dealt.append([far, out])
 	_mutex.unlock()

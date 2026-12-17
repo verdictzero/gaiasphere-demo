@@ -9,13 +9,23 @@ extends Node
 #
 # The island is divided into LANES `spacing` metres apart. Each night it goes
 # down one, from shore to shore, searching the ground either side with its
-# light; then up the next; and so on across the whole island, AND IT IS DONE BY
-# DAWN: its pace is worked out from the length of all the lanes and the length
-# of the night (`pace`, set by `begin`).
+# light; then up the next; and so on across the whole island.
 #
-# EACH NIGHT IT BEGINS AT ONE OF THE ISLAND'S FOUR EXTREMES, by chance: the
-# first lane or the last, at one end of it or the other. So some nights it is
-# on the player in a minute, and some nights not until near dawn.
+# IT IS SLOW, AND A ROUND IS MORE THAN A NIGHT'S WORK (the user: "slower, if it
+# doesnt finish its sweep of the island in one night, it continues where it
+# left off the next"). Its pace is that which would do every lane in `nights`
+# nights (`pace`, set by `begin`). At dawn it is gone where it stands, and at
+# dusk it is THERE AGAIN, on the same lane at the same place, and goes on. Only
+# when every lane has been gone down is the round over, and the night after
+# that a new one begins (`_nightfall`).
+#
+# A ROUND BEGINS AT ONE OF THE ISLAND'S FOUR EXTREMES, by chance: the first
+# lane or the last, at one end of it or the other. UNLESS THE ISLAND IS HOT
+# (the user: "as heat builds, it will begin to start its sweep not in a
+# predefined corner but closer to the heat a lane or two off"): the more heat
+# there is on the island (see ATTENTION), the likelier the round begins a lane
+# or two to one side of the hottest of it, at the end of that lane nearer the
+# heat, and works toward it (`heat_to_start`).
 #
 # IT IS NEVER IN THE WATER: where its place is over the mere or a river (or off
 # the island's edge) it is gone, and is there again when its place is on dry
@@ -40,10 +50,15 @@ extends Node
 ## that no ground between two lanes is left unlooked at.
 @export var spacing := 180.0
 @export var scan_reach := Vector2(15.0, 100.0)
-## The share of the night the whole round takes (the rest is to spare), and the
-## pace it goes at if there is no sky to ask how long a night is, metres a second.
+## The share of a night it has to work in (the rest is to spare), how many
+## nights a whole round takes, and the pace it goes at if there is no sky to ask
+## how long a night is, metres a second.
 @export_range(0.3, 1.0) var takes := 0.94
-@export var pace := 20.0
+@export_range(1.0, 6.0) var nights := 2.5
+@export var pace := 8.0
+## How much heat on the island makes it even odds that a round begins by the
+## hottest of it, not at an extreme.
+@export var heat_to_start := 10.0
 ## How far in from the island's rim it keeps, as a share of its radius.
 @export_range(0.0, 0.5) var keeps_in := 0.06
 
@@ -64,6 +79,9 @@ var _bands := 1
 var _ready_to_go := false
 var _tick := 0
 var _was_night := false
+## The lanes gone down in this round, and whether it is over (every lane has been).
+var _swept := {}
+var _round_over := true
 
 
 func _ready() -> void:
@@ -557,7 +575,9 @@ func saved() -> Dictionary:
 	var minds := []
 	for sq: Vector2i in concern:
 		minds.append([sq.x, sq.y, concern_of(sq), int(_known.get(sq, 0))])
-	return {"heat": out, "grudge": grudge, "works": stands, "concern": minds}
+	return {"heat": out, "grudge": grudge, "works": stands, "concern": minds,
+			"round": {"band": band, "front": front, "heading": heading, "across": across,
+				"swept": _swept.keys(), "over": _round_over}}
 
 
 func restore(data: Variant) -> void:
@@ -576,6 +596,17 @@ func restore(data: Variant) -> void:
 				concern[Vector2i(int(entry[0]), int(entry[1]))] = float(entry[2])
 				_known[Vector2i(int(entry[0]), int(entry[1]))] = int(entry[3])
 		grudge = float((data as Dictionary).get("grudge", 0.0))
+		# (Where it had got to on its round.)
+		var was: Variant = (data as Dictionary).get("round")
+		if was is Dictionary and _ready_to_go:
+			band = clampi(int(was.get("band", band)), 0, _bands - 1)
+			heading = 1.0 if float(was.get("heading", heading)) >= 0.0 else -1.0
+			across = 1 if int(was.get("across", across)) >= 0 else -1
+			front = clampf(float(was.get("front", front)), -_span(band), _span(band))
+			_round_over = bool(was.get("over", _round_over))
+			_swept.clear()
+			for b: Variant in was.get("swept", []):
+				_swept[int(b)] = true
 		for entry: Variant in (data as Dictionary).get("heat", []):
 			if entry is Array and (entry as Array).size() >= 3:
 				heat[Vector2i(int(entry[0]), int(entry[1]))] = float(entry[2])
@@ -602,24 +633,73 @@ func round_length() -> float:
 	return total
 
 
-## A NEW NIGHT'S ROUND: from one of the island's four extremes, by chance, at
-## the pace that finishes it by dawn.
+## NIGHT HAS COME. A round not finished goes on from where dawn stopped it; one
+## that is over, a new one begins.
+func _nightfall() -> void:
+	_poked.clear()
+	poking = null
+	_aside = Vector2.ZERO
+	if _round_over:
+		begin()
+	elif _swept.has(band):
+		# (Dawn found it going back over lanes it had done, from the island's
+		# edge: it is at the nearest lane not yet gone down, at an end of it.)
+		var best := -1
+		for b in _bands:
+			if not _swept.has(b) and (best < 0 or absi(b - band) < absi(best - band)):
+				best = b
+		if best >= 0:
+			across = 1 if best >= band else -1
+			band = best
+			front = -heading * _span(band)
+
+
+## The lane (of `_bands`) that lies nearest a place across the island.
+func lane_of(x: float) -> int:
+	return clampi(int(floor((x - _middle.x + spacing * float(_bands * maxi(count, 1)) * 0.5) / (spacing * float(maxi(count, 1))))), 0, _bands - 1)
+
+
+## A NEW ROUND: from one of the island's four extremes, by chance (or by the
+## player, with a grudge; or by the heat, with enough of it), at the pace
+## that does it all in `nights` nights.
 func begin() -> void:
 	if not _ready_to_go:
 		return
+	_swept.clear()
+	_round_over = false
 	var night := night_seconds()
 	if night > 0.0:
-		pace = round_length() / (night * takes)
+		pace = round_length() / (night * takes * maxf(nights, 0.1))
 	across = 1 if randf() < 0.5 else -1
 	heading = 1.0 if randf() < 0.5 else -1.0
 	# (A GRUDGE: the likelier, the more of it, that it begins at the extreme
 	# nearest the player.)
 	var explorer := get_node_or_null(explorer_path) as Node3D
-	if explorer != null and grudge > 0.0 and randf() < grudge / (grudge + maxf(grudge_to_even, 0.01)):
+	var by_player := explorer != null and grudge > 0.0 and randf() < grudge / (grudge + maxf(grudge_to_even, 0.01))
+	if by_player:
 		var me := field_of(explorer.global_position) - _middle
 		across = 1 if me.x < 0.0 else -1
 		heading = 1.0 if me.y < 0.0 else -1.0
 	band = 0 if across > 0 else _bands - 1
+	# (HEAT: the more of it on the island, the likelier it begins by the hottest
+	# of it instead: a lane or two to one side, at the end nearer the heat, and
+	# going toward it. A grudge comes first.)
+	var all := 0.0
+	var worst := 0.0
+	var where := Vector2.ZERO
+	for spot: Array in hot():
+		all += float(spot[1])
+		if float(spot[1]) > worst:
+			worst = float(spot[1])
+			where = spot[0]
+	if not by_player and all > 0.0 and randf() < all / (all + maxf(heat_to_start, 0.01)):
+		var lane := lane_of(where.x)
+		var off := (1 if randf() < 0.5 else 2) * (1 if randf() < 0.5 else -1)
+		if lane + off < 0 or lane + off >= _bands:
+			off = -off
+		band = clampi(lane + off, 0, _bands - 1)
+		across = 1 if lane >= band else -1
+		heading = -1.0 if where.y >= _middle.y else 1.0
 	front = -heading * _span(band)
 	_poked.clear()
 	poking = null
@@ -641,9 +721,15 @@ func tend(delta: float, night: bool, held := false) -> bool:
 
 ## On along its lane for `delta` seconds; and at the lane's end, onto the next.
 func advance(delta: float) -> void:
-	front += heading * pace * delta * lingering()
+	# (Back over lanes it has done this round, to get to those it has not: at a
+	# better pace, it is not searching them again.)
+	var again := 2.5 if _swept.has(band) and not _round_over else 1.0
+	front += heading * pace * delta * lingering() * again
 	if absf(front) > _span(band) and front * heading > 0.0:
-		# (The last lane done before dawn: back over them the other way.)
+		_swept[band] = true
+		if _swept.size() >= _bands:
+			_round_over = true
+		# (At the island's edge: back over them the other way.)
 		if band + across < 0 or band + across >= _bands:
 			across = -across
 		band = clampi(band + across, 0, _bands - 1)
@@ -684,7 +770,7 @@ func _frame_job(delta: float) -> void:
 	# (It goes on only while it is about: by day it waits.)
 	var night := not watchers.is_empty() and watchers[0].is_inside_tree() and bool(watchers[0].call(&"_night"))
 	if night and not _was_night:
-		begin()
+		_nightfall()
 	_was_night = night
 	if tend(delta, night, held):
 		pass

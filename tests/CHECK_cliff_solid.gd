@@ -9,6 +9,7 @@ extends SceneTree
 
 var _scene: Node
 var _step := -1
+var _waited := 0
 var _wait := 0
 var _picks: Array = []
 var _fails := 0
@@ -51,7 +52,13 @@ func _process(_d: float) -> bool:
 	if _step % 2 == 0:
 		ex.global_position = from
 		_wait = 30
-	else:
+	elif int(cliffs.get("_solid_task")) >= 0 or (cliffs._solid_at as Vector3).distance_to(from) > 12.0:
+		# (The hulls are made on a worker: not yet.)
+		_waited += 1
+		if _waited < 600:
+			return false
+	if _step % 2 == 1:
+		_waited = 0
 		print("solid: the explorer is at %s (put at %s), the rocks' solid_at %s" % [ex.global_position.round(), from.round(), (cliffs._solid_at as Vector3).round()])
 		var hit := ex.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, mid))
 		var what := "NOTHING" if hit.is_empty() else String((hit["collider"] as Node).get_path())
