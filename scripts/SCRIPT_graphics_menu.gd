@@ -31,6 +31,9 @@ const ROWS := [
 		"960 x 540,1280 x 720,1366 x 768,1600 x 900,1920 x 1080,2560 x 1440,3840 x 2160"],
 	["view_height", "Viewport resolution", "step", 0.0, 7.0, 1.0, "NATIVE,360p,540p,720p,900p,1080p,1440p,2160p"],
 	["render_scale", "Rendering scale", "slide", 0.25, 1.5, 0.05, "%"],
+	# (The view drawn small is stretched soft: this puts its edges back, and its
+	# textures are read a little finer. Nothing at 0. `SHADER_sharpen.gdshader`.)
+	["upscale_sharpen", "Upscale sharpening", "slide", 0.0, 1.0, 0.05, "%"],
 	["msaa", "Anti-aliasing (MSAA)", "step", 0.0, 2.0, 1.0, "OFF,2X,4X"],
 	["fxaa", "Anti-aliasing (FXAA)", "tick"],
 	["vsync", "V-sync", "tick"],
@@ -105,6 +108,7 @@ const PRESET_TABLE := {
 	# of a few years ago at 60, and the top two spend on distance.
 	"DESKTOP": {
 		"render_scale": [0.6, 0.75, 0.9, 1.0, 1.0, 1.0],
+		"upscale_sharpen": [0.5, 0.4, 0.25, 0.0, 0.0, 0.0],
 		"msaa": [0.0, 0.0, 0.0, 1.0, 2.0, 2.0],
 		"fxaa": [true, true, true, false, false, false],
 		"veg_distance": [0.5, 0.7, 0.9, 1.15, 1.5, 2.0],
@@ -154,6 +158,8 @@ const PRESET_TABLE := {
 	# year's best and for tablets with the graphics to match.
 	"MOBILE": {
 		"render_scale": [0.45, 0.55, 0.65, 0.75, 0.85, 1.0],
+		# (Five readings a pixel of the screen: not at VERY LOW, which has none to spare.)
+		"upscale_sharpen": [0.0, 0.5, 0.5, 0.4, 0.3, 0.0],
 		"msaa": [0.0, 0.0, 0.0, 0.0, 0.0, 1.0],
 		"fxaa": [false, false, true, true, true, true],
 		"veg_distance": [0.5, 0.6, 0.8, 1.0, 1.2, 1.5],
@@ -200,7 +206,7 @@ const PRESET_TABLE := {
 const MOBILE_DEFAULT := 3
 ## The settings file's version. A phone's file from before the presets were
 ## re-tuned (no version, or a lower one) is set aside for the new default.
-const FILE_VERSION := 4
+const FILE_VERSION := 5
 
 
 ## What level `level` of `kind` sets: key -> value.
@@ -234,6 +240,7 @@ var _enviro: Node
 var _world: Node
 var _terrain_lods := PackedFloat32Array()
 var _view: Control
+var _sharp: ColorRect
 var _font: Font
 var _drag := -1
 var _was_captured := false
@@ -258,7 +265,7 @@ func _ready() -> void:
 	if _world != null:
 		_terrain_lods = (_world.get("lod_distances") as PackedFloat32Array).duplicate()
 	_defaults = {"veg_distance": 1.0, "lod_distance": 1.0, "impostor_distance": 1.0, "grass_distance": 1.0,
-		"grass_density": 1.0, "grass_far": 0.22, "grass_thick": 0.25, "terrain_detail": 1.0, "shadow_distance": 220.0, "render_scale": 1.0,
+		"grass_density": 1.0, "grass_far": 0.22, "grass_thick": 0.25, "terrain_detail": 1.0, "shadow_distance": 220.0, "render_scale": 1.0, "upscale_sharpen": 0.0,
 		"clouds": 1.0, "veg_shadows": true, "dof": true, "bloom": true, "god_rays": true, "water_ssr": 1.0, "water_ssr_res": 0.0, "fps": false,
 		"shadows": true, "shadow_quality": 1.0,
 		"window_mode": 0.0, "window_size": 4.0, "view_height": 0.0, "msaa": 0.0, "fxaa": false, "vsync": true, "fps_cap": 4.0, "fov": 75.0,
@@ -307,6 +314,18 @@ func _ready() -> void:
 			var key := InputEventKey.new()
 			key.physical_keycode = code
 			InputMap.action_add_event(&"wv_graphics", key)
+	# The sharpening, under everything flat.
+	var under := CanvasLayer.new()
+	under.layer = -20
+	add_child(under)
+	_sharp = ColorRect.new()
+	_sharp.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_sharp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sharp_mat := ShaderMaterial.new()
+	sharp_mat.shader = load("res://shaders/SHADER_sharpen.gdshader")
+	_sharp.material = sharp_mat
+	_sharp.visible = false
+	under.add_child(_sharp)
 	_view = Control.new()
 	_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -417,12 +436,29 @@ func _apply_view_height() -> void:
 	var vp := get_viewport()
 	var lines := float(VIEW_HEIGHTS[clampi(int(round(float(values["view_height"]))), 0, VIEW_HEIGHTS.size() - 1)])
 	var tall := float(get_window().size.y)
-	var now := Vector3(lines, tall, float(values["render_scale"]))
+	var now := Vector3(lines, tall, float(values["render_scale"]) + 10.0 * float(values.get("upscale_sharpen", 0.0)))
 	if now == _view_was:
 		return
 	_view_was = now
 	var share := lines / maxf(tall, 1.0) if lines > 0.0 else 1.0
 	vp.scaling_3d_scale = clampf(share * float(values["render_scale"]), 0.1, 2.0)
+	_apply_sharpen()
+
+
+## THE SHARPENING of a view drawn small (`SHADER_sharpen.gdshader`), and its
+## textures read finer by half of how much smaller it is drawn. Off at 0.
+func _apply_sharpen() -> void:
+	if _sharp == null:
+		return
+	var vp := get_viewport()
+	var amount := float(values.get("upscale_sharpen", 0.0))
+	var scale := vp.scaling_3d_scale
+	_sharp.visible = amount > 0.001
+	vp.texture_mipmap_bias = clampf(0.5 * log(minf(scale, 1.0)) / log(2.0), -1.0, 0.0) if _sharp.visible else 0.0
+	if _sharp.visible:
+		var mat := _sharp.material as ShaderMaterial
+		mat.set_shader_parameter(&"amount", amount)
+		mat.set_shader_parameter(&"spread", clampf(1.0 / maxf(scale, 0.01), 1.0, 2.0))
 
 
 ## The window, the viewport and the camera. A phone has one window the size of
