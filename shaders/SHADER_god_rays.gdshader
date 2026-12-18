@@ -25,7 +25,7 @@ uniform vec3 flare_color : source_color = vec3(0.45, 0.65, 1.0);
 uniform float glow_ball = 1.0;
 uniform float rainbow = 1.0;
 uniform float rainbow_radius = 0.27;
-uniform float rainbow_width = 0.03;
+uniform float rainbow_width = 0.05;
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
@@ -78,11 +78,13 @@ void fragment() {
 		lens += (mix(ray_color, vec3(1.0), 0.75) * core * 1.6 + ray_color * body) * glow_ball;
 		// THE RAINBOW HALO: a ring, its colour by how far out across the band.
 		float across = (far - rainbow_radius) / rainbow_width;
-		float band = exp(-across * across * 1.4);
-		if (rainbow > 0.001 && abs(across) < 4.0) {
-			float hue = clamp(across * 0.5 + 0.5, 0.0, 1.0) * 0.78;
+		float band = exp(-across * across * 0.75);
+		if (rainbow > 0.001 && abs(across) < 5.0) {
+			// (Soft: the colours run into one another, and are washed a little toward white.)
+			float hue = smoothstep(-1.6, 1.6, across) * 0.78;
 			vec3 spectrum = clamp(abs(fract(hue + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
 			// (And a faint pale inner edge, as a real halo has.)
+			spectrum = mix(spectrum, vec3(dot(spectrum, vec3(0.34))), 0.25);
 			lens += (spectrum * band + vec3(0.12) * exp(-(across + 1.5) * (across + 1.5) * 1.2)) * 0.16 * rainbow;
 		}
 		// Ghosts: soft discs mirrored through the centre of the frame.
