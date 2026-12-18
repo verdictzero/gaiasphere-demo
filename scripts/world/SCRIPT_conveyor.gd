@@ -40,6 +40,20 @@ extends Node3D
 # conveyor's in hand, and used, it is off the belt and in the bag (`thing_at`).
 # A storage puts each away as what it is.
 #
+# A BELT NEED NOT END AT A MACHINE (the user: "a belt loop back terminator as
+# in the belt ends in a round shape and goes back under like around a roller
+# and let items fall off into a pile the player can proximity collect vacuum
+# them up, this'll let the player stop belts without them being connected so
+# they can plan stuff and or see how big a pile can get"). AN OPEN END: run a
+# belt from a mouth that gives, and with the TURN key it ends where you look,
+# round a roller (`add_open_belt`; its `to` is null and the last of its `via`
+# is its end). What reaches the end falls off onto A PILE on the ground under
+# it (`Belt.pile`: how many fragments, how many cans; drawn heaped, and as big
+# as it gets). STAND BY THE PILE and it is drawn up into the bag (`_vacuum`).
+# AN OPEN END CAN BE TAKEN UP AGAIN: a light floats over it, and with a belt in
+# hand, looked at and used, the belt is in hand again from where it ended, to
+# be carried on (`open_end_at`, `_carry_on`).
+#
 # EVERY MOUTH THAT TAKES IS GREEN AND OPENS TOWARD THE MACHINE'S +X; EVERY ONE
 # THAT GIVES IS RED AND OPENS TOWARD ITS -X (the arrows on their sides say so).
 # Each machine stands on legs a metre (as made) longer than they need be: its
@@ -181,6 +195,13 @@ const MOUTHS := {
 @export var pick_near := 0.3
 @export var fragment_size := 0.32
 @export var refine_seconds := 2.0
+## An open end's pile: how near it you stand for it to be drawn up into the bag
+## (metres, past the pile's own edge), how many a second, how many of it are
+## drawn at the most (it can hold any number), and how wide a pile of one is.
+@export var vacuum_reach := 1.6
+@export var vacuum_rate := 40.0
+@export var pile_drawn := 1500
+@export var pile_grain := 0.15
 ## Stops everything where it is.
 @export var paused := false
 
@@ -225,6 +246,8 @@ class Belt:
 	var at := PackedFloat32Array()   # each thing's distance along, THE FRONT ONE FIRST
 	var ids := PackedInt32Array()
 	var node: MeshInstance3D
+	var pile := Vector2i.ZERO        # an open end's: fragments, cans
+	var drawn_up := 0.0              # (the part of one, between frames)
 
 
 # An outline: its edges, two points each, across (x) and up from the belt's top (y).
@@ -493,20 +516,102 @@ func add_belt(from: Port, to: Port, via := PackedVector3Array()) -> Belt:
 	if from == null or to == null or not from.gives or to.gives or from.belt != null or to.belt != null:
 		push_warning("conveyor: a belt goes from a free mouth that gives to a free mouth that takes")
 		return null
+	return _lay(from, to, via)
+
+
+## A belt from a mouth that gives to AN OPEN END: by way of `via`, the last of
+## which is where it ends (round a roller; what gets there falls onto its pile).
+func add_open_belt(from: Port, via: PackedVector3Array) -> Belt:
+	if from == null or not from.gives or from.belt != null or via.is_empty():
+		push_warning("conveyor: an open belt goes from a free mouth that gives, to a point")
+		return null
+	return _lay(from, null, via)
+
+
+func _lay(from: Port, to: Port, via: PackedVector3Array) -> Belt:
 	var b := Belt.new()
 	b.from = from
 	b.to = to
 	b.via = via
-	_route(b, _corners(from, to, via, Vector3.ZERO))
+	if to != null:
+		_route(b, _corners(from, to, via, Vector3.ZERO))
+	else:
+		_route(b, _corners(from, null, via.slice(0, via.size() - 1), via[via.size() - 1]))
 	b.node = MeshInstance3D.new()
 	b.node.name = "Belt%d" % belts.size()
 	b.node.mesh = _belt_mesh(b)
 	add_child(b.node)
+	if to == null:
+		_round_off(b)
 	from.belt = b
-	to.belt = b
+	if to != null:
+		to.belt = b
 	belts.append(b)
 	_supports_stale = true
 	return b
+
+
+## The roller's radius at an open end, and the belt's width.
+func roller() -> Vector2:
+	var wide := 0.0
+	# (As wide as the frame, and thick enough to be seen for what it is.)
+	for q in _frame.pos:
+		wide = maxf(wide, absf(q.x) * 2.0)
+	return Vector2(clampf(absf(_frame.low) * 0.5, 0.16, 0.22), maxf(wide, 0.2))
+
+
+# An open end: the roller the belt goes back under round, and the light over it
+# that says it can be taken up again.
+func _round_off(b: Belt) -> void:
+	var size := roller()
+	var end := along(b, b.length)
+	var drum := MeshInstance3D.new()
+	drum.name = "Roller"
+	var shape := CylinderMesh.new()
+	shape.top_radius = size.x
+	shape.bottom_radius = size.x
+	shape.height = size.y
+	shape.radial_segments = 20
+	shape.rings = 1
+	var rubber := StandardMaterial3D.new()
+	rubber.albedo_color = Color(0.2, 0.13, 0.36)
+	rubber.roughness = 0.85
+	shape.material = rubber
+	drum.mesh = shape
+	# (Its axis across the belt, its top level with the belt's.)
+	drum.transform = Transform3D(Basis(end.basis.y, end.basis.x, end.basis.z), end.origin - end.basis.y * size.x)
+	b.node.add_child(drum)
+	var light := MeshInstance3D.new()
+	light.name = "Handle"
+	var gem := SphereMesh.new()
+	gem.radius = 0.07
+	gem.height = 0.14
+	gem.radial_segments = 12
+	gem.rings = 6
+	var lit := StandardMaterial3D.new()
+	lit.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lit.albedo_color = Color(0.45, 0.95, 1.0)
+	gem.material = lit
+	light.mesh = gem
+	light.position = end.origin + Vector3.UP * 0.42
+	light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	b.node.add_child(light)
+
+
+## Where an open end's pile lies (in this node): on the ground, just past the roller.
+func pile_at(b: Belt) -> Vector3:
+	var end := along(b, b.length)
+	var on := -end.basis.z
+	on.y = 0.0
+	on = on.normalized() if on.length() > 0.01 else Vector3.FORWARD
+	var at := end.origin + on * (roller().x + 0.3)
+	at.y = _ground(at)
+	return at
+
+
+## How wide (its radius) a pile of `n` is.
+func pile_radius(n: int) -> float:
+	return pile_grain * pow(float(maxi(n, 1)), 1.0 / 3.0)
 
 
 # A belt's corners: out of `from`'s mouth, by way of `via`, into `to`'s (or, with
@@ -533,8 +638,15 @@ func remove_belt(b: Belt) -> void:
 		return
 	belts.erase(b)
 	b.node.queue_free()
+	# (An open end's pile is not lost with it: it lies there, to be picked up.)
+	var drops := get_node_or_null(^"../Drops")
+	if b.to == null and drops != null and b.pile != Vector2i.ZERO:
+		var lies := to_global(pile_at(b))
+		drops.call(&"put", FRAGMENT_ITEM, b.pile.x, lies)
+		drops.call(&"put", CAN_ITEM, b.pile.y, lies + Vector3(0.5, 0, 0))
 	b.from.belt = null
-	b.to.belt = null
+	if b.to != null:
+		b.to.belt = null
 	b.from = null
 	b.to = null
 	_supports_stale = true
@@ -865,6 +977,8 @@ func _frame_job(delta: float) -> void:
 		_stand_supports()
 	if not paused:
 		advance(minf(delta, 0.1))
+	if _bag != null and _explorer != null:
+		_vacuum(_explorer.global_position, delta)
 	_show_items()
 	if _bag != null:
 		_build()
@@ -900,6 +1014,15 @@ func advance(dt: float) -> void:
 		while i < b.at.size():
 			var s := minf(b.at[i] + belt_speed * dt, limit)
 			if s >= b.length:
+				if b.to == null:
+					# (An open end: off it falls, onto the pile.)
+					if kind_of(b.ids[i]) == CAN:
+						b.pile.y += 1
+					else:
+						b.pile.x += 1
+					b.at.remove_at(i)
+					b.ids.remove_at(i)
+					continue
 				if _take(b.to.part, b.ids[i]):
 					b.at.remove_at(i)
 					b.ids.remove_at(i)
@@ -909,6 +1032,36 @@ func advance(dt: float) -> void:
 			b.at[i] = s
 			limit = s - item_gap
 			i += 1
+
+
+## STOOD BY A PILE, it is drawn up into the bag (cans first): how many were.
+func _vacuum(who: Vector3, dt: float) -> int:
+	var got := 0
+	for b in belts:
+		if b.to != null or b.pile == Vector2i.ZERO:
+			continue
+		var at := to_global(pile_at(b))
+		if Vector2(at.x - who.x, at.z - who.z).length() > vacuum_reach + pile_radius(b.pile.x + b.pile.y) or absf(at.y - who.y) > 4.0:
+			b.drawn_up = 0.0
+			continue
+		b.drawn_up += vacuum_rate * dt
+		var n := int(b.drawn_up)
+		b.drawn_up -= float(n)
+		var cans := mini(n, b.pile.y)
+		cans -= int(_bag.add(CAN_ITEM, cans)) if cans > 0 else 0
+		var bits := mini(n - cans, b.pile.x)
+		bits -= int(_bag.add(FRAGMENT_ITEM, bits)) if bits > 0 else 0
+		b.pile -= Vector2i(bits, cans)
+		got += bits + cans
+	return got
+
+
+## How many lie in piles.
+func piled() -> int:
+	var n := 0
+	for b in belts:
+		n += b.pile.x + b.pile.y
+	return n
 
 
 func _room(b: Belt) -> bool:
@@ -1048,6 +1201,8 @@ func _show_items() -> void:
 	var cans := _items.multimesh
 	var bits := _fragments.multimesh
 	var n := riding()
+	for b in belts:
+		n += mini(b.pile.x + b.pile.y, pile_drawn)
 	for mm: MultiMesh in [cans, bits]:
 		if mm.instance_count < n:
 			mm.instance_count = maxi(64, nearest_po2(n))
@@ -1067,6 +1222,29 @@ func _show_items() -> void:
 				var piece := (id >> 1) * 2654435761 % 32
 				bits.set_instance_transform(bit_at, Transform3D(Basis().scaled(Vector3.ONE * fragment_size), xf.origin + Vector3.UP * fragment_size * 0.5))
 				bits.set_instance_custom_data(bit_at, Color(float(piece % 8), float(piece / 8), 0, 0))
+				bit_at += 1
+	# THE PILES: heaped, each thing in a place of its own that it keeps.
+	for b in belts:
+		var all := b.pile.x + b.pile.y
+		if all <= 0:
+			continue
+		var heap := pile_at(b)
+		var wide := pile_radius(all)
+		var shown := mini(all, pile_drawn)
+		var shown_cans := int(round(float(shown) * float(b.pile.y) / float(all)))
+		for j in shown:
+			var turn := fposmod(sin(float(j) * 12.9898 + 4.1) * 43758.5453, 1.0) * TAU
+			var out := sqrt(fposmod(sin(float(j) * 78.233 + 1.7) * 24634.6345, 1.0)) * wide
+			var up := (wide - out) * 0.8 * fposmod(sin(float(j) * 39.425 + 9.2) * 11578.2331, 1.0)
+			var at := heap + Vector3(cos(turn) * out, up, sin(turn) * out)
+			if j < shown_cans:
+				# (Lying as they fell.)
+				var lie := Basis(Vector3(cos(turn * 3.0), 0, sin(turn * 3.0)), 1.2 + turn) * Basis(Vector3.UP, turn * 5.0)
+				cans.set_instance_transform(can_at, Transform3D(lie, at + Vector3.UP * 0.06) * _item_xf)
+				can_at += 1
+			else:
+				bits.set_instance_transform(bit_at, Transform3D(Basis().scaled(Vector3.ONE * fragment_size), at + Vector3.UP * fragment_size * 0.4))
+				bits.set_instance_custom_data(bit_at, Color(float(j % 8), float((j / 8) % 4), 0, 0))
 				bit_at += 1
 	cans.visible_instance_count = can_at
 	bits.visible_instance_count = bit_at
@@ -1255,8 +1433,16 @@ func _build_belt(from: Vector3, dir: Vector3, click: bool) -> void:
 	if _from != null and not parts.has(_from.part):
 		_from = null
 		_pins.clear()
+	_end_ok = false
 	if _from == null:
 		_preview.visible = false
+		# (An open end looked at: the belt is taken up again from there.)
+		var open := open_end_at(from, dir)
+		if open != null:
+			_hint.text = "USE: TAKE THIS BELT UP AGAIN AND CARRY IT ON"
+			if click:
+				_carry_on(open)
+			return
 		var start := port_at(from, dir)
 		_hint.text = "USE: RUN A BELT FROM THIS MOUTH" if start != null else "LOOK AT A MACHINE'S FREE MOUTH TO RUN A BELT FROM IT"
 		if start != null and click:
@@ -1269,7 +1455,22 @@ func _build_belt(from: Vector3, dir: Vector3, click: bool) -> void:
 	if to == null:
 		hit = _ray(from, dir, reach)
 		if hit.is_empty() or (hit["collider"] as Object).has_meta(&"conveyor_part"):
-			_preview.visible = false
+			# (Nowhere to pin it, as when stood right at the mouth looking at
+			# the machine: THE BELT IS STILL SHOWN, as far as it has got; a
+			# short way out of the mouth, if it has got nowhere.)
+			var stub := _pins.duplicate()
+			var tip := _from.place() + _from.heading() * port_lead * 1.5
+			if not stub.is_empty():
+				tip = stub[stub.size() - 1]
+				stub.remove_at(stub.size() - 1)
+			var stub_key := "stub %d %d" % [_from.get_instance_id(), _pins.size()]
+			if stub_key != _preview_key:
+				_preview_key = stub_key
+				var shown := Belt.new()
+				_route(shown, _corners(_from, null, stub, tip))
+				_preview.mesh = _belt_mesh(shown)
+			_preview.visible = true
+			_preview.material_override = _ghost_ok
 			_hint.text = "LOOK AT THE GROUND TO PIN THE BELT, OR AT A MOUTH TO FINISH IT   ·   %s: GIVE IT UP" % Power.other_button()
 			return
 		loose = to_local(hit["position"] as Vector3) + Vector3.UP * _belt_top
@@ -1286,6 +1487,10 @@ func _build_belt(from: Vector3, dir: Vector3, click: bool) -> void:
 		_hint.text = "TOO LONG"
 	elif to != null:
 		_hint.text = "USE: FINISH THE BELT HERE   ·   %s: GIVE IT UP" % Power.other_button()
+	elif _from.gives:
+		_hint.text = "USE: PIN THE BELT HERE   ·   THE TURN KEY: END IT HERE, OPEN   ·   %s: GIVE IT UP" % Power.other_button()
+		_end_ok = true
+		_end_at = loose
 	else:
 		_hint.text = "USE: PIN THE BELT HERE   ·   %s: GIVE IT UP" % Power.other_button()
 	if not click or not _preview_ok:
@@ -1306,10 +1511,65 @@ func _build_belt(from: Vector3, dir: Vector3, click: bool) -> void:
 	_preview_key = ""
 
 
+## The open end looked at (with a belt in hand, to take it up again), or null.
+func open_end_at(from: Vector3, dir: Vector3) -> Belt:
+	dir = dir.normalized()
+	var best: Belt = null
+	var best_d := 0.6
+	for b in belts:
+		if b.to != null:
+			continue
+		# (The roller, or the light over it.)
+		for lift: float in [0.0, 0.42]:
+			var at := to_global(b.pts[b.pts.size() - 1] + Vector3.UP * lift)
+			var t := (at - from).dot(dir)
+			if t < 0.0 or t > reach:
+				continue
+			var d := at.distance_to(from + dir * t)
+			if d < best_d:
+				best_d = d
+				best = b
+	return best
+
+
+# An open belt taken up again: it is in hand from its mouth, pinned where it
+# went and where it ended, to be carried on. (Its pile stays, as things dropped.)
+func _carry_on(b: Belt) -> void:
+	var start := b.from
+	var went := b.via.duplicate()
+	remove_belt(b)
+	_from = start
+	_pins = went
+	_preview_key = ""
+
+
+## The belt in hand ended where it is looked at, open: the belt, or null.
+func end_open() -> Belt:
+	if _from == null or not _from.gives or not _end_ok or not _preview_ok:
+		return null
+	var via := _pins.duplicate()
+	via.append(_end_at)
+	var b := add_open_belt(_from, via)
+	_from = null
+	_pins.clear()
+	_preview.visible = false
+	_preview_key = ""
+	_end_ok = false
+	return b
+
+
+var _end_ok := false
+var _end_at := Vector3.ZERO
+
+
 func _input(event: InputEvent) -> void:
 	if _bag == null or _menus():
 		return
 	var item := holding()
+	if item == BELT_ITEM and _from != null and event.is_action_pressed(&"wv_turn") and not (event is InputEventMouseButton):
+		if end_open() != null:
+			get_viewport().set_input_as_handled()
+		return
 	if item == BELT_ITEM and _from != null and event.is_action_pressed(&"wv_charge"):
 		_from = null
 		_pins.clear()
@@ -1387,6 +1647,10 @@ func saved() -> Dictionary:
 	for p in parts:
 		(out["parts"] as Array).append([String(p.kind), p.node.transform, p.rate, p.jammed, p.held, p.slots.duplicate(true)])
 	for b in belts:
+		if b.to == null:
+			# (An open end: no machine at its far end, and its pile.)
+			(out["belts"] as Array).append([parts.find(b.from.part), b.from.part.outs.find(b.from), -1, -1, b.via, b.pile])
+			continue
 		(out["belts"] as Array).append([parts.find(b.from.part), b.from.part.outs.find(b.from),
 				parts.find(b.to.part), b.to.part.ins.find(b.to), b.via])
 	return out
@@ -1404,5 +1668,10 @@ func restore(data: Dictionary) -> void:
 			for i in mini((row[5] as Array).size(), p.slots.size()):
 				p.slots[i] = row[5][i]
 	for row: Array in data.get("belts", []):
+		if int(row[2]) == -1 and int(row[0]) >= 0 and int(row[0]) < parts.size() and row[4] is PackedVector3Array and not (row[4] as PackedVector3Array).is_empty():
+			var open := add_open_belt(parts[int(row[0])].outs[int(row[1])], row[4])
+			if open != null and row.size() > 5 and row[5] is Vector2i:
+				open.pile = row[5]
+			continue
 		if int(row[0]) < parts.size() and int(row[2]) < parts.size() and int(row[0]) >= 0 and int(row[2]) >= 0:
 			add_belt(parts[int(row[0])].outs[int(row[1])], parts[int(row[2])].ins[int(row[3])], row[4])
