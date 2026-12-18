@@ -139,6 +139,43 @@ func _process(_d: float) -> bool:
 	var n := raw.ids.size()
 	_check("nor off the line", not p.is_empty() and not c.pick(p) and raw.ids.size() == n)
 
+	# DROPPED OUT OF THE OPEN BAG.
+	_drops.restore([])
+	for i in Inventory.BAG:
+		_bag.slots[i] = null
+	_bag.slots[9] = [Conveyor.CAN_ITEM, 6]
+	_bag.slots[10] = [Conveyor.FRAGMENT_ITEM, 4]
+	_bag.slots[11] = ["stone", 8]
+	_bag.set_open(true)
+	_bag._open_menu(9)
+	_bag._menu_do(9, "DROP ONE")
+	_check("the little menu's DROP ONE", _bag.slots[9] == [Conveyor.CAN_ITEM, 5] and _drops.piles.size() == 1 and int(_drops.piles[0]["count"]) == 1)
+	_bag._menu_do(9, "DROP ALL")
+	_check("and DROP ALL", _bag.slots[9] == null and int(_drops.piles[0]["count"]) == 6)
+	_bag._hover = 10
+	var z := InputEventAction.new()
+	z.action = &"wv_drop"
+	z.pressed = true
+	_bag._input(z)
+	_check("Z on the slot pointed at", _bag.slots[10] == [Conveyor.FRAGMENT_ITEM, 3] and _drops.piles.size() == 2)
+	PadNav.fake_buttons = {JOY_BUTTON_Y: true}
+	_bag._pad_on = true
+	_bag._pad()
+	PadNav.fake_buttons = {}
+	_check("Y on a controller", _bag.slots[10] == [Conveyor.FRAGMENT_ITEM, 2] and int(_drops.piles[1]["count"]) == 2)
+	_bag._slot_take_or_put(11)
+	var out := InputEventMouseButton.new()
+	out.button_index = MOUSE_BUTTON_RIGHT
+	out.pressed = true
+	out.position = Vector2(3, 3)
+	_bag._on_gui_input(out)
+	var one_out: bool = _bag._held != null and int(_bag._held[1]) == 7
+	out.button_index = MOUSE_BUTTON_LEFT
+	_bag._on_gui_input(out)
+	_check("a stack on the cursor clicked out of the bag: one (right), then all", one_out and _bag._held == null and _drops.piles.size() == 3
+			and int(_drops.piles[2]["count"]) == 8 and Inventory.menu_open)
+	_bag.set_open(false)
+
 	# WOLF COLA.
 	for what: String in ["health", "hunger", "stamina", "oxygen", "hydration"]:
 		_vitals.set(what, 7.0)

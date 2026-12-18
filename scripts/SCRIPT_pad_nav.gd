@@ -29,6 +29,7 @@ static var _next_at := 0.0
 static var _accept := false
 static var _back := false
 static var _alt := false
+static var _drop := false
 static var _page := 0
 static var _was := {}        # a button -> was it down last frame
 ## FOR TESTS: a pad that is not there (tests/CHECK_pad_menus.gd). Buttons held
@@ -92,6 +93,7 @@ static func _update() -> void:
 	_accept = _just(JOY_BUTTON_A)
 	_back = _just(JOY_BUTTON_B)
 	_alt = _just(JOY_BUTTON_X)
+	_drop = _just(JOY_BUTTON_Y)
 	var lb := _just(JOY_BUTTON_LEFT_SHOULDER)
 	var rb := _just(JOY_BUTTON_RIGHT_SHOULDER)
 	_page = (-1 if lb else 0) + (1 if rb else 0)
@@ -115,6 +117,12 @@ static func back() -> bool:
 static func alt() -> bool:
 	_update()
 	return _alt
+
+
+## Y: in the bag, drop what is pointed at.
+static func drop() -> bool:
+	_update()
+	return _drop
 
 
 static func page() -> int:

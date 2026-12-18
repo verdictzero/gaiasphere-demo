@@ -108,7 +108,11 @@ func _process(_dt: float) -> bool:
 	_bag.slots[12] = ["stone", 5]
 	_ev_button(_mid(9), true)
 	_ev_button(_mid(9), false)
-	_check("a click with no drag picks it up", _bag._held != null and _bag.slots[9] == null)
+	_check("a click with no drag opens its little menu", _bag._held == null and _is(9, "log", 10) and _bag._menu_slot == 9
+			and _bag._menu_rows == ["MOVE", "HALF", "DROP ONE", "DROP ALL"])
+	_ev_button(_bag._menu_row_rect(0).get_center(), true)
+	_ev_button(_bag._menu_row_rect(0).get_center(), false)
+	_check("MOVE picks it up", _bag._held != null and _bag.slots[9] == null and _bag._menu_slot < 0)
 	_ev_button(_mid(12), true)
 	_ev_button(_mid(12), false)
 	_check("then a click onto another item swaps them", _is(12, "log", 10) and _is(9, "stone", 5) and _bag._held == null)
@@ -117,8 +121,20 @@ func _process(_dt: float) -> bool:
 	_bag.slots[9] = ["log", 10]
 	_ev_button(_mid(9), true)
 	_ev_button(_mid(9), false)
+	_ev_button(_bag._menu_row_rect(0).get_center(), true)
+	_ev_button(_bag._menu_row_rect(0).get_center(), false)
+	var up: bool = _bag._held != null
 	_bag.set_open(false)
-	_check("shutting the bag with a stack held puts it back", _is(9, "log", 10) and _bag._held == null)
+	_check("shutting the bag with a stack held puts it back", up and _is(9, "log", 10) and _bag._held == null)
+
+	_reset()
+	_bag.set_open(true)
+	_bag.slots[9] = ["log", 10]
+	_ev_button(_mid(9), true)
+	_ev_button(_mid(9), false)
+	_ev_button(Vector2(4, 4), true)
+	_ev_button(Vector2(4, 4), false)
+	_check("a click off its menu puts the menu away, and nothing else", _bag._menu_slot < 0 and _is(9, "log", 10) and Inventory.menu_open)
 
 	print("[bag-drag] %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
 	quit(0 if _fails == 0 else 1)

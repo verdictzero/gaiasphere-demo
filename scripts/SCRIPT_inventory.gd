@@ -7,8 +7,21 @@ extends CanvasLayer
 # one. TAB or I (pad Start, the BAG touch button) opens the bag: twenty-seven
 # more slots.
 #
-#   left click     pick a stack up, put it down, swap, or add to a like stack
+#   left click     on a stack: ITS LITTLE MENU (below); with one on the cursor,
+#                  put it down, swap, or add to a like stack
+#   press and drag carry a stack to another slot (or out of the bag: dropped)
 #   right click    take half a stack, or put one down
+#
+# A STACK'S LITTLE MENU (the user: "a submenu you hit the item it says move
+# drop etc"): a click, a tap, or A on a controller on a stack opens a short
+# list by it: MOVE (onto the cursor, as a click used to), HALF, TAKE / STORE
+# (when looting), DROP ONE, DROP ALL. So everything can be done with one
+# button, on a touch screen too.
+#
+# DROPPING WITH THE BAG OPEN, four ways: the little menu; Z (Y on a controller)
+# on the slot pointed at, or on what is on the cursor (all of it with run
+# held); a click outside the bag with a stack on the cursor (right click:
+# one); a stack dragged out of the bag and let go. (SCRIPT_drops.gd.)
 #
 # CRAFTING IS ITS OWN MENU (B, the CRAFT touch button), not part of the bag: a
 # panel of TABS, one to each kind of thing (TABS: building, camp, power,
@@ -138,6 +151,12 @@ var _held: Variant = null    # the stack on the cursor
 var _from := -1              # the slot it was picked up from (`_slot_take_or_put`), while that is empty
 var _press_at := Vector2.ZERO
 var _dragging := false       # the button is down and the pointer has gone off with the stack
+var _fresh := false          # picked up by the press that is still down
+## THE LITTLE MENU: the slot it is for (-1: not up), its rows (what each says),
+## and the row pointed at.
+var _menu_slot := -1
+var _menu_rows: Array[String] = []
+var _menu_row := 0
 ## How far (pixels, scaled) the pointer has to go with the button down before a
 ## press is a drag (let go: dropped where it is) and not a click (it stays on the cursor).
 const DRAG_FROM := 10.0
@@ -415,6 +434,8 @@ func set_open(open: bool, craft := false) -> void:
 	if _held != null and (not open or menu_open):
 		_drop(-1)
 	_dragging = false
+	_fresh = false
+	_menu_slot = -1
 	var was_open := menu_open
 	menu_open = open
 	crafting = open and craft
@@ -456,7 +477,14 @@ func _input(event: InputEvent) -> void:
 		_view.queue_redraw()
 		get_viewport().set_input_as_handled()
 	elif menu_open and event.is_action_pressed(&"ui_cancel"):
-		set_open(false)
+		if _menu_slot >= 0:
+			_menu_slot = -1
+			_view.queue_redraw()
+		else:
+			set_open(false)
+		get_viewport().set_input_as_handled()
+	elif menu_open and not crafting and InputMap.has_action(&"wv_drop") and event.is_action_pressed(&"wv_drop") and not event.is_echo():
+		drop_pointed(Input.is_action_pressed(&"wv_run"))
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k := (event as InputEventKey).physical_keycode
@@ -626,6 +654,11 @@ func _on_gui_input(event: InputEvent) -> void:
 				and at.distance_to(_press_at) > DRAG_FROM * _k():
 			_dragging = true
 		_hover = -1 if crafting else (_slot_near(at) if _held != null else _slot_at(at))
+		if _menu_slot >= 0:
+			var row := _menu_row_at(at)
+			_menu_row = row if row >= 0 else _menu_row
+			_hover = _menu_slot
+			_view.queue_redraw()
 		_all_hover = looting and _all_rect().has_point(at)
 		_craft_hover = _craft_at(at) if crafting else -1
 		_tab_hover = _tab_at(at) if crafting else -1
@@ -637,8 +670,32 @@ func _on_gui_input(event: InputEvent) -> void:
 		# LET GO AFTER A DRAG: the stack goes where it was let go.
 		if mb.button_index == MOUSE_BUTTON_LEFT and _dragging:
 			_dragging = false
-			_drop(_slot_near(mb.position))
+			_fresh = false
+			if _held != null and not _panel_rect().has_point(mb.position):
+				# (Dragged out of the bag and let go: dropped.)
+				# (Nowhere for it to lie: home.)
+				if drop_held(true) == 0:
+					_drop(-1)
+			else:
+				_drop(_slot_near(mb.position))
 			_view.queue_redraw()
+		elif mb.button_index == MOUSE_BUTTON_LEFT and _fresh:
+			# A CLICK ON A STACK, not a drag: it goes back, and its little menu is up.
+			_fresh = false
+			var slot := _from
+			if _held != null and slot >= 0:
+				_drop(-1)
+				_open_menu(slot)
+			_view.queue_redraw()
+		return
+	if _menu_slot >= 0:
+		# (Its menu is up: a row of it, or away with it.)
+		var row := _menu_row_at(mb.position)
+		var slot := _menu_slot
+		_menu_slot = -1
+		if row >= 0 and mb.button_index == MOUSE_BUTTON_LEFT:
+			_menu_do(slot, _menu_rows[row])
+		_view.queue_redraw()
 		return
 	if crafting:
 		# The crafting menu: a tab, a row, or (outside it) shut.
@@ -661,6 +718,10 @@ func _on_gui_input(event: InputEvent) -> void:
 	if i < 0:
 		if not _panel_rect().has_point(mb.position) and _held == null:
 			set_open(false)       # a click outside shuts the bag
+		elif not _panel_rect().has_point(mb.position):
+			# (With a stack on the cursor: dropped. A right click, one of it.)
+			drop_held(mb.button_index == MOUSE_BUTTON_LEFT)
+			_view.queue_redraw()
 		return
 	if mb.button_index == MOUSE_BUTTON_LEFT and mb.shift_pressed and _held == null and looting:
 		_slot_send(i)
@@ -670,6 +731,7 @@ func _on_gui_input(event: InputEvent) -> void:
 		if not had and _held != null:
 			_press_at = mb.position      # (picked up: a drag, if it moves off before it is let go)
 			_dragging = false
+			_fresh = true
 	elif mb.button_index == MOUSE_BUTTON_RIGHT:
 		_slot_half_or_one(i)
 	_view.queue_redraw()
@@ -733,6 +795,130 @@ func _drop(i: int) -> void:
 	_from = -1
 
 
+# ---- the little menu, and dropping ----
+
+func _open_menu(i: int) -> void:
+	var stack: Variant = _stack(i)
+	if stack == null:
+		return
+	_menu_rows = ["MOVE"]
+	if int(stack[1]) > 1:
+		_menu_rows.append("HALF")
+	if looting:
+		_menu_rows.append("TAKE" if i >= BAG else "STORE")
+	_menu_rows.append("DROP ONE" if int(stack[1]) > 1 else "DROP")
+	if int(stack[1]) > 1:
+		_menu_rows.append("DROP ALL")
+	_menu_slot = i
+	_menu_row = 0
+	_hover = i
+
+
+func _menu_do(i: int, what: String) -> void:
+	if _stack(i) == null:
+		return
+	match what:
+		"MOVE":
+			_slot_take_or_put(i)
+		"HALF":
+			_slot_half_or_one(i)
+		"TAKE", "STORE":
+			_slot_send(i)
+		"DROP ONE", "DROP":
+			drop_slot(i, false)
+		"DROP ALL":
+			drop_slot(i, true)
+
+
+## Where the little menu is: beside its slot, kept on the screen.
+func _menu_rect() -> Rect2:
+	var k := _k()
+	var slot := _slot_rect(_menu_slot)
+	var size := Vector2(190.0, 50.0 * float(_menu_rows.size()) + 12.0) * k
+	var at := Vector2(slot.end.x + 8.0 * k, slot.position.y)
+	if at.x + size.x > _view.size.x - 8.0 * k:
+		at.x = slot.position.x - 8.0 * k - size.x
+	at.y = clampf(at.y, 8.0 * k, maxf(8.0 * k, _view.size.y - size.y - 8.0 * k))
+	return Rect2(at, size)
+
+
+func _menu_row_rect(row: int) -> Rect2:
+	var k := _k()
+	var r := _menu_rect()
+	return Rect2(r.position + Vector2(6.0, 6.0 + 50.0 * float(row)) * k, Vector2(r.size.x - 12.0 * k, 50.0 * k))
+
+
+func _menu_row_at(at: Vector2) -> int:
+	if _menu_slot < 0:
+		return -1
+	for row in _menu_rows.size():
+		if _menu_row_rect(row).has_point(at):
+			return row
+	return -1
+
+
+func _draw_menu() -> void:
+	if _menu_slot < 0:
+		return
+	var k := _k()
+	_box(_menu_rect(), Color(0.03, 0.04, 0.05, 0.97), 14.0, EDGE, 1.5)
+	for row in _menu_rows.size():
+		var r := _menu_row_rect(row)
+		if row == _menu_row:
+			_box(r.grow(-2.0 * k), Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.22), 10.0)
+		_label(r.position + Vector2(16, 33) * k, _menu_rows[row], 22.0, INK)
+
+
+## It lies on the ground in front of the player (SCRIPT_drops.gd): true if there
+## is anywhere for it to go.
+func _to_ground(id: String, count: int) -> bool:
+	var drops := get_node_or_null(^"../Drops")
+	if drops == null or count <= 0:
+		return false
+	drops.call(&"drop", id, count)
+	return true
+
+
+## One (or all) of slot `i`'s stack is dropped: how many were.
+func drop_slot(i: int, all: bool) -> int:
+	var stack: Variant = _stack(i)
+	if stack == null:
+		return 0
+	var n := int(stack[1]) if all else 1
+	if not _to_ground(String(stack[0]), n):
+		return 0
+	stack[1] = int(stack[1]) - n
+	if int(stack[1]) <= 0:
+		_set_stack(i, null)
+	_view.queue_redraw()
+	return n
+
+
+## One (or all) of what is on the cursor is dropped: how many were.
+func drop_held(all: bool) -> int:
+	if _held == null:
+		return 0
+	var n := int(_held[1]) if all else 1
+	if not _to_ground(String(_held[0]), n):
+		return 0
+	_held[1] = int(_held[1]) - n
+	if int(_held[1]) <= 0:
+		_held = null
+		_from = -1
+	_view.queue_redraw()
+	return n
+
+
+## DROP, with the bag open: what is on the cursor, or else the slot pointed at.
+func drop_pointed(all: bool) -> int:
+	_menu_slot = -1
+	if _held != null:
+		return drop_held(all)
+	if _hover >= 0 and _hover < _slot_count():
+		return drop_slot(_hover, all)
+	return 0
+
+
 ## A slot right-clicked (or X): take half its stack up, or put one down.
 func _slot_half_or_one(i: int) -> void:
 	var there: Variant = _stack(i)
@@ -785,13 +971,28 @@ func _pad() -> void:
 		if PadNav.accept() and _craft_hover >= 0:
 			craft(_craft_hover)
 			_pad_on = true
+	elif _menu_slot >= 0:
+		# (A stack's little menu is up: up and down it, A does it, anything else away.)
+		_pad_on = true
+		if step.y != 0:
+			_menu_row = posmod(_menu_row + step.y, _menu_rows.size())
+		elif PadNav.accept():
+			var slot := _menu_slot
+			_menu_slot = -1
+			_menu_do(slot, _menu_rows[_menu_row])
+		elif step.x != 0 or PadNav.alt() or PadNav.drop():
+			_menu_slot = -1
 	else:
-		if step != Vector2i.ZERO or PadNav.accept() or PadNav.alt():
+		if PadNav.drop() and _pad_on:
+			drop_pointed(Input.is_action_pressed(&"wv_run"))
+		elif step != Vector2i.ZERO or PadNav.accept() or PadNav.alt():
 			if not _pad_on or _hover < 0:
 				_hover = BAG if looting else selected
 				_pad_on = true
 			elif step != Vector2i.ZERO:
 				_hover = _slot_moved(_hover, step)
+			elif PadNav.accept() and _held == null and _stack(_hover) != null:
+				_open_menu(_hover)
 			elif PadNav.accept():
 				_slot_take_or_put(_hover)
 			elif PadNav.alt():
@@ -920,7 +1121,9 @@ func _draw_view() -> void:
 	# (With a controller, what is picked up sits over the slot that is lit.)
 	if _pad_on and _hover >= 0:
 		mouse = _slot_rect(_hover).get_center() + Vector2(26, -26) * k
-	if _held != null:
+	if _menu_slot >= 0:
+		_draw_menu()
+	elif _held != null:
 		_draw_stack(Rect2(mouse - Vector2(40, 40) * k, Vector2(80, 80) * k), _held)
 	elif _hover >= 0 and _hover < _slot_count() and _stack(_hover) != null:
 		var name: String = ITEMS[_stack(_hover)[0]]["name"]

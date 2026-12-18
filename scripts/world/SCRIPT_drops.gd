@@ -5,6 +5,9 @@ extends Node3D
 # is in the hand is dropped with DROP (Z, DROP on a touch screen): one of it, or
 # the whole stack with run held. It lies on the ground a pace in front of you as
 # its own picture, turned to the eye; more of the same dropped on it joins it.
+# WITH THE BAG OPEN it is done from the bag (SCRIPT_inventory.gd: a stack's
+# little menu, Z or Y on a slot, a stack dragged or clicked out of the bag),
+# which calls `drop` here.
 # LOOKED AT FROM NEAR AND USED, it is back in the bag (as much as there is room
 # for). What lies about is kept in a save (`saved`, `restore`).
 
@@ -46,12 +49,24 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if Inventory.menu_open or TitleMenu.menu_open or UniTruck.driving or _explorer == null:
 		return
+	drop_selected(in_front(), Input.is_action_pressed(&"wv_run"))
+
+
+## A pace in front of the player, the way they look.
+func in_front() -> Vector3:
+	if _explorer == null:
+		return global_position
 	var cam := get_viewport().get_camera_3d()
 	var forward := -(cam.global_basis.z if cam != null else _explorer.global_basis.z)
 	forward.y = 0.0
 	if forward.length() < 0.01:
 		forward = -_explorer.global_basis.z
-	drop_selected(_explorer.global_position + forward.normalized() * ahead, Input.is_action_pressed(&"wv_run"))
+	return _explorer.global_position + forward.normalized() * ahead
+
+
+## `count` of a thing, out of the bag's own hands, lies in front of the player.
+func drop(id: String, count: int) -> void:
+	put(id, count, in_front())
 
 
 ## What is in the hand is put down at `at` (one, or all of the stack): how many were.
