@@ -61,7 +61,8 @@ func _process(_dt: float) -> bool:
 	for i in 100:
 		v._process(0.1)
 	print("oxygen: swum out after %.0f s more; ten seconds on, air %.0f, slowed %s" % [seconds, v.oxygen, body.swim_tired])
-	ok = ok and v.spent and body.swim_tired and v.oxygen < 97.0 and v.oxygen > 85.0
+	# (At the surface no air is used, however tired: only under water.)
+	ok = ok and v.spent and body.swim_tired and v.oxygen > 99.0
 	body.velocity = Vector3.ZERO
 	for i in 300:
 		v._process(0.1)

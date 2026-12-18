@@ -66,21 +66,22 @@ extends CanvasLayer
 @export var food_per_health := 0.06
 ## Seconds of air in a breath, seconds to get it all back at the surface, and
 ## the health lost a second once it is gone.
-@export var breath := 45.0
+## (The user: "oxygen is used a bit faster under water": 36, from 45.)
+@export var breath := 36.0
 @export var breath_back := 3.5
 @export var drown_harm := 14.0
 ## SWIMMING IS WORK. Stamina a second while swimming along, and how many times
 ## that with the head under. Floating still at the surface costs nothing and
 ## gets stamina back at `float_rest` of the usual rate: the way to rest out of
 ## your depth. Swum out (no stamina left, until the second wind), you swim at
-## half speed, a breath under water goes `tired_breath` times as fast, and at
-## the surface you can no longer keep your mouth clear while you keep swimming:
-## the air goes at `tired_gulp` of a breath's rate instead of coming back.
+## half speed and a breath under water goes `tired_breath` times as fast.
+## AT THE SURFACE NO AIR IS EVER USED (the user: "make sure oxygen isnt used
+## when floating on the surface of the water"): head out, it only comes back,
+## however tired you are.
 @export var swim_cost := 1.6
 @export var dive_effort := 1.4
 @export var float_rest := 0.35
 @export var tired_breath := 1.8
-@export var tired_gulp := 0.3
 ## What one berry is worth.
 @export var berry_food := 14.0
 ## And one cut of raw beef.
@@ -573,8 +574,8 @@ func _frame_job(delta: float) -> void:
 	var swimming: bool = not flying and _explorer.get("swimming") == true
 	var stroking: bool = swimming and (Vector2(_explorer.velocity.x, _explorer.velocity.z).length() > 0.6 or absf(_explorer.velocity.y) > 0.6)
 	var swum_out: bool = swimming and spent
-	if under or (swum_out and stroking):
-		var rate := (tired_breath if swum_out else 1.0) if under else tired_gulp
+	if under:
+		var rate := tired_breath if swum_out else 1.0
 		oxygen = maxf(oxygen - 100.0 / maxf(breath, 1.0) * rate * delta, 0.0)
 		if oxygen <= 0.0:
 			hurt(drown_harm * delta, "YOU DROWNED")
