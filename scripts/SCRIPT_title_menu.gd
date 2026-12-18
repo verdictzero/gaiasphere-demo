@@ -722,6 +722,9 @@ func save_game() -> bool:
 	var conveyor := root.get_node_or_null(^"Conveyor")
 	if conveyor != null:
 		data["conveyor"] = conveyor.call(&"saved")
+	var drops := root.get_node_or_null(^"Drops")
+	if drops != null:
+		data["drops"] = drops.call(&"saved")
 	var crystals := root.get_node_or_null(^"Gazebotanium")
 	if crystals != null:
 		data["gazebotanium"] = crystals.call(&"saved")
@@ -775,6 +778,9 @@ func load_game() -> bool:
 	var conveyor := root.get_node_or_null(^"Conveyor")
 	if conveyor != null:
 		conveyor.call(&"restore", data.get("conveyor", {}))
+	var drops := root.get_node_or_null(^"Drops")
+	if drops != null:
+		drops.call(&"restore", data.get("drops", []))
 	var crystals := root.get_node_or_null(^"Gazebotanium")
 	if crystals != null:
 		crystals.call(&"restore", data.get("gazebotanium", {}))

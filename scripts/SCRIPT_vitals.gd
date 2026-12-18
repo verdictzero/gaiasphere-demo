@@ -503,6 +503,22 @@ func eat(food: float) -> void:
 	_flash = 1.0
 
 
+## WOLF COLA PUTS EVERYTHING RIGHT (the user: "they can consume wolf cola as a
+## heal-all i dont intend to have in the full real game"): a stand-in for
+## trying things out, NOT a mechanic. Body and mind, all of it.
+func heal_all() -> void:
+	health = 100.0
+	hunger = 100.0
+	stamina = 100.0
+	oxygen = 100.0
+	hydration = 100.0
+	fatigue = 0.0
+	psychosis = 0.0
+	spent = false
+	_flash = 1.0
+	_wet_flash = 1.0
+
+
 func drink(water: float) -> void:
 	hydration = minf(hydration + water, 100.0)
 	_wet_flash = 1.0

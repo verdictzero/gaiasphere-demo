@@ -74,6 +74,8 @@ const FOOD := {
 	"berry": ["berry_food", "res://assets/berry_bush/berry_cluster.png"],
 	"beef": ["beef_food", "res://assets/ui/item_beef.png"],
 	"steak": ["steak_food", "res://assets/ui/item_steak.png"],
+	# (Wolf Cola: not food, a heal-all for trying things out. `Vitals.heal_all`.)
+	"conv_can": ["", "res://assets/ui/item_conv_can.png"],
 }
 const CUTS := [
 	[Vector3(38.0, 0.0, -34.0), Vector3(-118.0, 0.0, 38.0), -62.0],     # down, right to left
@@ -261,7 +263,9 @@ func _process(delta: float) -> void:
 		if asked and _munch <= 0.0 and _mouse_ready() and _bag.take_selected():
 			_munch = 0.38
 			var vitals := get_node_or_null(^"../Vitals")
-			if vitals != null:
+			if vitals != null and FOOD[tool][0] == "":
+				vitals.call(&"heal_all")
+			elif vitals != null:
 				vitals.call(&"eat", float(vitals.get(FOOD[tool][0])))
 			# Up to the mouth and back.
 			var bite := create_tween()

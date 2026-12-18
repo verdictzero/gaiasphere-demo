@@ -29,6 +29,17 @@ extends Node3D
 # the bag's (Inventory.open_loot) and are emptied, or filled, by hand. A can
 # taken out is a thing in the bag (`CAN_ITEM`). It is taken up only empty.
 #
+# WHAT RIDES THE BELTS IS ONE OF TWO THINGS (the user: "have the magic
+# generator make gazebonium fragment billboard sprites, they can go into the
+# factory, and then turn into wolf cola cans"). A PRODUCER makes GAZEBONIUM
+# FRAGMENTS: a piece off the sheet of crystal bits each, a sprite turned to the
+# eye (SHADER_fragment_sprite). A REFINER takes a fragment and gives a CAN OF
+# WOLF COLA. Which a thing is, is the low bit of its number (`kind_of`).
+#
+# EITHER CAN BE PICKED OFF THE LINE: looked at from near, with nothing of the
+# conveyor's in hand, and used, it is off the belt and in the bag (`thing_at`).
+# A storage puts each away as what it is.
+#
 # EVERY MOUTH THAT TAKES IS GREEN AND OPENS TOWARD THE MACHINE'S +X; EVERY ONE
 # THAT GIVES IS RED AND OPENS TOWARD ITS -X (the arrows on their sides say so).
 # Each machine stands on legs a metre (as made) longer than they need be: its
@@ -93,8 +104,22 @@ const REFINER := &"refiner"
 const PART_ITEMS := {"conv_producer": PRODUCER, "conv_consumer": CONSUMER, "conv_splitter": SPLITTER,
 		"conv_storage": STORAGE, "conv_refiner": REFINER}
 const BELT_ITEM := "conv_belt"
-## What rides the belts, as a thing in the bag (out of a storage).
+## What rides the belts, as things in the bag: a fragment, a can. And which of
+## the two a thing on a belt is: the low bit of its number.
 const CAN_ITEM := "conv_can"
+const FRAGMENT_ITEM := "gaz_fragment"
+const FRAGMENT := 0
+const CAN := 1
+const FRAGMENT_SHEET := "res://assets/crystal/crystal_bits.png"
+const FRAGMENT_SHADER := "res://shaders/SHADER_fragment_sprite.gdshader"
+
+
+static func kind_of(id: int) -> int:
+	return id & 1
+
+
+static func item_of(id: int) -> String:
+	return CAN_ITEM if (id & 1) == CAN else FRAGMENT_ITEM
 ## Each machine's body, as boxes ([size, middle], measured off the kit), and
 ## how much ground it wants round its middle.
 const BODIES := {
@@ -150,6 +175,11 @@ const MOUTHS := {
 ## is opened from, and how long a refiner has each thing, seconds.
 @export var storage_slots := 9
 @export var storage_reach := 6.0
+## From how far a thing is picked off a belt, how near the look must pass it,
+## and how big a fragment is, metres.
+@export var pick_reach := 3.5
+@export var pick_near := 0.3
+@export var fragment_size := 0.32
 @export var refine_seconds := 2.0
 ## Stops everything where it is.
 @export var paused := false
@@ -209,6 +239,7 @@ class Outline:
 var parts: Array[Part] = []
 var belts: Array[Belt] = []
 var made := 0
+var picked := 0                  # taken off the belts by hand
 
 var _world: Node
 var _frame: Outline
@@ -224,6 +255,7 @@ var _ext_tall := 3.2
 var _extensions: MultiMeshInstance3D
 var _supports_stale := false
 var _items: MultiMeshInstance3D
+var _fragments: MultiMeshInstance3D
 var _item_xf := Transform3D()
 var _belt_mat: ShaderMaterial
 var _travel := 0.0
@@ -338,6 +370,21 @@ func _setup() -> void:
 	_items.multimesh.mesh = can_mesh.mesh
 	add_child(_items)
 	can.free()
+	# The fragments: a square each, turned to the eye by its shader.
+	var square := QuadMesh.new()
+	square.size = Vector2.ONE
+	var shine := ShaderMaterial.new()
+	shine.shader = load(FRAGMENT_SHADER)
+	shine.set_shader_parameter(&"sheet", load(FRAGMENT_SHEET))
+	square.material = shine
+	_fragments = MultiMeshInstance3D.new()
+	_fragments.name = "Fragments"
+	_fragments.multimesh = MultiMesh.new()
+	_fragments.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	_fragments.multimesh.use_custom_data = true
+	_fragments.multimesh.mesh = square
+	_fragments.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_fragments)
 	# (The kit's pieces are kept, out of the tree, to be copied for each machine.)
 	for mi: MeshInstance3D in _piece.values():
 		mi.get_parent().remove_child(mi)
@@ -831,14 +878,15 @@ func advance(dt: float) -> void:
 		if p.kind == PRODUCER and not p.jammed and p.wait <= 0.0 and p.rate > 0.0 \
 				and p.outs[0].belt != null and _room(p.outs[0].belt):
 			made += 1
-			_put(p.outs[0].belt, made)
+			_put(p.outs[0].belt, made * 2 + FRAGMENT)
 			p.count += 1
 			p.wait = 1.0 / p.rate
 		# (A refiner: the first in goes out, when there is room for it and it
 		# has had its time.)
 		if p.kind == REFINER and not p.held.is_empty() and not p.jammed and p.wait <= 0.0 \
 				and p.outs[0].belt != null and _room(p.outs[0].belt):
-			_put(p.outs[0].belt, p.held[0])
+			# (What comes out of a refiner is a can, whatever went in.)
+			_put(p.outs[0].belt, p.held[0] | CAN)
 			p.held.remove_at(0)
 			p.count += 1
 			if not p.held.is_empty():
@@ -884,7 +932,7 @@ func _take(p: Part, id: int) -> bool:
 		return true
 	if p.kind == STORAGE:
 		# Put away, while there is room; and with none, on out the other side.
-		if store(p, CAN_ITEM, 1) == 0:
+		if store(p, item_of(id), 1) == 0:
 			p.count += 1
 			return true
 		var o := p.outs[0]
@@ -956,16 +1004,28 @@ func storage_at(from: Vector3, dir: Vector3) -> Part:
 
 
 func can_use(from: Vector3, dir: Vector3) -> bool:
-	return storage_at(from, dir) != null
+	_looked = thing_at(from, dir)
+	return not _looked.is_empty() or storage_at(from, dir) != null
 
 
 func use_label() -> String:
+	if not _looked.is_empty():
+		return "TAKE THE %s" % String(Inventory.ITEMS[item_of(int(_looked["id"]))]["name"]).to_upper()
 	return "OPEN THE STORAGE"
+
+
+var _looked := {}
 
 
 ## Used: its slots over the bag's. (A moment later: the click that opened it is
 ## not also a click on the screen.)
 func try_use(from: Vector3, dir: Vector3) -> bool:
+	if Inventory.menu_open:
+		return false
+	# (A thing on a belt in front of the storage is what is taken.)
+	var found := thing_at(from, dir)
+	if not found.is_empty():
+		return pick(found)
 	var p := storage_at(from, dir)
 	if p == null or Inventory.menu_open:
 		return false
@@ -985,19 +1045,70 @@ func riding() -> int:
 
 func _show_items() -> void:
 	_belt_mat.set_shader_parameter(&"travel", _travel)
-	var mm := _items.multimesh
+	var cans := _items.multimesh
+	var bits := _fragments.multimesh
 	var n := riding()
-	if mm.instance_count < n:
-		mm.instance_count = maxi(64, nearest_po2(n))
-	mm.visible_instance_count = n
-	var at := 0
+	for mm: MultiMesh in [cans, bits]:
+		if mm.instance_count < n:
+			mm.instance_count = maxi(64, nearest_po2(n))
+	var can_at := 0
+	var bit_at := 0
 	for b in belts:
 		for i in b.at.size():
 			var xf := along(b, b.at[i])
-			# (Each turned its own way round, so the labels do not line up.)
-			xf.basis = xf.basis * Basis(Vector3.UP, float(b.ids[i] * 2654435761 % 628) * 0.01)
-			mm.set_instance_transform(at, xf * _item_xf)
-			at += 1
+			var id := b.ids[i]
+			if kind_of(id) == CAN:
+				# (Each turned its own way round, so the labels do not line up.)
+				xf.basis = xf.basis * Basis(Vector3.UP, float(id * 2654435761 % 628) * 0.01)
+				cans.set_instance_transform(can_at, xf * _item_xf)
+				can_at += 1
+			else:
+				# (Its own piece off the sheet; its middle half its height over the belt.)
+				var piece := (id >> 1) * 2654435761 % 32
+				bits.set_instance_transform(bit_at, Transform3D(Basis().scaled(Vector3.ONE * fragment_size), xf.origin + Vector3.UP * fragment_size * 0.5))
+				bits.set_instance_custom_data(bit_at, Color(float(piece % 8), float(piece / 8), 0, 0))
+				bit_at += 1
+	cans.visible_instance_count = can_at
+	bits.visible_instance_count = bit_at
+
+
+# ---- picked off the line ----
+
+## The thing on a belt that is looked at from near enough: {"belt", "index",
+## "id", "at" (in the world)}, or {} (also with something of the conveyor's in hand).
+func thing_at(from: Vector3, dir: Vector3) -> Dictionary:
+	if _bag == null or holding() != "":
+		return {}
+	dir = dir.normalized()
+	var best := {}
+	var best_d := pick_near
+	for b in belts:
+		for i in b.at.size():
+			var at := to_global(along(b, b.at[i]).origin + Vector3.UP * item_height * 0.5)
+			var t := (at - from).dot(dir)
+			if t < 0.0 or t > pick_reach:
+				continue
+			var d := at.distance_to(from + dir * t)
+			if d < best_d:
+				best_d = d
+				best = {"belt": b, "index": i, "id": b.ids[i], "at": at}
+	return best
+
+
+## It is taken off its belt and put in the bag: true if it was (the bag had room).
+func pick(found: Dictionary) -> bool:
+	if found.is_empty() or _bag == null:
+		return false
+	var b: Belt = found["belt"]
+	var i := int(found["index"])
+	if not belts.has(b) or i >= b.ids.size() or b.ids[i] != int(found["id"]):
+		return false
+	if int(_bag.add(item_of(b.ids[i]), 1)) > 0:
+		return false
+	b.at.remove_at(i)
+	b.ids.remove_at(i)
+	picked += 1
+	return true
 
 
 # ---- built by hand ----
@@ -1085,8 +1196,12 @@ func _build() -> void:
 		_ghost.visible = false
 	_hint.visible = item != ""
 	if item == "":
-		# (Nothing of the conveyor's in hand: a storage looked at can be opened.)
-		if cam != null and not _menus() and storage_at(cam.global_position, -cam.global_basis.z) != null:
+		# (Nothing of the conveyor's in hand: a thing on a belt can be taken, a
+		# storage looked at can be opened.)
+		if cam != null and not _menus() and can_use(cam.global_position, -cam.global_basis.z) and not _looked.is_empty():
+			_hint.visible = true
+			_hint.text = "USE: %s" % use_label()
+		elif cam != null and not _menus() and storage_at(cam.global_position, -cam.global_basis.z) != null:
 			_hint.visible = true
 			_hint.text = "USE: OPEN THE STORAGE   ·   %s: TAKE IT UP (EMPTY)" % Power.other_button()
 		return

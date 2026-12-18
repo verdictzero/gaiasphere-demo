@@ -119,8 +119,9 @@ func _process(_d: float) -> bool:
 	_run(120.0)
 	_check("full, it spills over into its way out", c.stored(store) == room and store.spilled > 20 and taker.count > 10
 			and c.made == c.riding() + room + taker.count, "(%d kept, %d passed on, %d taken)" % [c.stored(store), store.spilled, taker.count])
-	_check("  what it kept is cans, stacked as the bag stacks", store.slots.size() == 2 and store.slots[0] == [Conveyor.CAN_ITEM, Inventory.STACK] and store.slots[1] == [Conveyor.CAN_ITEM, Inventory.STACK]
-			and Inventory.ITEMS.has(Conveyor.CAN_ITEM) and ResourceLoader.exists(String(Inventory.ITEMS[Conveyor.CAN_ITEM]["icon"])))
+	# (Straight from a producer: fragments. See CHECK_belt_items.gd for cans.)
+	_check("  what it kept is fragments, stacked as the bag stacks", store.slots.size() == 2 and store.slots[0] == [Conveyor.FRAGMENT_ITEM, Inventory.STACK] and store.slots[1] == [Conveyor.FRAGMENT_ITEM, Inventory.STACK]
+			and Inventory.ITEMS.has(Conveyor.FRAGMENT_ITEM) and ResourceLoader.exists(String(Inventory.ITEMS[Conveyor.FRAGMENT_ITEM]["icon"])))
 	taker.jammed = true
 	_run(120.0)
 	var made := c.made
