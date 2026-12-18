@@ -66,8 +66,8 @@ extends CanvasLayer
 @export var food_per_health := 0.06
 ## Seconds of air in a breath, seconds to get it all back at the surface, and
 ## the health lost a second once it is gone.
-## (The user: "oxygen is used a bit faster under water": 36, from 45.)
-@export var breath := 36.0
+## (The user: "make it last 20 seconds".)
+@export var breath := 20.0
 @export var breath_back := 3.5
 @export var drown_harm := 14.0
 ## SWIMMING IS WORK. Stamina a second while swimming along, and how many times
