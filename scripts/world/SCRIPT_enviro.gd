@@ -70,6 +70,9 @@ const WEATHER_KEYS := ["golden_fog", "clear", "cloudy", "overcast", "foggy", "ra
 @export var letterbox := false
 ## The anamorphic lens flare on the sun (0 turns it off).
 @export_range(0.0, 2.0) var flare_strength := 0.85
+## The ball of glow on the sun, and the rainbow ring round it (0 turns each off).
+@export_range(0.0, 2.0) var flare_glow := 1.0
+@export_range(0.0, 2.0) var flare_halo := 1.0
 ## How far the fog turns gold when the sun is low (0 leaves it grey).
 @export_range(0.0, 1.0) var fog_warmth := 0.8
 
@@ -790,5 +793,8 @@ func _apply(dt: float) -> void:
 		_rays_mat.set_shader_parameter("light_uv", uv)
 		_rays_mat.set_shader_parameter("flare", (0.0 if submerged else flare_strength) * smoothstep(0.0, 0.3, facing)
 				* smoothstep(0.0, 0.08, light_dir.y) * minf(energy, 1.6) * (1.0 if use_sun else 0.3))
+		_rays_mat.set_shader_parameter("glow_ball", flare_glow)
+		# (The moon's ring is a pale thing.)
+		_rays_mat.set_shader_parameter("rainbow", flare_halo * (1.0 if use_sun else 0.5))
 		_rays_mat.set_shader_parameter("ray_color", Color(tint.r, tint.g, tint.b))
 		_rays_mat.set_shader_parameter("intensity", strength * (0.3 if submerged else 1.0) * (0.52 if use_sun else 0.26) * lerpf(1.0, 0.2, smoothstep(40.0, 300.0, cam.global_position.y)) * minf(energy + 0.15, 1.0))

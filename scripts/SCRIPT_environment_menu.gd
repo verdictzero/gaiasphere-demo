@@ -24,6 +24,8 @@ const ROWS := [
 	["spell", "Longest spell of weather", "slide", 1.0, 30.0, 0.5, "min"],
 	["fog_warmth", "Golden fog at dusk", "slide", 0.0, 1.0, 0.05, "%"],
 	["flare_strength", "Sun flare", "slide", 0.0, 2.0, 0.05, "%"],
+	["flare_glow", "Sun glow ball", "slide", 0.0, 2.0, 0.05, "%"],
+	["flare_halo", "Sun rainbow halo", "slide", 0.0, 2.0, 0.05, "%"],
 	["cinematic_grade", "Film grade", "slide", 0.0, 1.0, 0.05, "%"],
 	["spooky", "Cold cast", "slide", 0.0, 1.0, 0.05, "%"],
 ]

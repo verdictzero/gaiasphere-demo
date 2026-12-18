@@ -18,6 +18,14 @@ uniform float decay : hint_range(0.8, 1.0) = 0.97;
 // strung along the line from the sun through the middle of the frame.
 uniform float flare = 0.0;
 uniform vec3 flare_color : source_color = vec3(0.45, 0.65, 1.0);
+// And two more of the lens (the user: "give the sun a rainbow halo and a glow
+// ball flare in addition to the existing flare, right now the flare is just a
+// line"): a ball of glow on the sun itself, and a ring round it in the colours
+// of the rainbow, red inside to violet outside. Each its own amount.
+uniform float glow_ball = 1.0;
+uniform float rainbow = 1.0;
+uniform float rainbow_radius = 0.27;
+uniform float rainbow_width = 0.03;
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
@@ -63,6 +71,20 @@ void fragment() {
 				+ 0.6 * exp(-abs(d.y) * 260.0) / (1.0 + d.x * d.x * 1.2);
 		float halo = exp(-dot(d, d) * 22.0) * 0.5;
 		vec3 lens = flare_color * streak + ray_color * halo;
+		float far = length(d);
+		// THE GLOW BALL: a hot white core, a wide soft body in the light's colour.
+		float core = exp(-far * far * 420.0);
+		float body = exp(-far * far * 110.0) * 0.4 + 0.012 / (0.02 + far * far * 14.0) * exp(-far * 4.5);
+		lens += (mix(ray_color, vec3(1.0), 0.75) * core * 1.6 + ray_color * body) * glow_ball;
+		// THE RAINBOW HALO: a ring, its colour by how far out across the band.
+		float across = (far - rainbow_radius) / rainbow_width;
+		float band = exp(-across * across * 1.4);
+		if (rainbow > 0.001 && abs(across) < 4.0) {
+			float hue = clamp(across * 0.5 + 0.5, 0.0, 1.0) * 0.78;
+			vec3 spectrum = clamp(abs(fract(hue + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+			// (And a faint pale inner edge, as a real halo has.)
+			lens += (spectrum * band + vec3(0.12) * exp(-(across + 1.5) * (across + 1.5) * 1.2)) * 0.16 * rainbow;
+		}
 		// Ghosts: soft discs mirrored through the centre of the frame.
 		vec2 axis = (vec2(0.5) - light_uv) * aspect;
 		vec2 here = (SCREEN_UV - vec2(0.5)) * aspect;
