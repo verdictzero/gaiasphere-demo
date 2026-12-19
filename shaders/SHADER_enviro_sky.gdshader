@@ -136,14 +136,24 @@ vec3 bodies(vec3 dir) {
 	return col;
 }
 
-vec4 clouds(vec3 origin, vec3 dir, float jitter) {
+// What the half-resolution pass can carry of the cloud. On the Mobile renderer
+// that buffer is 10 bits a colour channel and TWO bits of alpha, so a cover
+// written to alpha comes back as four flat levels: the cloud's soft edge drawn
+// as a hard-edged band round a solid middle. So nothing goes in alpha. The
+// cloud is three numbers, each in a colour channel: how much sunlight it sends,
+// how much sky light, and how much of the sky it covers. The full pass puts the
+// colours back on. (Square-rooted on the way in, for the dark end at night.)
+const float SUN_MOST = 4.0;
+const float AMB_MOST = 1.5;
+
+vec3 clouds(vec3 origin, vec3 dir, float jitter) {
 	if (dir.y < 0.015 || max(cloud_coverage, cloud_coverage_was) < 0.01) {
-		return vec4(0.0);
+		return vec3(0.0);
 	}
 	float t0 = max((cloud_base - origin.y) / dir.y, 0.0);
 	float t1 = min((cloud_top - origin.y) / dir.y, 30000.0);
 	if (t1 <= t0) {
-		return vec4(0.0);
+		return vec3(0.0);
 	}
 	float n = float(cloud_steps);
 	// THE STEPS ARE SHORT NEAR AND LONG FAR (each a share of the way that grows
@@ -155,7 +165,8 @@ vec4 clouds(vec3 origin, vec3 dir, float jitter) {
 	float t = t0;
 	float dt = 0.0;
 	float trans = 1.0;
-	vec3 light = vec3(0.0);
+	float sunlit = 0.0;
+	float skylit = 0.0;
 	float cosang = dot(dir, cloud_light_dir);
 	// Two lobes: a bright forward one (the silver lining) and a soft back one.
 	float g1 = 0.72;
@@ -183,10 +194,9 @@ vec4 clouds(vec3 origin, vec3 dir, float jitter) {
 			float sun_t = exp(-od) * 0.72 + exp(-od * 0.22) * 0.28;
 			float powder = 1.0 - exp(-d * dt * 2.0);
 			float h = (p.y - cloud_base) / (cloud_top - cloud_base);
-			vec3 amb = cloud_ambient * (0.28 + 0.95 * h * h) + vec3(0.7, 0.75, 1.0) * flash * 2.5;
-			vec3 s = cloud_light_color * sun_t * min(phase, 1.4) * (0.6 + 1.2 * powder) * 1.5 + amb;
 			float a = 1.0 - exp(-d * dt);
-			light += s * a * trans;
+			sunlit += sun_t * min(phase, 1.4) * (0.6 + 1.2 * powder) * 1.5 * a * trans;
+			skylit += (0.28 + 0.95 * h * h) * a * trans;
 			trans *= 1.0 - a;
 			if (trans < 0.03) {
 				break;
@@ -195,8 +205,9 @@ vec4 clouds(vec3 origin, vec3 dir, float jitter) {
 	}
 	// Far cloud sinks into the haze.
 	float far = exp(-t0 * 0.00006);
-	float alpha = (1.0 - trans) * far * smoothstep(0.015, 0.09, dir.y);
-	return vec4(light / max(1.0 - trans, 1e-4), alpha);
+	float fade = far * smoothstep(0.015, 0.09, dir.y);
+	return vec3(sqrt(clamp(sunlit * fade / SUN_MOST, 0.0, 1.0)), sqrt(clamp(skylit * fade / AMB_MOST, 0.0, 1.0)),
+			(1.0 - trans) * fade);
 }
 
 void sky() {
@@ -207,9 +218,8 @@ void sky() {
 		vec3 j3 = fract(vec3(SCREEN_UV.xyx) * vec3(443.897, 441.423, 437.195));
 		j3 += dot(j3, j3.yzx + 19.19);
 		float jitter = fract((j3.x + j3.y) * j3.z);
-		vec4 c = clouds(POSITION, dir, jitter);
-		COLOR = c.rgb;
-		ALPHA = c.a;
+		COLOR = clouds(POSITION, dir, jitter);
+		ALPHA = 1.0;
 	} else if (AT_CUBEMAP_PASS) {
 		// What lights the world: the sky, greyed by however much cloud covers it.
 		vec3 col = atmosphere(dir);
@@ -218,8 +228,12 @@ void sky() {
 		COLOR = col;
 	} else {
 		vec3 col = atmosphere(dir) + bodies(dir);
-		vec4 c = HALF_RES_COLOR;
-		col = mix(col, c.rgb, clamp(c.a, 0.0, 1.0));
+		vec3 c = clamp(HALF_RES_COLOR.rgb, 0.0, 1.0);
+		float cover = c.b;
+		vec3 lit = cloud_light_color * c.r * c.r * SUN_MOST
+				+ cloud_ambient * c.g * c.g * AMB_MOST
+				+ vec3(0.7, 0.75, 1.0) * flash * 2.5 * cover;
+		col = col * (1.0 - cover) + lit;
 		COLOR = col;
 	}
 }
