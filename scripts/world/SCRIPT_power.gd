@@ -324,7 +324,9 @@ const KINDS := {
 	#                     been knocked loose with the hammer (SCRIPT_cargo_box.gd)
 	#                     and set down again: a storage box of its own size
 	#                     (`BOXES`). Found, not made.
-	"univ_cargo": {"name": "CARGO BOX", "stand": 0.55, "box": [Vector3(1.3, 1.05, 2.03), Vector3(0, -0.025, 0)], "plates": [], "glb": "cargo_box"},
+	#                     HALF THE SIZE IT WAS MODELLED AT ("scale"), as the found
+	#                     one is: the user: "make the cargo crate 1/2 as large".
+	"univ_cargo": {"name": "CARGO BOX", "stand": 0.275, "box": [Vector3(0.65, 0.525, 1.015), Vector3(0, -0.0125, 0)], "plates": [], "glb": "cargo_box", "scale": 0.5},
 	"univ_junction": {"name": "JUNCTION UNIT", "stand": 0.0, "box": [Vector3(1.25, 2.5, 1.25), Vector3(0, 1.25, 0)],
 		"plates": [[Vector3(0, 3.006, 1.25), Vector3(0, 0, 1), "in"], [Vector3(-1.25, 3.006, 0), Vector3(-1, 0, 0), "out"],
 			[Vector3(0, 3.006, -1.25), Vector3(0, 0, -1), "out"], [Vector3(1.25, 3.006, 0), Vector3(1, 0, 0), "out"]]},
@@ -647,6 +649,8 @@ func _input(event: InputEvent) -> void:
 static func _univ_model(kind: String, plain := false) -> Node3D:
 	var made: Node3D = (load(UNIV_FOLDER + String((KINDS.get(kind, {}) as Dictionary).get("glb", kind)) + ".glb") as PackedScene).instantiate()
 	made.name = "Univ"
+	# (A kind can be shown smaller than it was modelled: the cargo box.)
+	made.scale = Vector3.ONE * float((KINDS.get(kind, {}) as Dictionary).get("scale", 1.0))
 	# (The storage box's lid is modelled standing open: shut, it is a quarter turn down.)
 	var lid := made.find_child("box_lid", true, false) as Node3D
 	if lid != null:

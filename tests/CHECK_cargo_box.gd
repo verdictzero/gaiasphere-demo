@@ -84,9 +84,9 @@ func _process(_d: float) -> bool:
 			_check("what is in it is kept over a save", dev.kind == "univ_cargo" and dev.slots.size() == 9 and dev.slots[0] != null
 					and String(dev.slots[0][0]) == "berry" and int(dev.slots[0][1]) == 7)
 		6:
-			_check("struck with something in it: it stays", _power.strike(Vector3(30, 0.6, 3.0), _dir) and _power.devices.size() == 1 and _bag.count_of("berry") == 0)
+			_check("struck with something in it: it stays", _power.strike(Vector3(30, 0.3, 3.0), _dir) and _power.devices.size() == 1 and _bag.count_of("berry") == 0)
 			(_power.devices[0] as Power.Dev).slots[0] = null
-			_check("emptied and struck: taken down, and in the bag", _power.strike(Vector3(30, 0.6, 3.0), _dir)
+			_check("emptied and struck: taken down, and in the bag", _power.strike(Vector3(30, 0.3, 3.0), _dir)
 					and _bag.count_of("univ_cargo") == 1 and _power.devices.is_empty())
 			print("cargo box: %s" % ("ALL OK" if _fails == 0 else "%d FAILED" % _fails))
 			quit(0 if _fails == 0 else 1)

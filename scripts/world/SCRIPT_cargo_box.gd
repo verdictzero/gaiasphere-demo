@@ -38,7 +38,8 @@ const FOOT := 1.1
 
 @export var bag_path: NodePath = ^"../Inventory"
 ## Its size against how it was made.
-@export var size := 0.5
+## (The user: "make the cargo crate 1/2 as large": a quarter, from a half.)
+@export var size := 0.25
 ## How far off it can be worked, metres.
 @export var reach := 3.6
 ## Where it lies (its foot), and which way it is turned.
