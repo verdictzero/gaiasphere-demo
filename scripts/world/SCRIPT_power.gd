@@ -317,7 +317,9 @@ const KINDS := {
 	#                     with it when it is moved, and comes back to the bag
 	#                     (or stays lying in a box set down again where it
 	#                     stood, if the bag has no room) when it is taken down.
-	"univ_box": {"name": "STORAGE BOX", "stand": 0.55, "box": [Vector3(1.3, 1.05, 2.03), Vector3(0, -0.025, 0)], "plates": []},
+	# (Half the size it was modelled at, as the cargo box is: the user: "make
+	# the player crafted crates the same size".)
+	"univ_box": {"name": "STORAGE BOX", "stand": 0.275, "box": [Vector3(0.65, 0.525, 1.015), Vector3(0, -0.0125, 0)], "plates": [], "scale": 0.5},
 	#   THE CARGO BOX     (the user: "make the found cargo containers 'mine-able'
 	#                     / re-usable by the player, takeing up one inventory
 	#                     slot".) The crate the shuttle dropped, once it has
