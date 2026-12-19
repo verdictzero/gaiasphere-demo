@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b3mtb80eksjwm"
-path="res://.godot/imported/fir_tall_b_impostor_basecolor.png-aac09e96cbb90275189f8abb876cde2d.ctex"
+path.s3tc="res://.godot/imported/fir_tall_b_impostor_basecolor.png-aac09e96cbb90275189f8abb876cde2d.s3tc.ctex"
+path.etc2="res://.godot/imported/fir_tall_b_impostor_basecolor.png-aac09e96cbb90275189f8abb876cde2d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/fir/textures/impostors/fir_tall_b_impostor_basecolor.png"
-dest_files=["res://.godot/imported/fir_tall_b_impostor_basecolor.png-aac09e96cbb90275189f8abb876cde2d.ctex"]
+dest_files=["res://.godot/imported/fir_tall_b_impostor_basecolor.png-aac09e96cbb90275189f8abb876cde2d.s3tc.ctex", "res://.godot/imported/fir_tall_b_impostor_basecolor.png-aac09e96cbb90275189f8abb876cde2d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

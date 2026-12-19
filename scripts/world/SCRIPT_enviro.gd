@@ -60,7 +60,7 @@ const WEATHER_KEYS := ["golden_fog", "clear", "cloudy", "overcast", "foggy", "ra
 @export var god_rays := true
 ## The camera: depth of field, the eye adjusting to light and dark, and the lens
 ## pass (grade, vignette, fringing, grain). Each can be turned off.
-@export var depth_of_field := true
+@export var depth_of_field := false
 @export var eye_adaptation := true
 @export var lens_effects := true
 ## Film grain over the picture (under the CRT), 0 none; SHADER_lens's `grain`.
@@ -272,7 +272,7 @@ func graphics_now() -> Dictionary:
 
 func apply_graphics(g: Dictionary) -> void:
 	if _cam_attr != null:
-		var dof := bool(g.get("dof", true))
+		var dof := bool(g.get("dof", false))
 		_cam_attr.dof_blur_far_enabled = dof
 		_cam_attr.dof_blur_near_enabled = dof
 		if dof:

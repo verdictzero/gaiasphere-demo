@@ -1,9 +1,26 @@
 // IMPOSTORS: the far levels of detail of a tree or fern, drawn from baked views
 // (assets/*/textures/impostors). With `billboard` off this is the crossed pair of
 // planes; with it on, a single quad that turns about the vertical to face the
-// camera. They are lit by their up-leaning vertex normals alone: the baked colour
-// already holds the crown's own shading, and a normal map on two crossed planes
-// lights one of them and blacks out the other.
+// camera. The crossed planes (the ferns) are lit by their up-leaning vertex
+// normals alone: a normal map on two crossed planes lights one of them and
+// blacks out the other.
+//
+// A TREE'S BILLBOARD IS LIT AS THE ROUND THING IT STANDS FOR (`volume_light`;
+// the user: "we need final tier billboard LODs to look and be lit more like
+// real trees, maybe with a PBR impostor system or different lighting
+// technique"). A flat card lit by one normal is one flat tone: a wood of them
+// reads as cut-outs. So, per pixel:
+//   round     the normal is that of a cone-shaped crown: out to the side at
+//             the crown's edge, at the eye in the middle, leaning up as boughs
+//             do; the crown's width at each height is the fir's own outline.
+//             The sun's side of every tree is bright and the far side in shade,
+//             as it is on the meshes nearer by.
+//   detail    the baked normals (the impostor's own normal atlas) break that
+//             up, bough by bough.
+//   depth     the crown is darker low down and deep in, where a real one
+//             shades itself.
+//   leaves    the light is SHADER_foliage's: wrapped past the terminator, and
+//             glowing through from behind (the bright rim of a backlit tree).
 shader_type spatial;
 // They neither cast shadows (SCRIPT_flora.gd) nor take them: a shadow falling
 // across flat planes draws the planes.
@@ -17,6 +34,25 @@ uniform bool billboard = false;
 // square to the screen, parallel to each other: the user's "camera plane Y axis
 // billboards"), and not each to the camera's own position.
 uniform bool face_plane = false;
+// The round lighting above (billboards only), and what it is made with.
+uniform bool volume_light = false;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_disable;
+// The card's own U runs over the first of four views side by side, as the
+// atlases were first made (0 to a quarter). A FIR'S IS ONE VIEW, THE WHOLE
+// PICTURE (tools/bake_tree_impostors.gd: 1024 x 2048, drawn from the fir's own
+// mesh with no light on it): its U is stretched to all of it by this.
+uniform float uv_scale_x = 1.0;
+uniform float round_amount : hint_range(0.0, 1.0) = 0.9;
+uniform float detail_amount : hint_range(0.0, 1.5) = 0.55;
+uniform float up_lean : hint_range(0.0, 1.5) = 0.45;
+uniform float depth_shade : hint_range(0.0, 1.0) = 0.3;
+uniform vec3 backlight : source_color = vec3(0.1, 0.14, 0.05);
+uniform float sss_strength : hint_range(0.0, 8.0) = 4.5;
+uniform float wrap : hint_range(0.0, 1.0) = 0.45;
+
+varying vec3 card_right;       // in view space: across the card, and out of it at the eye
+varying vec3 card_out;
+varying vec3 card_up;
 
 global uniform float enviro_wetness;
 #include "res://shaders/SHADERINC_lod_fade.gdshaderinc"
@@ -38,12 +74,16 @@ void vertex() {
 		float sy = length(MODEL_MATRIX[1].xyz);
 		world = root + right * VERTEX.x * sx + vec3(0.0, VERTEX.y * sy, 0.0);
 		n = normalize(to_cam * 0.5 + vec3(0.0, 0.85, 0.0));
+		card_right = mat3(VIEW_MATRIX) * right;
+		card_out = mat3(VIEW_MATRIX) * to_cam;
+		card_up = mat3(VIEW_MATRIX) * vec3(0.0, 1.0, 0.0);
 	} else {
 		world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	}
 	if (lod_fade_gone(lod_keep)) {
 		world = MODEL_MATRIX[3].xyz;
 	}
+	UV.x *= uv_scale_x;
 	VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
 	NORMAL = normalize(mat3(VIEW_MATRIX) * n);
 }
@@ -53,7 +93,38 @@ void fragment() {
 	if (c.a * 1.6 < alpha_cut || lod_fade_discard(FRAGCOORD.xy)) {
 		discard;       // see SHADER_foliage: not the ALPHA scissor route
 	}
-	ALBEDO = c.rgb * tint * mix(1.0, 0.8, enviro_wetness);
+	vec3 albedo = c.rgb * tint * mix(1.0, 0.8, enviro_wetness);
+	if (volume_light && billboard) {
+		// Where on the tree: across (-1 to 1 over the card) and up (0 foot, 1 tip).
+		float across = UV.x * 2.0 - 1.0;
+		float up = 1.0 - UV.y;
+		// The crown's half-width there, as a share of the card's: a cone on a stem.
+		float girth = clamp(1.35 * (1.0 - up), 0.1, 0.68);
+		float side = clamp(across / girth, -1.0, 1.0) * round_amount;
+		vec3 round_n = card_right * side + card_out * sqrt(max(1.0 - side * side, 0.0)) + card_up * up_lean;
+		// (The baked normals: x across the card, y up it.)
+		vec2 fine = (texture(normal_tex, UV).rg * 2.0 - 1.0) * detail_amount;
+		NORMAL = normalize(round_n + card_right * fine.x + card_up * fine.y);
+		// Darker low down and toward the stem, lighter at the tip and the edge.
+		float deep = (1.0 - abs(side)) * (1.0 - smoothstep(0.25, 0.95, up));
+		albedo *= 1.0 - depth_shade * deep;
+	}
+	ALBEDO = albedo;
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.15;
+}
+
+
+// The leaves' own light (SHADER_foliage's), for a tree's billboard.
+void light() {
+	float ndl = dot(NORMAL, LIGHT);
+	if (volume_light && billboard) {
+		float lit = clamp((ndl + wrap) / (1.0 + wrap), 0.0, 1.0);
+		float through = clamp(-ndl, 0.0, 1.0) * 0.5;
+		float toward = pow(clamp(dot(VIEW, -LIGHT), 0.0, 1.0), 3.0);
+		vec3 passed = backlight * sss_strength * (through + toward * 1.4);
+		DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (vec3(lit) + passed) / PI;
+	} else {
+		DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * clamp(ndl, 0.0, 1.0) / PI;
+	}
 }

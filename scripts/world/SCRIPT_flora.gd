@@ -346,6 +346,10 @@ func _build_layers() -> void:
 		"tint": Color(0.8, 0.9, 0.7), "alpha_cut": 0.4, "roughness": 0.65,
 		"wind_bend": 0.07, "wind_flutter": 0.02, "backlight": Color(0.2, 0.26, 0.06)})
 
+	# (A TREE SNAPS from one level to the next: see SHADERINC_lod_fade's lod_band.)
+	for mat: ShaderMaterial in [needles, boughs, bark]:
+		mat.set_shader_parameter("lod_band", tree_lod_band)
+
 	# --- trees: three meshes near, crossed planes and billboards far
 	var tree_kinds: Array[Dictionary] = []
 	for fir in FIRS:
@@ -361,14 +365,18 @@ func _build_layers() -> void:
 		var board := _mesh_of("res://assets/fir/%s/%s_lod7_billboard.gltf" % [fir, fir])
 		board.surface_set_material(0, _shader_mat("res://shaders/SHADER_impostor.gdshader", {
 			"albedo_tex": load(atlas + "basecolor.png"),
-			"tint": Color(0.44, 0.57, 0.5), "billboard": true}))
+			"tint": Color(1.05, 0.98, 1.3), "billboard": true, "lod_band": tree_lod_band, "uv_scale_x": 4.0,
+			# (Lit as the round crown it stands for: SHADER_impostor's volume_light.)
+			"volume_light": true, "normal_tex": load(atlas + "normal.png")}))
 		# THE MIDDLE DISTANCE (the user: "make intermediate far trees camera plane Y
 		# axis billboards instead of cross meshes"): the same single card, turned
 		# about the vertical to the camera's plane, not two crossed cards.
 		var cross := board.duplicate() as ArrayMesh
 		cross.surface_set_material(0, _shader_mat("res://shaders/SHADER_impostor.gdshader", {
 			"albedo_tex": load(atlas + "basecolor.png"),
-			"tint": Color(0.44, 0.57, 0.5), "billboard": true, "face_plane": true}))
+			"tint": Color(1.05, 0.98, 1.3), "billboard": true, "face_plane": true, "lod_band": tree_lod_band, "uv_scale_x": 4.0,
+			# (Lit as the round crown it stands for: SHADER_impostor's volume_light.)
+			"volume_light": true, "normal_tex": load(atlas + "normal.png")}))
 		# The trunk, to walk into: a post as thick as this fir's foot.
 		var trunk := CylinderShape3D.new()
 		trunk.radius = TRUNKS[FIRS.find(fir)] * 1.2
@@ -1263,10 +1271,11 @@ func _place_beach_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Arr
 				continue
 			if _hits(ROCKS, f, x, z, 0.2):
 				continue
-			# (LONG AND TALL, the user's: the clump is most of its card, so 2 to 3.3
-			# metres of card is a clump of 1.5 to 2.5 metres.)
-			var tall := (2.0 + 1.3 * _hash(cx, cz, 75)) * lerpf(0.7, 1.0, d) * lerpf(0.85, 1.1, back)
-			var basis := Basis(Vector3.UP, _hash(cx, cz, 76) * TAU).scaled(Vector3(tall * 0.55, tall, tall * 0.55))
+			# (AS TALL AS THE MEADOW'S GRASS, and no taller: the user: "make beach
+			# grass same height as normal grass". `_place_grass`'s own range, and
+			# as wide as it is tall, as that is. It was 2 to 3.3 metres of card.)
+			var tall := 0.45 + 0.55 * _hash(cx, cz, 75)
+			var basis := Basis(Vector3.UP, _hash(cx, cz, 76) * TAU).scaled(Vector3(tall, tall, tall))
 			_push(buf, basis, Vector3(x, y - 0.05, z))
 			buf.append_array([float(int(_hash(cx, cz, 77) * 5.0) % 5), _hash(cx, cz, 78), _hash(cx, cz, 79), 0.0])
 	return [buf]
@@ -1643,7 +1652,7 @@ func prefill_covered() -> void:
 ## and only places whatever the file does not hold. No file, or one whose
 ## signature no longer matches, and it is all worked out here as before.
 const BAKE_STORE := "flora"
-const BAKE_VERSION := 6
+const BAKE_VERSION := 7
 ## Ground steeper than this (rise over run) is a cliff's face and bare: where the
 ## terrain's shader begins to draw it as rock (`cliff_face` there: 0.55).
 const ROCK_FACE := 0.52
@@ -2395,8 +2404,13 @@ func _sweep(layer: Dictionary, key: Vector2i, zones: Array) -> void:
 					break
 
 
-## Half the hand-over band, as a share of the distance: SHADERINC_lod_fade's LOD_BAND.
+## Half the hand-over band, as a share of the distance: SHADERINC_lod_fade's
+## lod_band as it is by default. (Which levels a tile draws is worked out with
+## this, the widest any plant's band is: the trees' own is far narrower.)
 const LOD_BAND := 0.12
+## The trees' own: so narrow that a tree is seen at one level or the next, not
+## part way between (0.12 is the slow hand-over everything else has).
+@export_range(0.002, 0.12) var tree_lod_band := 0.015
 
 
 ## The nearest and farthest a tile's plants can be from the camera.

@@ -130,7 +130,9 @@ const PRESET_TABLE := {
 		"god_rays": [false, false, true, true, true, true],
 		"water_ssr": [0.0, 0.0, 1.0, 1.0, 2.0, 2.0],
 		"water_ssr_res": [2.0, 2.0, 1.0, 1.0, 0.0, 0.0],
-		"dof": [false, false, false, true, true, true],
+		# (Off at every preset for now, the user's: "disable depth of field by
+		# default for now". The tick is still there to turn it on.)
+		"dof": [false, false, false, false, false, false],
 		"ao_method": [0.0, 0.0, 1.0, 2.0, 3.0, 3.0],
 		"ao_samples": [4.0, 6.0, 8.0, 10.0, 12.0, 16.0],
 		"ao_max_distance": [60.0, 100.0, 160.0, 200.0, 260.0, 320.0],
@@ -186,7 +188,7 @@ const PRESET_TABLE := {
 		"god_rays": [false, false, false, false, true, true],
 		"water_ssr": [0.0, 0.0, 0.0, 0.0, 1.0, 1.0],
 		"water_ssr_res": [2.0, 2.0, 2.0, 2.0, 2.0, 1.0],
-		"dof": [false, false, false, false, false, true],
+		"dof": [false, false, false, false, false, false],
 		# (None at HIGH, the default: a pass over every pixel, and the thick grass
 		# round the player does its work there.)
 		"ao_method": [0.0, 0.0, 0.0, 0.0, 1.0, 2.0],
@@ -266,7 +268,7 @@ func _ready() -> void:
 		_terrain_lods = (_world.get("lod_distances") as PackedFloat32Array).duplicate()
 	_defaults = {"veg_distance": 1.0, "lod_distance": 1.0, "impostor_distance": 1.0, "grass_distance": 1.0,
 		"grass_density": 1.0, "grass_far": 0.22, "grass_thick": 0.25, "terrain_detail": 1.0, "shadow_distance": 220.0, "render_scale": 1.0, "upscale_sharpen": 0.0,
-		"clouds": 1.0, "veg_shadows": true, "dof": true, "bloom": true, "god_rays": true, "water_ssr": 1.0, "water_ssr_res": 0.0, "fps": false,
+		"clouds": 1.0, "veg_shadows": true, "dof": false, "bloom": true, "god_rays": true, "water_ssr": 1.0, "water_ssr_res": 0.0, "fps": false,
 		"shadows": true, "shadow_quality": 1.0,
 		"window_mode": 0.0, "window_size": 4.0, "view_height": 0.0, "msaa": 0.0, "fxaa": false, "vsync": true, "fps_cap": 4.0, "fov": 75.0,
 		"far_normals": true, "normal_reach": 140.0, "far_single": true, "stochastic_reach": 90.0}
