@@ -135,6 +135,22 @@ func _ready() -> void:
 	_torch.position = Vector3(0.22, -0.18, 0.0)
 	_torch.visible = false
 	_cam.add_child(_torch)
+	# AND A GLOW ROUND WHOEVER HOLDS IT (the user: "when the flashlight is on, add
+	# an omni light with no shadows at the player as well"). A beam alone leaves
+	# everything outside its cone pitch black, the ground at the feet included; a
+	# held torch spills a little light all round. It hangs off the torch, so it is
+	# on exactly when the torch is, and it casts no shadows: nothing extra is drawn.
+	var glow := OmniLight3D.new()
+	glow.name = "Glow"
+	glow.light_color = _torch.light_color
+	glow.light_energy = 1.1
+	glow.light_specular = 0.2
+	glow.omni_range = 9.0
+	glow.omni_attenuation = 1.4
+	glow.shadow_enabled = false
+	glow.light_cull_mask = _torch.light_cull_mask
+	glow.position = -_torch.position
+	_torch.add_child(glow)
 	add_to_group(Prewarm.GROUP)
 	floor_max_angle = deg_to_rad(50.0)
 	floor_snap_length = 0.4
