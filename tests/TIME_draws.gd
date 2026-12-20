@@ -84,18 +84,29 @@ func _cave_step(explorer: Node3D) -> bool:
 			for g: Dictionary in gates:
 				var a: Vector3 = g["arrive"]
 				var l: Vector3 = g["leave"]
-				print("draws: cave gate: arrive inside %s, %.1f m from the outer wall, in sight of it: %s; leave inside the roof: %s" % [
-						field.cave_inside(a.x, a.y + 0.5, a.z, 0.5), a.distance_to(g["outer"]),
-						_clear(off + a + Vector3.UP * 1.2, off + (g["outer"] as Vector3)),
-						field.cave_inside(l.x, l.y + 0.5, l.z, 0.5)])
-			_look(explorer, off + (gate["leave"] as Vector3) + Vector3.UP * 1.7, off + (gate["outer"] as Vector3))
+				var m: Vector3 = g["mouth"]
+				print("draws: cave gate: the outer wall %.1f m past the mouth and %.1f m below it, in sight from the mouth: %s, from outside: %s; arrive inside %s, in sight of the inner wall: %s" % [
+						m.distance_to(g["outer"]), m.y - (g["outer"] as Vector3).y + 1.5,
+						_clear(off + m + Vector3.UP * 1.6, off + (g["outer"] as Vector3)),
+						_clear(off + l + Vector3.UP * 1.6, off + (g["outer"] as Vector3)),
+						field.cave_inside(a.x, a.y + 0.5, a.z, 0.5),
+						_clear(off + a + Vector3.UP * 1.2, off + (g["inner"] as Vector3))])
+			_look(explorer, off + (gate["leave"] as Vector3) + Vector3.UP * 1.7, off + (gate["mouth"] as Vector3) + Vector3.UP * 0.5)
 			_wait = 60
 		1:
 			_line("OUTSIDE THE MOUTH", _count(), {})
 			_shot("cave_0_outside")
 			print("draws: cave: can_use from outside %s, label %s" % [cave.call(&"can_use", cam.global_position, -cam.global_basis.z), cave.call(&"use_label")])
-			explorer.global_position = off + (gate["outer"] as Vector3) - Vector3.UP * 1.4 - (-cam.global_basis.z) * 3.0
+			_look(explorer, off + (gate["mouth"] as Vector3) + Vector3.UP * 1.7, off + (gate["by"] as Vector3))
 			_wait = 30
+			_cave = 10
+			return false
+		10:
+			_shot("cave_0b_from_the_mouth")
+			_look(explorer, off + (gate["by"] as Vector3), off + (gate["outer"] as Vector3))
+			_wait = 30
+			_cave = 2
+			return false
 		2:
 			_shot("cave_1_at_the_wall")
 			print("draws: cave: at the wall can_use %s; try_use %s" % [cave.call(&"can_use", cam.global_position, -cam.global_basis.z),

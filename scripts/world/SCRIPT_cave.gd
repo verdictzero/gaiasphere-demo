@@ -554,13 +554,18 @@ func _frame_job(dt: float) -> void:
 ## ground, plants, rocks, clouds, beasts and watchers are neither drawn nor run,
 ## and the cave's lamps are lit only then.
 static var in_cave := false
-## How far past where the roof closes the outer wall stands; how far past that
-## the player is put down at the least, and at the most if no bend comes; and how
-## far back from there the inner wall stands. Metres along the passage.
+## How far past where the roof closes the outer wall stands at the least.
+## Metres along the passage, as all of these are.
 const GATE_IN := 7.0
-const ARRIVE_MIN := 26.0
-const ARRIVE_MAX := 70.0
-const EXIT_BACK := 10.0
+## The outer wall: how far the passage must have turned from the way it went in
+## (the cosine of it), how far past that turn the wall stands, and how far in at
+## the most. Then the inner wall EXIT_BACK past the outer, and the player put
+## down ARRIVE_ON past that.
+const GATE_TURN := 0.5
+const GATE_PAST := 5.0
+const GATE_MAX := 38.0
+const EXIT_BACK := 8.0
+const ARRIVE_ON := 10.0
 ## What of the island is put away while the player is in the cave: not drawn,
 ## and (but for the ground, which is still stood under) not run.
 const ISLAND := ["GaiaSphere", "Flora", "CliffRocks", "Understory", "BerryBushes", "CloudSea", "FogPatches",
@@ -582,23 +587,32 @@ func _gate(way: Dictionary) -> void:
 	var n := at.size()
 	if n < 24:
 		return
-	var i0 := clampi(IslandField.cave_step(along, float(way["under"]) + GATE_IN), 2, n - 16)
-	# Where the player arrives: past the first bend (the passage turned a good
-	# sixty degrees from the way it ran at the wall), and a fair walk in.
-	var ia := -1
-	for i in range(i0, n - 4):
-		var gone := along[i] - along[i0]
-		if gone >= ARRIVE_MAX or (gone >= ARRIVE_MIN and ahead[i].dot(ahead[i0]) < 0.5):
-			ia = i
+	# THE OUTER WALL IS ROUND THE FIRST CORNER (the user: "show more of the cave
+	# interior from the surface entrance, have it go down and out of sight around
+	# a corner and then stop"): from the mouth the passage is open and seen going
+	# down, as far as where it has turned a good sixty degrees from the way it
+	# went in, and the wall stands a few metres past that, out of sight. (Or at
+	# GATE_MAX in, where a passage never turns that far.)
+	var im := clampi(IslandField.cave_step(along, float(way["under"])), 1, n - 20)
+	var total := along[n - 1]
+	var wall_at := along[im] + GATE_MAX
+	for i in range(im, n):
+		var gone := along[i] - along[im]
+		if gone >= GATE_MAX:
 			break
-	if ia < 0:
-		ia = n - 5
-	var i1 := clampi(IslandField.cave_step(along, along[ia] - EXIT_BACK), i0 + 3, ia - 2)
+		if gone >= GATE_IN and ahead[i].dot(ahead[im]) < GATE_TURN:
+			wall_at = along[i] + GATE_PAST
+			break
+	wall_at = minf(wall_at, total - EXIT_BACK - ARRIVE_ON - 2.0)
+	var i0 := clampi(IslandField.cave_step(along, wall_at), im + 2, n - 8)
+	# The inner wall a little further on, and the player put down past that.
+	var i1 := clampi(IslandField.cave_step(along, along[i0] + EXIT_BACK), i0 + 2, n - 5)
+	var ia := clampi(IslandField.cave_step(along, along[i1] + ARRIVE_ON), i1 + 2, n - 2)
 	var il := clampi(IslandField.cave_step(along, maxf(float(way["under"]) - 5.0, 1.0)), 0, i0 - 1)
 	for i: int in [i0, i1]:
 		_wall(at[i], ahead[i], float((way["wide"] as PackedFloat32Array)[i]), float((way["tall"] as PackedFloat32Array)[i]))
 	_gates.append({
-		"outer": at[i0] + Vector3.UP * 1.5, "inner": at[i1] + Vector3.UP * 1.5,
+		"mouth": at[im], "by": at[maxi(IslandField.cave_step(along, along[i0] - 3.5), im)] + Vector3.UP * 1.5, "outer": at[i0] + Vector3.UP * 1.5, "inner": at[i1] + Vector3.UP * 1.5,
 		"arrive": at[ia] + Vector3.UP * 0.3, "arrive_yaw": atan2(-ahead[ia].x, -ahead[ia].y),
 		"leave": at[il] + Vector3.UP * 0.4, "leave_yaw": atan2(ahead[il].x, ahead[il].y),
 	})
@@ -822,7 +836,7 @@ func _walls_in(made: Array, pieces: Array, origin: Vector3, took: int) -> void:
 			var middle := mmi.position + mesh.get_aabb().get_center()
 			var by_mouth := false
 			for gate: Dictionary in _gates:
-				by_mouth = by_mouth or middle.distance_to(gate["outer"]) < MOUTH_REACH
+				by_mouth = by_mouth or middle.distance_to(gate["outer"]) < MOUTH_REACH or middle.distance_to(gate["mouth"]) < MOUTH_REACH
 			mmi.set_meta(&"by_mouth", by_mouth)
 			mmi.visible = in_cave or by_mouth
 			add_child(mmi)
