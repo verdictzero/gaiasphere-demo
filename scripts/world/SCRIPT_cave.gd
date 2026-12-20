@@ -564,8 +564,8 @@ const GATE_IN := 7.0
 const GATE_TURN := 0.5
 const GATE_PAST := 5.0
 const GATE_MAX := 38.0
-const EXIT_BACK := 8.0
-const ARRIVE_ON := 10.0
+const EXIT_BACK := 6.0
+const ARRIVE_ON := 8.0
 ## What of the island is put away while the player is in the cave: not drawn,
 ## and (but for the ground, which is still stood under) not run.
 const ISLAND := ["GaiaSphere", "Flora", "CliffRocks", "Understory", "BerryBushes", "CloudSea", "FogPatches",
@@ -600,10 +600,12 @@ func _gate(way: Dictionary) -> void:
 		var gone := along[i] - along[im]
 		if gone >= GATE_MAX:
 			break
-		if gone >= GATE_IN and ahead[i].dot(ahead[im]) < GATE_TURN:
+		# (Out of sight: turned a good sixty degrees, or the straight line to it
+		# from an eye at the mouth leaves the passage, as it does where it dips.)
+		if gone >= GATE_IN and (ahead[i].dot(ahead[im]) < GATE_TURN or not _sees(at[im] + Vector3.UP * 1.6, at[i] + Vector3.UP * 1.5)):
 			wall_at = along[i] + GATE_PAST
 			break
-	wall_at = minf(wall_at, total - EXIT_BACK - ARRIVE_ON - 2.0)
+	wall_at = minf(wall_at, total - EXIT_BACK - ARRIVE_ON - 1.0)
 	var i0 := clampi(IslandField.cave_step(along, wall_at), im + 2, n - 8)
 	# The inner wall a little further on, and the player put down past that.
 	var i1 := clampi(IslandField.cave_step(along, along[i0] + EXIT_BACK), i0 + 2, n - 5)
@@ -616,6 +618,16 @@ func _gate(way: Dictionary) -> void:
 		"arrive": at[ia] + Vector3.UP * 0.3, "arrive_yaw": atan2(-ahead[ia].x, -ahead[ia].y),
 		"leave": at[il] + Vector3.UP * 0.4, "leave_yaw": atan2(ahead[il].x, ahead[il].y),
 	})
+
+
+## Whether the straight line from `a` to `b` stays in the cave's passages.
+func _sees(a: Vector3, b: Vector3) -> bool:
+	var steps := maxi(int(a.distance_to(b) / 0.6), 1)
+	for s in range(1, steps):
+		var p := a.lerp(b, float(s) / float(steps))
+		if not _field.cave_inside(p.x, p.y, p.z, -0.2):
+			return false
+	return true
 
 
 ## A black wall across the passage: nothing is seen past it, and nothing walks through.
@@ -646,7 +658,7 @@ func _wall(foot: Vector3, way: Vector2, wide: float, tall: float) -> void:
 ## THE CAVE'S ROCK IS DRAWN ONLY IN THE CAVE, but for what stands within this of
 ## a mouth's outer wall: from the island the rest was a hundred to two hundred
 ## thousand triangles a frame (tests/TIME_draws.gd) of rock under the ground.
-const MOUTH_REACH := 40.0
+const MOUTH_REACH := 48.0
 
 
 func _walls_shown() -> void:
@@ -840,6 +852,10 @@ func _walls_in(made: Array, pieces: Array, origin: Vector3, took: int) -> void:
 				by_mouth = by_mouth or middle.distance_to(gate["outer"]) < MOUTH_REACH or middle.distance_to(gate["mouth"]) < MOUTH_REACH
 			mmi.set_meta(&"by_mouth", by_mouth)
 			mmi.visible = in_cave or by_mouth
+			# (And what is seen from the island casts no shadow: the sun does not
+			# reach it, and it was a quarter of a million triangles in its maps.)
+			if by_mouth:
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mmi)
 	# SOLID: its own faces, both sides (nothing falls out through a back face).
 	var faces := PackedVector3Array()

@@ -217,7 +217,7 @@ const PRESET_TABLE := {
 		"cliff_lod": [0.35, 0.45, 0.55, 0.7, 1.0, 1.5],
 		"cliff_far": [150.0, 200.0, 250.0, 300.0, 500.0, 800.0],
 		"cliff_reach": [800.0, 1500.0, 2500.0, 4000.0, 6000.0, 6000.0],
-		"cliff_shadow": [0.0, 0.0, 0.0, 60.0, 150.0, 300.0],
+		"cliff_shadow": [0.0, 0.0, 0.0, 30.0, 150.0, 300.0],
 	},
 }
 ## The level of the MOBILE row a phone starts at, and DEFAULTS goes back to.

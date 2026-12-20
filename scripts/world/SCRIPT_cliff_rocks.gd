@@ -85,7 +85,7 @@ const KIT_SUNK := [0.06, 0.06, 0.06, 0.2, 0.26]
 const TILE := 256.0
 const LOD_BAND := 0.12
 ## The side of the small squares the blocks' near levels are drawn in.
-const NEAR_TILE := 64.0
+const NEAR_TILE := 40.0
 const CACHE_VERSION := 23   # (the layout; how it is drawn is not kept)
 ## Past this every rock in a square is drawn in ONE draw, as the simplest shard
 ## (at this distance one broken column is as good as another): a draw a square,
