@@ -38,7 +38,7 @@ float wood_clearing(vec2 p) {
 // ground is lush grass (moss, in the wood); between them dry and worn, toned
 // toward earth (needle litter, in the wood).
 float grass_patch(vec2 p) {
-	return smoothstep(0.5, 0.55, noise32(p / 44.0, 85) * 0.72 + noise32(p / 13.0, 86) * 0.28);
+	return smoothstep(0.515, 0.54, noise32(p / 44.0, 85) * 0.72 + noise32(p / 13.0, 86) * 0.28);
 }
 const vec3 BARE_TONE = vec3(0.74, 0.6, 0.46);
 const vec3 TURF_TONE = vec3(0.9, 1.06, 0.82);

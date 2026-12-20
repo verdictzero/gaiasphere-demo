@@ -771,7 +771,7 @@ static func wood_zones(x: float, z: float) -> Vector2:
 ## from this same arithmetic (SHADERINC_ground_lay's `grass_patch`), so the
 ## green on the ground is exactly where the blades stand.
 static func turf(x: float, z: float) -> float:
-	return smoothstep(0.5, 0.55, _noise32(x / 44.0, z / 44.0, 85) * 0.72 + _noise32(x / 13.0, z / 13.0, 86) * 0.28)
+	return smoothstep(0.515, 0.54, _noise32(x / 44.0, z / 44.0, 85) * 0.72 + _noise32(x / 13.0, z / 13.0, 86) * 0.28)
 
 
 ## How much a point is in the wood (the field's forest), as the shader takes it.
@@ -1687,7 +1687,7 @@ func prefill_covered() -> void:
 ## and only places whatever the file does not hold. No file, or one whose
 ## signature no longer matches, and it is all worked out here as before.
 const BAKE_STORE := "flora"
-const BAKE_VERSION := 8
+const BAKE_VERSION := 9
 ## Ground steeper than this (rise over run) is a cliff's face and bare: where the
 ## terrain's shader begins to draw it as rock (`cliff_face` there: 0.55).
 const ROCK_FACE := 0.52
