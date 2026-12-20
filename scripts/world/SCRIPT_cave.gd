@@ -970,16 +970,18 @@ func _blocks_out(mesh: Mesh, origin: Vector3) -> void:
 	# and several times that in the sun's shadow maps: tests/TIME_draws.gd.)
 	var far_mm := mm.duplicate() as MultiMesh
 	far_mm.mesh = MeshLods.reduced(mesh as ArrayMesh, 220)
-	for level in 2:
+	# (And the near ones' shadows are cast by the simple rock, drawn for its
+	# shadow only: the whole rock in the sun's maps was 220,000 triangles.)
+	for level in 3:
 		var mmi := MultiMeshInstance3D.new()
-		mmi.name = "Rocks" if level == 0 else "RocksFar"
+		mmi.name = ["Rocks", "RocksFar", "RocksShade"][level]
 		mmi.multimesh = mm if level == 0 else far_mm
 		mmi.material_override = _rock_mat
 		mmi.position = origin
-		mmi.visibility_range_begin = 0.0 if level == 0 else ROCKS_NEAR
-		mmi.visibility_range_end = ROCKS_NEAR if level == 0 else 1500.0
-		if level == 1:
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_begin = ROCKS_NEAR if level == 1 else 0.0
+		mmi.visibility_range_end = 1500.0 if level == 1 else ROCKS_NEAR
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if level == 2 \
+				else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi)
 	add_child(body)
 
