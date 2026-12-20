@@ -94,8 +94,10 @@ static func material() -> ShaderMaterial:
 	m.set_shader_parameter("wind_bend", 0.16)
 	m.set_shader_parameter("wind_flutter", 0.02)
 	# (Thinning from five bush-widths' worth of metres off, gone at two.)
-	m.set_shader_parameter("near_gone", 1.9)
-	m.set_shader_parameter("near_full", 4.6)
+	# (ALMOST INSIDE IT before it thins, the user: it was 1.9 and 4.6, and a bush
+	# faded from several steps off.)
+	m.set_shader_parameter("near_gone", 0.45)
+	m.set_shader_parameter("near_full", 1.25)
 	return m
 
 

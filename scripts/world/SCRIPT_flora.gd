@@ -498,7 +498,9 @@ func _build_layers() -> void:
 		"tint": Color(0.92, 0.92, 0.86), "alpha_cut": 0.42, "roughness": 0.75,
 		"wind_bend": 0.45, "wind_flutter": 0.06, "atlas_columns": 5.0, "push_bend": 0.5,
 		"backlight": Color(0.07, 0.06, 0.03), "specular": 0.05,
-		"fade_start": dune_reach * 0.8, "fade_end": dune_reach * 0.98})
+		"fade_start": dune_reach * 0.8, "fade_end": dune_reach * 0.98,
+		# (Walked into, it dissolves as the bushes do, from just short of touching it.)
+		"near_gone": 0.3, "near_solid": 1.0})
 	_layers.append({
 		"name": "beach_grass", "tile": 24.0, "radius": dune_reach, "stride": STRIDE_CUSTOM,
 		"dists": [], "shadow_lods": 0,
@@ -1301,6 +1303,10 @@ func _crash_debris(f: IslandField) -> Array:
 ## THE DUNES' GRASS (`dune`): tall clumps of beach grass, thickest in the middle
 ## of the dunes and in drifts, thinning out to the beach in front and the wood
 ## behind. Not on the cobbles or the skid, nor in a rock, nor on a steep face.
+const MARRAM_CLUMP := 2.6
+const MARRAM_PULL := 0.6
+
+
 func _place_beach_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 	var buf := PackedFloat32Array()
 	if _crash == null:
@@ -1324,8 +1330,20 @@ func _place_beach_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Arr
 			var cz := key.y * n + iz
 			var x := x0 + (float(ix) + _hash(cx, cz, 71)) * grid
 			var z := z0 + (float(iz) + _hash(cx, cz, 72)) * grid
+			# IN TIGHT CLUMPS (the user: "make the beach grass taller and tighter
+			# clumped"): each is drawn most of the way to the middle of the nearest
+			# tussock, on a lattice of its own, so they stand in knots with bare
+			# sand between and not as a thin scatter over all of it.
+			var tx := int(floor(x / MARRAM_CLUMP))
+			var tz := int(floor(z / MARRAM_CLUMP))
+			var knot := Vector2((float(tx) + 0.2 + 0.6 * _hash(tx, tz, 80)) * MARRAM_CLUMP, (float(tz) + 0.2 + 0.6 * _hash(tx, tz, 81)) * MARRAM_CLUMP)
+			x = lerpf(x, knot.x, MARRAM_PULL)
+			z = lerpf(z, knot.y, MARRAM_PULL)
 			var d := dune(x, z)
 			if d <= 0.0:
+				continue
+			# (And not every tussock is there: more of them toward the back.)
+			if _hash(tx, tz, 82) > 0.45 + 0.5 * smoothstep(0.2, 0.7, float(_crash.dune_back(x, z))):
 				continue
 			# A BARRIER AT THE BACK (the user: "thicker patches of beach grass,
 			# farther up the beach, making a biome transition barrier"): stray
@@ -1350,11 +1368,10 @@ func _place_beach_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Arr
 				continue
 			if _hits(ROCKS, f, x, z, 0.2):
 				continue
-			# (AS TALL AS THE MEADOW'S GRASS, and no taller: the user: "make beach
-			# grass same height as normal grass". `_place_grass`'s own range, and
-			# as wide as it is tall, as that is. It was 2 to 3.3 metres of card.)
-			var tall := 0.45 + 0.55 * _hash(cx, cz, 75)
-			var basis := Basis(Vector3.UP, _hash(cx, cz, 76) * TAU).scaled(Vector3(tall, tall, tall))
+			# (TALLER AGAIN, the user: waist to chest high, 1.1 to 1.9 m, and narrower
+			# than it is tall. It had been cut to the meadow grass's half metre.)
+			var tall := 1.1 + 0.8 * _hash(cx, cz, 75)
+			var basis := Basis(Vector3.UP, _hash(cx, cz, 76) * TAU).scaled(Vector3(tall * 0.62, tall, tall * 0.62))
 			_push(buf, basis, Vector3(x, y - 0.05, z))
 			buf.append_array([float(int(_hash(cx, cz, 77) * 5.0) % 5), _hash(cx, cz, 78), _hash(cx, cz, 79), 0.0])
 	return [buf]
@@ -1735,7 +1752,7 @@ func prefill_covered() -> void:
 ## and only places whatever the file does not hold. No file, or one whose
 ## signature no longer matches, and it is all worked out here as before.
 const BAKE_STORE := "flora"
-const BAKE_VERSION := 9
+const BAKE_VERSION := 10
 ## Ground steeper than this (rise over run) is a cliff's face and bare: where the
 ## terrain's shader begins to draw it as rock (`cliff_face` there: 0.55).
 const ROCK_FACE := 0.52
