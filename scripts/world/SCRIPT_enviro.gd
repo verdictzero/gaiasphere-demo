@@ -457,35 +457,81 @@ func _build_environment() -> void:
 
 
 ## THE GRADE, as a lookup table: every colour the picture can hold, mapped to the
-## colour it should be. A film print's S-curve (deep toe, soft shoulder); shadows
-## pushed toward teal and highlights toward amber, which is the look of dusk on
-## film; the darkest tones a little lifted and drained, the mid-tones a little
-## richer.
+## colour it should be (the user: "make me a new cinematic LUT for this game").
+## The look is a cold print of an overcast island, the kind a horror film is
+## struck on:
+##
+##   THE CURVE     a print's S: a deep toe and a soft shoulder, and under it a
+##                 black that never quite gets to black but stops at a faint
+##                 blue-green, as a projected print's does.
+##   THE GREENS    pulled toward olive and thinned. A game's foliage is the
+##                 green of a screen; a film's is nearer the colour of moss.
+##   THE BLUES     turned toward teal and deepened, so sky and sea are one
+##                 family of colour with the shadows.
+##   THE WARMTHS   left alone, and a little fuller: fire, torchlight, skin and
+##                 sand are what the eye is to go to in a cold frame.
+##   THE SPLIT     shadows to teal, highlights to a warm cream.
+##   THE BLEACH    a share of the silver left in (a bleach bypass): harder in
+##                 the middle, colour thinned, most of all in the darks.
+##   THE SHOULDER  what is nearly white loses its colour before it clips.
 func _grade_lut(amount: float) -> Texture3D:
-	var n := 24
+	var n := 32
+	var grey := Vector3(0.2126, 0.7152, 0.0722)
 	var slices: Array[Image] = []
 	for b in n:
 		var img := Image.create(n, n, false, Image.FORMAT_RGB8)
 		for g in n:
 			for r in n:
 				var c := Vector3(r, g, b) / float(n - 1)
-				var lum := c.dot(Vector3(0.2126, 0.7152, 0.0722))
-				# the S-curve, per channel
-				var s := Vector3(_film(c.x), _film(c.y), _film(c.z))
-				# split tone
-				var shadow := 1.0 - smoothstep(0.0, 0.45, lum)
-				var high := smoothstep(0.45, 1.0, lum)
-				s += Vector3(-0.022, 0.012, 0.03) * shadow + Vector3(0.035, 0.012, -0.03) * high
-				# saturation: thin in the shadows, fuller in the middle
-				var l2 := s.dot(Vector3(0.2126, 0.7152, 0.0722))
-				var sat := lerpf(0.82, 1.14, smoothstep(0.05, 0.5, lum)) * lerpf(1.0, 0.92, high)
+				var lum := c.dot(grey)
+				# What hue it is, and how much of one it is at all.
+				var top := maxf(c.x, maxf(c.y, c.z))
+				var chroma := top - minf(c.x, minf(c.y, c.z))
+				var hue := Color(c.x, c.y, c.z).h
+				var coloured := smoothstep(0.02, 0.2, chroma)
+				var green := _near_hue(hue, 0.30, 0.16) * coloured
+				var blue := _near_hue(hue, 0.60, 0.13) * coloured
+				var warm := _near_hue(hue, 0.07, 0.11) * coloured
+				var s := c
+				# greens to olive: some of the green given to red, and thinned
+				s = s.lerp(Vector3(s.x + chroma * 0.2, s.y - chroma * 0.07, s.z - chroma * 0.03), green)
+				s = Vector3(lum, lum, lum).lerp(s, 1.0 - 0.24 * green)
+				# blues to teal, and down
+				s = s.lerp(Vector3(s.x - chroma * 0.05, s.y + chroma * 0.13, s.z - chroma * 0.07) * 0.94, blue)
+				# warmths fuller
+				s = Vector3(lum, lum, lum).lerp(s, 1.0 + 0.12 * warm)
+				# the curve, per channel
+				s = Vector3(_film(s.x), _film(s.y), _film(s.z))
+				# the bleach: the picture laid over its own grey
+				var l1 := s.dot(grey)
+				var hard := Vector3(_overlay(s.x, l1), _overlay(s.y, l1), _overlay(s.z, l1))
+				s = s.lerp(hard, 0.22)
+				# the split
+				var shadow := 1.0 - smoothstep(0.0, 0.42, lum)
+				var high := smoothstep(0.5, 1.0, lum)
+				s += Vector3(-0.03, 0.01, 0.028) * shadow + Vector3(0.036, 0.016, -0.03) * high
+				# colour: thin in the darks, whole in the middle, gone at the top
+				var l2 := s.dot(grey)
+				var sat := lerpf(0.7, 1.04, smoothstep(0.03, 0.45, lum)) * lerpf(1.0, 0.72, smoothstep(0.72, 1.0, lum))
 				s = Vector3(l2, l2, l2).lerp(s, sat)
+				# the print's black
+				s = Vector3(0.012, 0.02, 0.024) + s * Vector3(0.988, 0.98, 0.976)
 				s = c.lerp(s, amount)
 				img.set_pixel(r, g, Color(clampf(s.x, 0.0, 1.0), clampf(s.y, 0.0, 1.0), clampf(s.z, 0.0, 1.0)))
 		slices.append(img)
 	var lut := ImageTexture3D.new()
 	lut.create(Image.FORMAT_RGB8, n, n, n, false, slices)
 	return lut
+
+
+## How near `hue` (0..1, round) is to `to`: 1 on it, 0 `wide` away.
+static func _near_hue(hue: float, to: float, wide: float) -> float:
+	var d := absf(fposmod(hue - to + 0.5, 1.0) - 0.5)
+	return 1.0 - smoothstep(0.0, wide, d)
+
+
+static func _overlay(x: float, over: float) -> float:
+	return 2.0 * x * over if x < 0.5 else 1.0 - 2.0 * (1.0 - x) * (1.0 - over)
 
 
 static func _film(x: float) -> float:
