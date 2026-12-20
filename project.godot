@@ -105,6 +105,14 @@ enviro_flash={
 "type": "float",
 "value": 0.0
 }
+lod_eye_was={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lod_eye_now={
+"type": "vec4",
+"value": Vector4(0, 0, 0, -1)
+}
 plant_push_a={
 "type": "vec4",
 "value": Vector4(0, -100000, 0, 0)

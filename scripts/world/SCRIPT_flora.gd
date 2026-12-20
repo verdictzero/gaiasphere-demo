@@ -346,9 +346,9 @@ func _build_layers() -> void:
 		"tint": Color(0.8, 0.9, 0.7), "alpha_cut": 0.4, "roughness": 0.65,
 		"wind_bend": 0.07, "wind_flutter": 0.02, "backlight": Color(0.2, 0.26, 0.06)})
 
-	# (A TREE SNAPS from one level to the next: see SHADERINC_lod_fade's lod_band.)
+	# (A TREE HANDS OVER BY THE CLOCK: see SHADERINC_lod_fade's lod_timed, and `_lod_eye`.)
 	for mat: ShaderMaterial in [needles, boughs, bark]:
-		mat.set_shader_parameter("lod_band", tree_lod_band)
+		mat.set_shader_parameter("lod_timed", true)
 
 	# --- trees: three meshes near, crossed planes and billboards far
 	var tree_kinds: Array[Dictionary] = []
@@ -365,7 +365,7 @@ func _build_layers() -> void:
 		var board := _mesh_of("res://assets/fir/%s/%s_lod7_billboard.gltf" % [fir, fir])
 		board.surface_set_material(0, _shader_mat("res://shaders/SHADER_impostor.gdshader", {
 			"albedo_tex": load(atlas + "basecolor.png"),
-			"tint": Color(1.05, 0.98, 1.3), "billboard": true, "lod_band": tree_lod_band, "uv_scale_x": 4.0,
+			"tint": Color(1.05, 0.98, 1.3), "billboard": true, "lod_timed": true, "uv_scale_x": 4.0,
 			# (Lit as the round crown it stands for: SHADER_impostor's volume_light.)
 			"volume_light": true, "normal_tex": load(atlas + "normal.png")}))
 		# THE MIDDLE DISTANCE (the user: "make intermediate far trees camera plane Y
@@ -374,7 +374,7 @@ func _build_layers() -> void:
 		var cross := board.duplicate() as ArrayMesh
 		cross.surface_set_material(0, _shader_mat("res://shaders/SHADER_impostor.gdshader", {
 			"albedo_tex": load(atlas + "basecolor.png"),
-			"tint": Color(1.05, 0.98, 1.3), "billboard": true, "face_plane": true, "lod_band": tree_lod_band, "uv_scale_x": 4.0,
+			"tint": Color(1.05, 0.98, 1.3), "billboard": true, "face_plane": true, "lod_timed": true, "uv_scale_x": 4.0,
 			# (Lit as the round crown it stands for: SHADER_impostor's volume_light.)
 			"volume_light": true, "normal_tex": load(atlas + "normal.png")}))
 		# The trunk, to walk into: a post as thick as this fir's foot.
@@ -764,6 +764,16 @@ static func wood_zones(x: float, z: float) -> Vector2:
 	return Vector2(fern * (1.0 - clear), clear)
 
 
+## THE PATCHES OF GRASS, 0 (bare ground between them) to 1 (turf), with a narrow
+## edge. Grass grows in these and nowhere else (the user: "make the grass
+## terrain splats tighter and higher contrast and larger, and only put grass in
+## those areas, instead of everywhere"), and the terrain shader paints the turf
+## from this same arithmetic (SHADERINC_ground_lay's `grass_patch`), so the
+## green on the ground is exactly where the blades stand.
+static func turf(x: float, z: float) -> float:
+	return smoothstep(0.5, 0.55, _noise32(x / 44.0, z / 44.0, 85) * 0.72 + _noise32(x / 13.0, z / 13.0, 86) * 0.28)
+
+
 ## How much a point is in the wood (the field's forest), as the shader takes it.
 static func _wood(forest: float) -> float:
 	return smoothstep(0.15, 0.6, forest)
@@ -807,6 +817,10 @@ static func ring_of(e: float) -> float:
 
 ## How deep the band of ferns is, metres.
 const FERN_BAND := 22.0
+## The squares the ferns clump in, metres, and how far in to its clump's middle
+## a fern is drawn (0 not at all, 1 all on one spot).
+const FERN_CLUMP := 7.2
+const FERN_PULL := 0.62
 
 
 ## THE MEADOW BY THE WRECK: the first open ground you come to up the shore from
@@ -959,6 +973,21 @@ func _place_ferns(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 			var drift := _hash(cx >> 2, cz >> 2, 23) * 0.6 + _hash(cx >> 4, cz >> 4, 24) * 0.4
 			var x := x0 + (float(ix) + _hash(cx, cz, 26)) * grid
 			var z := z0 + (float(iz) + _hash(cx, cz, 27)) * grid
+			# IN TIGHT CLUMPS (the user: "also clump ferns tighter"). The ground is
+			# cut into squares of FERN_CLUMP metres; three in five hold a clump,
+			# somewhere in their middle, and a fern of such a square is drawn most
+			# of the way in to it. The rest hold the odd stray and no more.
+			var gx := floori(x / FERN_CLUMP)
+			var gz := floori(z / FERN_CLUMP)
+			var clumped := _hash(gx, gz, 38) < 0.6
+			if clumped:
+				x = lerpf(x, (float(gx) + 0.3 + 0.4 * _hash(gx, gz, 39)) * FERN_CLUMP, FERN_PULL)
+				z = lerpf(z, (float(gz) + 0.3 + 0.4 * _hash(gx, gz, 40)) * FERN_CLUMP, FERN_PULL)
+				# (Kept in its own tile: the grass's mask looks for a fern in the tile it was sown in.)
+				x = clampf(x, x0, x0 + tile - 0.01)
+				z = clampf(z, z0, z0 + tile - 0.01)
+			elif _hash(cx, cz, 41) > 0.1:
+				continue
 			# THE FERNS ARE THE BAND ROUND A MEADOW (`fern_ring`), thick there. Deep
 			# in the wood, among the trees and bushes, only the odd drift of them;
 			# out in the meadow's grass, none.
@@ -978,7 +1007,9 @@ func _place_ferns(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 			var zones := wood_zones(x, z)
 			if rim <= 0.5 and zones.y > 0.35 and ring < 0.5:
 				continue
-			if _hash(cx, cz, 25) > maxf(maxf(maxf((drift - 0.28) * 1.5, zones.x * 1.4) * 0.45, ring * 1.3), rim * 0.6) * density:
+			# (Half as likely again in a clump, for the squares that have none.)
+			if _hash(cx, cz, 25) > maxf(maxf(maxf((drift - 0.28) * 1.5, zones.x * 1.4) * 0.45, ring * 1.3), rim * 0.6) * density \
+					* (1.5 if clumped else 1.0):
 				continue
 			if _on_path(x, z, 1.3) or dune(x, z) > 0.05:
 				continue
@@ -1007,8 +1038,8 @@ func _place_ferns(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 			# In a drift, they crowd: a second fern beside the first.
 			var wood := _wood(float(s.get("forest", 0.0)))
 			if maxf(zones.x * wood, ring) > 0.5 and _hash(cx, cz, 33) < maxf(zones.x, ring * 0.85):
-				var x2 := x + grid * (_hash(cx, cz, 34) - 0.5)
-				var z2 := z + grid * 0.5
+				var x2 := x + grid * 0.6 * (_hash(cx, cz, 34) - 0.5)
+				var z2 := z + grid * 0.3
 				var size2 := 0.85 + 0.6 * _hash(cx, cz, 35)
 				if _hits(ROCKS, f, x2, z2, 0.2) or _hits(TREES, f, x2, z2, 0.4):
 					continue
@@ -1408,6 +1439,10 @@ func _place_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 				continue
 			var x := x0 + (float(ix) + _hash(cx, cz, 53)) * grid
 			var z := z0 + (float(iz) + _hash(cx, cz, 54)) * grid
+			# ONLY IN A PATCH OF TURF (`turf`), thinning over its narrow edge.
+			var in_turf := turf(x, z)
+			if in_turf <= 0.0 or _hash(cx, cz, 67) > in_turf * 1.2:
+				continue
 			if CliffRocks.covers(x, z, 0.3) or _masked(mask, x, z, x0, z0, tile):
 				continue
 			# Thinning out to nothing well short of the island's edge.
@@ -1438,7 +1473,7 @@ func _place_grass(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 				var z2 := clampf(z + grid * (_hash(cx, cz, 61) - 0.5), z0, z0 + tile)
 				var tall2 := 0.5 + 0.55 * _hash(cx, cz, 62)
 				var y2 := _lattice_y(f, high, broken, m, x0, z0, inv, x2, z2)
-				if is_nan(y2) or _masked(mask, x2, z2, x0, z0, tile):
+				if is_nan(y2) or _masked(mask, x2, z2, x0, z0, tile) or turf(x2, z2) < 0.5:
 					continue
 				_push(buf, Basis(Vector3.UP, _hash(cx, cz, 63) * TAU).scaled(Vector3(tall2 * 1.15, tall2, tall2 * 1.15)),
 						Vector3(x2, y2 - 0.03, z2))
@@ -1652,7 +1687,7 @@ func prefill_covered() -> void:
 ## and only places whatever the file does not hold. No file, or one whose
 ## signature no longer matches, and it is all worked out here as before.
 const BAKE_STORE := "flora"
-const BAKE_VERSION := 7
+const BAKE_VERSION := 8
 ## Ground steeper than this (rise over run) is a cliff's face and bare: where the
 ## terrain's shader begins to draw it as rock (`cliff_face` there: 0.55).
 const ROCK_FACE := 0.52
@@ -1873,6 +1908,7 @@ func _frame_job(_dt: float) -> void:
 	Hitch.add(&"Flora.arrived", t)
 	var at := cam.global_position
 	_track_heading(at, _dt)
+	_lod_eye(at, _dt)
 	for li in _layers.size():
 		t = Hitch.now()
 		_update_layer(li, at)
@@ -2408,9 +2444,42 @@ func _sweep(layer: Dictionary, key: Vector2i, zones: Array) -> void:
 ## lod_band as it is by default. (Which levels a tile draws is worked out with
 ## this, the widest any plant's band is: the trees' own is far narrower.)
 const LOD_BAND := 0.12
-## The trees' own: so narrow that a tree is seen at one level or the next, not
-## part way between (0.12 is the slow hand-over everything else has).
-@export_range(0.002, 0.12) var tree_lod_band := 0.015
+## THE TREES' HAND-OVER IS TIMED (SHADERINC_lod_fade's `lod_timed`): how long a
+## tree takes to go from one level to the next once it has crossed the distance,
+## seconds, and how far the eye moves before the trees' levels are looked at again.
+@export_range(0.1, 2.0) var tree_lod_seconds := 0.6
+const LOD_EYE_STEP := 1.0
+## How far behind the camera the place the trees' levels are taken from can be
+## (a fade's worth of travel): each tree is handed to the levels it could want
+## from anywhere within this, on top of the usual slack.
+const LOD_EYE_LAG := 6.0
+var _lod_was := Vector3.ZERO
+var _lod_now := Vector3.ZERO
+var _lod_t := 1.0
+var _lod_rate := 1.0
+var _lod_set := false
+
+
+## Where the timed plants' levels are taken from, and how far the fade between
+## the last place and this one has got. Every frame.
+func _lod_eye(at: Vector3, dt: float) -> void:
+	if not _lod_set or at.distance_to(_lod_now) > 400.0:
+		# (The first look, or a jump across the island: nothing to fade from.)
+		_lod_set = true
+		_lod_was = at
+		_lod_now = at
+		_lod_t = 1.0
+	_lod_t = minf(_lod_t + dt * _lod_rate, 1.0)
+	if _lod_t >= 1.0 and at.distance_to(_lod_now) > LOD_EYE_STEP:
+		_lod_was = _lod_now
+		_lod_now = at
+		_lod_t = 0.0
+		# (Going fast, the fades are shorter: the place must not fall far behind.)
+		var speed := _heading.length()
+		_lod_rate = 1.0 / clampf(LOD_EYE_LAG * 0.6 / maxf(speed, 0.01), 0.15, tree_lod_seconds)
+	RenderingServer.global_shader_parameter_set(&"lod_eye_was", Vector4(_lod_was.x, _lod_was.y, _lod_was.z, 0.0))
+	RenderingServer.global_shader_parameter_set(&"lod_eye_now",
+			Vector4(_lod_now.x, _lod_now.y, _lod_now.z, smoothstep(0.0, 1.0, _lod_t)))
 
 
 ## The nearest and farthest a tile's plants can be from the camera.
@@ -2662,8 +2731,11 @@ func _near_update(li: int, at: Vector3, radius: float) -> void:
 	plants /= int(layer["stride"])
 	# Half a second's travel of slack, and the step it is sorted at, and a little.
 	var slack := clampf(float(layer["speed"]) * 0.5, 0.0, 16.0) + step + 0.5
+	# (The trees' levels are taken from a place a little behind the camera: `_lod_eye`.)
+	var lag := LOD_EYE_LAG if String(layer["name"]) == "trees" else 0.0
+	slack += lag
 	if plants <= NEAR_AT_ONCE:
-		_near_sort(li, snapshot, at, los, his, int(layer["stride"]), (layer["kinds"] as Array).size(), step + 0.5)
+		_near_sort(li, snapshot, at, los, his, int(layer["stride"]), (layer["kinds"] as Array).size(), step + 0.5 + lag)
 		_near_mutex.lock()
 		var sorted: Variant = _near_done.get(li)
 		_near_done.erase(li)

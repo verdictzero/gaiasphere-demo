@@ -30,6 +30,19 @@ float wood_clearing(vec2 p) {
 	return smoothstep(0.69, 0.77, noise32(p / 30.0, 82) * 0.75 + noise32(p / 9.0, 84) * 0.25);
 }
 
+// THE PATCHES OF GRASS (the user: "make the grass terrain splats tighter and
+// higher contrast and larger, and only put grass in those areas, instead of
+// everywhere"): 1 in a patch of turf, 0 on the bare ground between, with a
+// narrow edge. Flora's `turf` is the same arithmetic, and plants its grass by
+// it: the green on the ground is exactly where the blades stand. In a patch the
+// ground is lush grass (moss, in the wood); between them dry and worn, toned
+// toward earth (needle litter, in the wood).
+float grass_patch(vec2 p) {
+	return smoothstep(0.5, 0.55, noise32(p / 44.0, 85) * 0.72 + noise32(p / 13.0, 86) * 0.28);
+}
+const vec3 BARE_TONE = vec3(0.74, 0.6, 0.46);
+const vec3 TURF_TONE = vec3(0.9, 1.06, 0.82);
+
 // ONE SURFACE, LAID WITHOUT A REPEAT YOU CAN SEE (stochastic sampling, after
 // Inigo Quilez's "texture repetition"): a slow noise picks, tile by tile, which
 // of eight offset copies of the picture is laid, and two neighbouring copies are

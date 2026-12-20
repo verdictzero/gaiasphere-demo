@@ -155,7 +155,7 @@ void fragment() {
 		vec2 pdx = dFdx(p);
 		vec2 pdy = dFdy(p);
 		float wood = smoothstep(0.15, 0.6, forest);
-		float dryness = smoothstep(0.56, 0.8, macro + (macro2 - 0.5) * 0.5);
+		float dryness = 1.0 - grass_patch(p);      // (bare between the patches of turf)
 		vec3 a0; vec3 n0;
 		vec3 ground_a = vec3(0.0);
 		vec3 ground_n = vec3(0.0, 0.0, 1.0);
@@ -164,11 +164,11 @@ void fragment() {
 			vec3 grass_n = vec3(0.0, 0.0, 1.0);
 			if (wood < 1.0) {
 				lay(L_MEADOW, p / meadow_size, pdx / meadow_size, pdy / meadow_size, dist, a0, n0);
-				grass_a = a0 * meadow_tint;
+				grass_a = a0 * meadow_tint * TURF_TONE;
 				grass_n = n0;
 				if (dryness > 0.0) {
 					lay(L_DRY, p / dry_size, pdx / dry_size, pdy / dry_size, dist, a0, n0);
-					grass_a = mix(grass_a, a0 * dry_tint, dryness);
+					grass_a = mix(grass_a, a0 * dry_tint * BARE_TONE, dryness);
 					grass_n = mix(grass_n, n0, dryness);
 				}
 			}
@@ -176,6 +176,7 @@ void fragment() {
 			ground_n = grass_n;
 			if (wood > 0.0) {
 				float litter_mix = clamp(forest * (0.25 + macro2 * 1.1) * smoothstep(0.25, 0.6, macro + macro2 * 0.5), 0.0, 1.0);
+				litter_mix = max(litter_mix, 1.25 * dryness);
 				vec3 moss_a; vec3 moss_n;
 				lay(L_MOSS, p / moss_size, pdx / moss_size, pdy / moss_size, dist, moss_a, moss_n);
 				lay(L_LITTER, p / litter_size, pdx / litter_size, pdy / litter_size, dist, a0, n0);

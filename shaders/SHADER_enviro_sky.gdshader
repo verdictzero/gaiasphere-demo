@@ -45,6 +45,12 @@ uniform vec3 cloud_ambient : source_color = vec3(0.4, 0.45, 0.55);
 uniform int cloud_steps = 80;
 uniform int cloud_light_steps = 3;
 uniform float flash = 0.0;
+// THE FOG WALL'S COLOUR, laid over the sky's low band (and all of it under the
+// horizon) by `veil`, 0 none to 1: the ground fades into the fog at the limit of
+// sight (SCRIPT_enviro.gd) and is not drawn beyond it, so the sky behind it has
+// to be the fog's colour too, or the land's far edge is a line.
+uniform vec3 veil_color : source_color = vec3(0.4, 0.45, 0.5);
+uniform float veil = 0.0;
 // How much the cloud opens toward the sun (0 none): set when the sun is low.
 uniform float sun_gap = 0.0;                // lightning
 
@@ -234,6 +240,7 @@ void sky() {
 				+ cloud_ambient * c.g * c.g * AMB_MOST
 				+ vec3(0.7, 0.75, 1.0) * flash * 2.5 * cover;
 		col = col * (1.0 - cover) + lit;
+		col = mix(col, veil_color, veil * (1.0 - smoothstep(0.01, 0.36, dir.y)));
 		COLOR = col;
 	}
 }

@@ -187,7 +187,9 @@ void fragment() {
 	// cost before; a pixel of meadow needs the meadow, a pixel of wood the moss and
 	// the litter, and so on. (Safe in a branch: every fetch is given its derivatives.)
 	float wood = smoothstep(0.15, 0.6, forest);
-	float dryness = smoothstep(0.56, 0.8, macro + (macro2 - 0.5) * 0.5);
+	// (In the wood the turf is moss, and between the patches all litter.)
+	litter_mix = max(litter_mix, 1.25 * (1.0 - grass_patch(p)));
+	float dryness = 1.0 - grass_patch(p);      // (bare between the patches of turf)
 	bool has_ground = w.r > 0.003;
 	bool has_earth = w.g > 0.003;
 	vec3 moss_a = vec3(0.2); vec3 moss_n = vec3(0.0, 0.0, 1.0);
@@ -226,7 +228,7 @@ void fragment() {
 
 	// OPEN GROUND IS MEADOW: lush grass, giving way in broad patches to dry; under
 	// the trees, the wood's moss and its litter, as before.
-	vec3 grass_a = mix(meadow_a * meadow_tint, dry_a * dry_tint, dryness);
+	vec3 grass_a = mix(meadow_a * meadow_tint * TURF_TONE, dry_a * dry_tint * BARE_TONE, dryness);
 	vec3 grass_n = mix(meadow_n, dry_n, dryness);
 	vec3 ground_a = mix(grass_a, mix(moss_a, litter_a, litter_mix * 0.8), wood);
 	vec3 ground_n = mix(grass_n, mix(moss_n, litter_n, litter_mix * 0.8), wood);

@@ -20,15 +20,22 @@ signal bolt_struck
 const WEATHERS := {
 	# coverage and density shape the clouds; fog is metres^-1; rain 0..1;
 	# dim is how much direct light the cloud takes away; bolts per minute.
-	"clear":    {"coverage": 0.22, "density": 0.030, "fog": 0.00012, "mist": 0.0015, "wind": 0.25, "rain": 0.0, "dim": 0.0,  "bolts": 0.0},
-	"cloudy":   {"coverage": 0.50, "density": 0.036, "fog": 0.00022, "mist": 0.003, "wind": 0.40, "rain": 0.0, "dim": 0.25, "bolts": 0.0},
-	"overcast": {"coverage": 0.86, "density": 0.050, "fog": 0.00045, "mist": 0.006, "wind": 0.50, "rain": 0.0, "dim": 0.70, "bolts": 0.0},
-	"foggy":    {"coverage": 0.60, "density": 0.040, "fog": 0.0042, "mist": 0.03, "wind": 0.15, "rain": 0.0, "dim": 0.45, "bolts": 0.0},
-	"rain":     {"coverage": 0.92, "density": 0.058, "fog": 0.0011, "mist": 0.01, "wind": 1.05, "rain": 0.6, "dim": 0.80, "bolts": 0.0},
+	#
+	# THE ISLAND IS ALWAYS UNDER CLOUD AND IN FOG (the user: "can we also go for a
+	# silent hill like performance hack with more distant fog, and it always at
+	# least 80% cloudy? even thicker fog and clouds during rain / storms"). No
+	# weather's coverage is under 0.8, and each has a SIGHT: how far the eye sees
+	# before the fog has taken everything, metres. The air near the player is
+	# clear, the fog a wall further off (`_apply`), and nothing past it is drawn.
+	"clear":    {"coverage": 0.80, "density": 0.034, "fog": 0.00012, "mist": 0.0015, "wind": 0.25, "rain": 0.0, "dim": 0.08, "bolts": 0.0, "sight": 700.0},
+	"cloudy":   {"coverage": 0.84, "density": 0.040, "fog": 0.00022, "mist": 0.003, "wind": 0.40, "rain": 0.0, "dim": 0.3, "bolts": 0.0, "sight": 600.0},
+	"overcast": {"coverage": 0.90, "density": 0.052, "fog": 0.00045, "mist": 0.006, "wind": 0.50, "rain": 0.0, "dim": 0.70, "bolts": 0.0, "sight": 480.0},
+	"foggy":    {"coverage": 0.86, "density": 0.044, "fog": 0.0042, "mist": 0.03, "wind": 0.15, "rain": 0.0, "dim": 0.5, "bolts": 0.0, "sight": 160.0},
+	"rain":     {"coverage": 0.97, "density": 0.070, "fog": 0.0011, "mist": 0.012, "wind": 1.05, "rain": 0.6, "dim": 0.84, "bolts": 0.0, "sight": 240.0},
 	# The island as it is meant to be seen: broken cloud that lets a low sun through,
 	# fog thick enough to carry its shafts.
-	"golden_fog": {"coverage": 0.66, "density": 0.07, "fog": 0.0019, "mist": 0.035, "wind": 0.38, "rain": 0.0, "dim": 0.08, "bolts": 0.0},
-	"storm":    {"coverage": 1.00, "density": 0.075, "fog": 0.0016, "mist": 0.008, "wind": 1.9, "rain": 1.0, "dim": 0.92, "bolts": 7.0},
+	"golden_fog": {"coverage": 0.82, "density": 0.07, "fog": 0.0019, "mist": 0.035, "wind": 0.38, "rain": 0.0, "dim": 0.1, "bolts": 0.0, "sight": 360.0},
+	"storm":    {"coverage": 1.00, "density": 0.092, "fog": 0.0016, "mist": 0.012, "wind": 1.9, "rain": 1.0, "dim": 0.94, "bolts": 7.0, "sight": 160.0},
 }
 const WEATHER_KEYS := ["golden_fog", "clear", "cloudy", "overcast", "foggy", "rain", "storm"]
 
@@ -73,6 +80,15 @@ const WEATHER_KEYS := ["golden_fog", "clear", "cloudy", "overcast", "foggy", "ra
 ## The ball of glow on the sun, and the rainbow ring round it (0 turns each off).
 @export_range(0.0, 2.0) var flare_glow := 1.0
 @export_range(0.0, 2.0) var flare_halo := 1.0
+## THE FOG WALL. Every weather's sight (WEATHERS) times this; where the fog
+## begins, as a share of the sight; how late it comes on between there and the
+## sight (1 evenly, more and the near ground stays clearer); and whether what is
+## past the sight is drawn at all (the camera's far plane is brought in to it:
+## that is the saving, the far ground, cliffs and trees are never sent).
+@export_range(0.25, 4.0) var fog_sight := 1.0
+@export_range(0.0, 0.5) var fog_begin := 0.07
+@export_range(0.5, 3.0) var fog_curve := 1.35
+@export var fog_cull := true
 ## How far the fog turns gold when the sun is low (0 leaves it grey).
 @export_range(0.0, 1.0) var fog_warmth := 0.8
 
@@ -377,7 +393,10 @@ func _build_environment() -> void:
 		_env.set_glow_level(level, [0.0, 0.6, 1.0, 1.0, 0.8, 0.5, 0.0][level] if quality > 0
 				else [0.0, 0.8, 1.0, 0.0, 0.0, 0.0, 0.0][level])
 	_env.fog_enabled = true
-	_env.fog_aerial_perspective = 0.35
+	# (Its one colour, the colour the sky's low band is veiled to in
+	# SHADER_enviro_sky: what fades into the fog fades into the sky behind it.)
+	_env.fog_aerial_perspective = 0.0
+	_env.fog_mode = Environment.FOG_MODE_DEPTH
 	_env.fog_sky_affect = 0.0
 	# The pooled mist lies below the island's rim, on the cloud sea, not over the wall.
 	_env.fog_height = -30.0
@@ -696,9 +715,25 @@ func _apply(dt: float) -> void:
 	var view_cam := get_viewport().get_camera_3d()
 	if view_cam != null:
 		cam_y = view_cam.global_position.y
-	_env.fog_density = float(_now["fog"]) * lerpf(1.0, 0.07, smoothstep(70.0, 420.0, cam_y))
+	# THE FOG WALL: clear air round the player, then fog coming on with distance
+	# until, at the weather's sight, it is all there is. From high over the island
+	# it opens out (the island is seen whole from the air), and under the ground
+	# it is the cave's own dark that closes the view.
+	var aloft := smoothstep(70.0, 420.0, cam_y)
+	var sight := float(_now.get("sight", 600.0)) * fog_sight * lerpf(1.0, 16.0, aloft)
+	_env.fog_density = lerpf(1.0, 0.5, aloft)
+	_env.fog_depth_begin = sight * fog_begin
+	_env.fog_depth_end = sight
+	_env.fog_depth_curve = fog_curve
 	_env.fog_height_density = float(_now["mist"])
-	_env.fog_sun_scatter = 0.22 * direct
+	_env.fog_sun_scatter = 0.0
+	# NOTHING PAST THE WALL IS DRAWN. (The camera's own far plane is kept, and
+	# given back when the fog opens past it.)
+	if view_cam != null:
+		if not view_cam.has_meta(&"far_own"):
+			view_cam.set_meta(&"far_own", view_cam.far)
+		var own := float(view_cam.get_meta(&"far_own"))
+		view_cam.far = minf(own, maxf(sight * 1.02, 60.0)) if fog_cull else own
 	# (Nor is the sky mirrored in wet rock down there.)
 	_env.background_energy_multiplier = 1.0 - gloom
 
@@ -725,6 +760,8 @@ func _apply(dt: float) -> void:
 	_sky_mat.set_shader_parameter("zenith_color", zenith)
 	_sky_mat.set_shader_parameter("horizon_color", horizon)
 	_sky_mat.set_shader_parameter("ground_color", fog_color * 0.8)
+	_sky_mat.set_shader_parameter("veil_color", fog_color * (1.0 - gloom))
+	_sky_mat.set_shader_parameter("veil", 1.0 - aloft)
 	_sky_mat.set_shader_parameter("sun_dir", sun_dir)
 	_sky_mat.set_shader_parameter("sun_color", sun_tint)
 	_sky_mat.set_shader_parameter("sun_energy", smoothstep(-0.06, 0.1, sun_dir.y) * direct)
