@@ -2809,8 +2809,12 @@ const CAVE_DOORS := [
 	[330, 82, 73, "east stair"],          # far along, on the high ground
 	[420, -248, 140, "valley stair"],     # low, in the valley beyond
 ]
+## (IT TURNS, once it is under: the user, "have it go down and out of sight
+## around a corner and then stop", and "yes add the bends". Straight, its whole
+## length was seen from its mouth; now it swings a quarter turn to the right
+## from 20 m in, and SCRIPT_cave.gd's wall stands past the turn.)
 const CAVE_DOOR_COURSE := [Vector3(-3, 0, 0.5), Vector3(0, 0, 0.5), Vector3(8, 0, 2.8), Vector3(16, 0.6, 5.6),
-	Vector3(24, 1.6, 8.0), Vector3(32, 2.2, 9.6), Vector3(38, 2.4, 10.2)]
+	Vector3(22, 2.0, 7.2), Vector3(27, 6.5, 8.4), Vector3(29.5, 13.0, 9.2), Vector3(30, 20.0, 9.8), Vector3(30, 26.0, 10.2)]
 const CAVE_DOOR_BORE := [Vector2(-5, 2.8), Vector2(0, 2.8), Vector2(6, 2.5), Vector2(38, 2.5)]
 const CAVE_DOOR_TALL := [Vector2(-5, 4.6), Vector2(0, 4.6), Vector2(8, 4.0), Vector2(38, 4.0)]
 ## AND IT GOES WAY DOWN (the user: "going WAY deep, deeper you go the darker it

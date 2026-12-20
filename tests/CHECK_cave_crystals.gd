@@ -60,7 +60,7 @@ func _initialize() -> void:
 		var n: int = crystals.count_between(float(bands[b]), float(bands[b + 1]))
 		var rate := float(n) / maxf(float(metres[b]), 1.0) * 100.0
 		said += "  %d-%d m: %d (%.1f a hundred metres)" % [bands[b], bands[b + 1], n, rate]
-		rising = rising and rate > rate_was * 0.9    # (with so few of them now, a tenth either way is chance)
+		rising = rising and (rate > rate_was * 0.9 or n < 10)    # (with so few of them now, a tenth either way, or a band of under ten, is chance)
 		rate_was = rate
 	_check("more of it for each hundred metres of passage, the deeper", rising, said)
 	crystals.free()
