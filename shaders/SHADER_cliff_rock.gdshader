@@ -73,6 +73,7 @@ const float L_SAND = 7.0;
 #include "res://shaders/SHADERINC_ground_lay.gdshaderinc"
 
 #include "res://shaders/SHADERINC_lod_fade.gdshaderinc"
+#include "res://shaders/SHADERINC_snow.gdshaderinc"
 global uniform float enviro_wetness;
 
 varying vec3 w_pos;
@@ -216,6 +217,10 @@ void fragment() {
 	float wet = clamp(enviro_wetness * (0.55 + macro2 * 0.9), 0.0, 1.0);
 	albedo *= mix(1.0, 0.6, wet);
 	roughness = mix(roughness, 0.28, wet * 0.85);
+	// (The same fall as lies on the ground beside it; none on a rock in the cave.)
+	if (COLOR.b < 0.5) {
+		snow_lay(albedo, world_n, roughness, w_pos, geo_n, clamp(dot(albedo, vec3(0.45, 0.45, 0.1)) * 2.2, 0.0, 1.0), brightness);
+	}
 
 	ALBEDO = albedo * brightness * (1.0 - cave_dark * COLOR.b);
 	AO = 1.0 - shut * 0.6;

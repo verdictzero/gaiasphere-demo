@@ -105,6 +105,26 @@ enviro_flash={
 "type": "float",
 "value": 0.0
 }
+ground_fx={
+"type": "float",
+"value": 1.0
+}
+enviro_snow={
+"type": "float",
+"value": 0.0
+}
+enviro_rain={
+"type": "float",
+"value": 0.0
+}
+trax_map={
+"type": "sampler2D",
+"value": ""
+}
+trax_window={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 plain_shading={
 "type": "float",
 "value": 0.0

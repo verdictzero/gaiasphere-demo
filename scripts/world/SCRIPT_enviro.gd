@@ -27,17 +27,21 @@ const WEATHERS := {
 	# weather's coverage is under 0.8, and each has a SIGHT: how far the eye sees
 	# before the fog has taken everything, metres. The air near the player is
 	# clear, the fog a wall further off (`_apply`), and nothing past it is drawn.
-	"clear":    {"coverage": 0.80, "density": 0.034, "fog": 0.00012, "mist": 0.0015, "wind": 0.25, "rain": 0.0, "dim": 0.08, "bolts": 0.0, "sight": 700.0},
-	"cloudy":   {"coverage": 0.84, "density": 0.040, "fog": 0.00022, "mist": 0.003, "wind": 0.40, "rain": 0.0, "dim": 0.3, "bolts": 0.0, "sight": 600.0},
-	"overcast": {"coverage": 0.90, "density": 0.052, "fog": 0.00045, "mist": 0.006, "wind": 0.50, "rain": 0.0, "dim": 0.70, "bolts": 0.0, "sight": 480.0},
-	"foggy":    {"coverage": 0.86, "density": 0.044, "fog": 0.0042, "mist": 0.03, "wind": 0.15, "rain": 0.0, "dim": 0.5, "bolts": 0.0, "sight": 160.0},
-	"rain":     {"coverage": 0.97, "density": 0.070, "fog": 0.0011, "mist": 0.012, "wind": 1.05, "rain": 0.6, "dim": 0.84, "bolts": 0.0, "sight": 240.0},
+	"clear":    {"coverage": 0.80, "density": 0.034, "fog": 0.00012, "mist": 0.0015, "wind": 0.25, "rain": 0.0, "dim": 0.08, "bolts": 0.0, "sight": 700.0, "snow": 0.0},
+	"cloudy":   {"coverage": 0.84, "density": 0.040, "fog": 0.00022, "mist": 0.003, "wind": 0.40, "rain": 0.0, "dim": 0.3, "bolts": 0.0, "sight": 600.0, "snow": 0.0},
+	"overcast": {"coverage": 0.90, "density": 0.052, "fog": 0.00045, "mist": 0.006, "wind": 0.50, "rain": 0.0, "dim": 0.70, "bolts": 0.0, "sight": 480.0, "snow": 0.0},
+	"foggy":    {"coverage": 0.86, "density": 0.044, "fog": 0.0042, "mist": 0.03, "wind": 0.15, "rain": 0.0, "dim": 0.5, "bolts": 0.0, "sight": 160.0, "snow": 0.0},
+	"rain":     {"coverage": 0.97, "density": 0.070, "fog": 0.0011, "mist": 0.012, "wind": 1.05, "rain": 0.6, "dim": 0.84, "bolts": 0.0, "sight": 240.0, "snow": 0.0},
 	# The island as it is meant to be seen: broken cloud that lets a low sun through,
 	# fog thick enough to carry its shafts.
-	"golden_fog": {"coverage": 0.82, "density": 0.07, "fog": 0.0019, "mist": 0.035, "wind": 0.38, "rain": 0.0, "dim": 0.1, "bolts": 0.0, "sight": 360.0},
-	"storm":    {"coverage": 1.00, "density": 0.092, "fog": 0.0016, "mist": 0.012, "wind": 1.9, "rain": 1.0, "dim": 0.94, "bolts": 7.0, "sight": 160.0},
+	"golden_fog": {"coverage": 0.82, "density": 0.07, "fog": 0.0019, "mist": 0.035, "wind": 0.38, "rain": 0.0, "dim": 0.1, "bolts": 0.0, "sight": 360.0, "snow": 0.0},
+	# (SNOW: not a weather the island comes to by itself, `WEATHER_NEXT` has no
+	# way into it; the console's and the environment panel's. It is what lays
+	# SHADERINC_snow.gdshaderinc's snow on the ground and the rocks.)
+	"snow":     {"coverage": 0.96, "density": 0.060, "fog": 0.0014, "mist": 0.012, "wind": 0.6, "rain": 0.0, "dim": 0.75, "bolts": 0.0, "sight": 220.0, "snow": 1.0},
+	"storm":    {"coverage": 1.00, "density": 0.092, "fog": 0.0016, "mist": 0.012, "wind": 1.9, "rain": 1.0, "dim": 0.94, "bolts": 7.0, "sight": 160.0, "snow": 0.0},
 }
-const WEATHER_KEYS := ["golden_fog", "clear", "cloudy", "overcast", "foggy", "rain", "storm"]
+const WEATHER_KEYS := ["golden_fog", "clear", "cloudy", "overcast", "foggy", "rain", "storm", "snow"]
 
 ## Hour of the day, 0-24.
 @export_range(0.0, 24.0) var hour := 8.5
@@ -99,6 +103,8 @@ var light_dir := Vector3.UP
 var light_color := Color.WHITE
 var fog_color := Color(0.4, 0.45, 0.5)
 var wetness := 0.0
+## How deep the snow lies, 0..1: it builds while it snows and melts after.
+var snow_cover := 0.0
 ## True while the camera is under water (SCRIPT_underwater_view.gd sets it).
 var submerged := false
 
@@ -141,6 +147,7 @@ const WEATHER_NEXT := {
 	"foggy": ["golden_fog", "overcast", "cloudy"],
 	"rain": ["overcast", "storm", "cloudy"],
 	"storm": ["rain", "overcast"],
+	"snow": ["overcast", "cloudy"],
 }
 
 
@@ -757,6 +764,8 @@ func _apply(dt: float) -> void:
 	_wind_time += dt * (0.6 + minf(wind, 0.75) + 0.12 * maxf(wind - 0.75, 0.0))
 	_wind_drift += wind_vector() * dt * 22.0
 	wetness = move_toward(wetness, clampf(rain * 1.5, 0.0, 1.0), dt * (0.08 if rain > 0.01 else 0.02))
+	var snowing := float(_now.get("snow", 0.0))
+	snow_cover = move_toward(snow_cover, snowing, dt * (0.03 if snowing > snow_cover else 0.012))
 
 	var cloud_light := Color(tint.r, tint.g, tint.b) * (minf(sun_energy, 1.8) if use_sun else moon_energy * 2.2)
 	_sky_mat.set_shader_parameter("zenith_color", zenith)
@@ -799,6 +808,8 @@ func _apply(dt: float) -> void:
 	RenderingServer.global_shader_parameter_set(&"enviro_fog_color", fog_color)
 	RenderingServer.global_shader_parameter_set(&"enviro_wind", Vector4(wv.x, wv.z, wind, _wind_time))
 	RenderingServer.global_shader_parameter_set(&"enviro_wetness", wetness)
+	RenderingServer.global_shader_parameter_set(&"enviro_snow", snow_cover)
+	RenderingServer.global_shader_parameter_set(&"enviro_rain", rain)
 	RenderingServer.global_shader_parameter_set(&"enviro_flash", flicker)
 	# The underwater pass still reads its old names.
 	RenderingServer.global_shader_parameter_set(&"tod_sun_dir", light_dir)

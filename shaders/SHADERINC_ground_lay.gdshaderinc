@@ -70,7 +70,7 @@ const vec3 TURF_TONE = vec3(0.9, 1.06, 0.82);
 uniform float normal_reach = 140.0;
 uniform float stochastic_reach = 90.0;
 
-void lay(float layer, vec2 uv, vec2 dx, vec2 dy, float dist, out vec3 a, out vec3 n) {
+void lay_near(float layer, vec2 uv, vec2 dx, vec2 dy, float dist, out vec3 a, out vec3 n) {
 	bool relief = normal_reach <= 0.0 || dist < normal_reach;
 	n = vec3(0.0, 0.0, 1.0);
 	if (!stochastic) {
@@ -215,4 +215,35 @@ vec3 strata_coloured(vec3 rock, vec3 wp, vec3 n, float side) {
 	vec3 band = mix(strata_band(id), strata_band(id + 1.0), smoothstep(0.82, 1.0, f));
 	float light = dot(rock, vec3(0.3, 0.55, 0.15));
 	return mix(rock, band * light * 2.4, side * strata_colour);
+}
+
+
+// DISTANCE RESAMPLING (SHADERINC_ground_fx.gdshaderinc tells the whole of it):
+// `ground_fx` is the options panel's "Ground effects", 0 off.
+global uniform float ground_fx;
+const float RESAMPLE_FROM = 30.0;
+const float RESAMPLE_TO = 120.0;
+const float RESAMPLE_SCALE = 0.31;
+
+// How much of a surface is taken from its far laying at `dist` metres.
+float resample_share(float dist) {
+	return ground_fx < 0.5 ? 0.0 : smoothstep(RESAMPLE_FROM, RESAMPLE_TO, dist) * 0.65;
+}
+
+// A surface's colour with its far laying mixed in. (One more read, where it
+// shows at all; past `stochastic_reach` the near laying is one read as well.)
+vec3 resampled(vec3 near, float layer, vec2 uv, vec2 dx, vec2 dy, float dist) {
+	float share = resample_share(dist);
+	if (share <= 0.0) {
+		return near;
+	}
+	vec2 fuv = uv * RESAMPLE_SCALE + vec2(0.37, 0.61);
+	vec3 far = textureGrad(ground_albedo, vec3(fuv, layer), dx * RESAMPLE_SCALE, dy * RESAMPLE_SCALE).rgb;
+	return mix(near, far, share);
+}
+
+
+void lay(float layer, vec2 uv, vec2 dx, vec2 dy, float dist, out vec3 a, out vec3 n) {
+	lay_near(layer, uv, dx, dy, dist, a, n);
+	a = resampled(a, layer, uv, dx, dy, dist);
 }

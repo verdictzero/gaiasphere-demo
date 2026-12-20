@@ -24,7 +24,7 @@ const VIEW_HEIGHTS := [0, 360, 540, 720, 900, 1080, 1440, 2160]
 const CAPS := [30, 60, 90, 120, 0]
 ## Rows per column: the display and the camera on the left, the world in the
 ## middle, and on the right the ambient occlusion, the cliffs and the far ground.
-const PER_COLUMN := 18
+const PER_COLUMN := 19
 const ROWS := [
 	["window_mode", "Window", "step", 0.0, 2.0, 1.0, "WINDOWED,BORDERLESS,FULLSCREEN"],
 	["window_size", "Window size (windowed)", "step", 0.0, 6.0, 1.0,
@@ -63,6 +63,7 @@ const ROWS := [
 	["terrain_near", "Fine ground near you", "slide", 0.0, 2.0, 1.0, "NONE,SOME,ALL"],
 	["terrain_shadows", "Terrain casts shadows", "tick"],
 	["plain", "Colour and normal only", "tick"],
+	["ground_fx", "Ground effects", "step", 0.0, 2.0, 1.0, "OFF,SOME,ALL"],
 	["terrain_detail", "Terrain detail distance", "slide", 0.5, 1.5, 0.05, "x"],
 	["shadow_distance", "Shadow distance", "slide", 40.0, 400.0, 10.0, "m"],
 	["clouds", "Cloud quality", "step", 0.0, 2.0, 1.0, "LOW,MEDIUM,HIGH"],
@@ -133,6 +134,7 @@ const PRESET_TABLE := {
 		"terrain_shadows": [false, false, true, true, true, true],
 		"terrain_near": [0.0, 1.0, 2.0, 2.0, 2.0, 2.0],
 		"plain": [true, true, false, false, false, false],
+		"ground_fx": [0.0, 1.0, 2.0, 2.0, 2.0, 2.0],
 		"clouds": [0.0, 0.0, 1.0, 1.0, 2.0, 2.0],
 		"bloom": [false, true, true, true, true, true],
 		"god_rays": [false, false, true, true, true, true],
@@ -196,6 +198,7 @@ const PRESET_TABLE := {
 		"terrain_shadows": [false, false, false, false, false, true],
 		"terrain_near": [0.0, 0.0, 0.0, 0.0, 1.0, 2.0],
 		"plain": [true, true, true, true, false, false],
+		"ground_fx": [0.0, 0.0, 1.0, 1.0, 2.0, 2.0],
 		# (The clouds are marched, 32 steps at LOW and 80 at MEDIUM, over a quarter
 		# of the sky's pixels; the god rays are a pass over every pixel of 16 or more
 		# readings of the depth. Neither at the default: both from VERY HIGH.)
@@ -224,7 +227,7 @@ const PRESET_TABLE := {
 const MOBILE_DEFAULT := 3
 ## The settings file's version. A phone's file from before the presets were
 ## re-tuned (no version, or a lower one) is set aside for the new default.
-const FILE_VERSION := 6
+const FILE_VERSION := 7
 
 
 ## What level `level` of `kind` sets: key -> value.
@@ -237,7 +240,7 @@ static func preset(kind: String, level: int) -> Dictionary:
 
 
 const COLUMNS := 3
-const ROW_H := 46.0
+const ROW_H := 43.0
 
 const PANEL := Color(0.075, 0.085, 0.1, 0.93)
 const EDGE := Color(1, 1, 1, 0.14)
@@ -284,7 +287,7 @@ func _ready() -> void:
 		_terrain_lods = (_world.get("lod_distances") as PackedFloat32Array).duplicate()
 	_defaults = {"veg_distance": 1.0, "lod_distance": 1.0, "impostor_distance": 1.0, "grass_distance": 1.0,
 		"grass_density": 1.0, "grass_far": 0.22, "grass_thick": 0.25, "terrain_detail": 1.0, "shadow_distance": 220.0, "render_scale": 1.0, "upscale_sharpen": 0.0,
-		"clouds": 1.0, "veg_shadows": true, "terrain_shadows": true, "terrain_near": 2.0, "plain": false, "dof": false, "bloom": true, "god_rays": true, "water_ssr": 1.0, "water_ssr_res": 0.0, "fps": false, "debug": false,
+		"clouds": 1.0, "veg_shadows": true, "terrain_shadows": true, "terrain_near": 2.0, "plain": false, "ground_fx": 2.0, "dof": false, "bloom": true, "god_rays": true, "water_ssr": 1.0, "water_ssr_res": 0.0, "fps": false, "debug": false,
 		"shadows": true, "shadow_quality": 1.0,
 		"window_mode": 0.0, "window_size": 4.0, "view_height": 0.0, "msaa": 0.0, "fxaa": false, "vsync": true, "fps_cap": 4.0, "fov": 75.0,
 		"far_normals": true, "normal_reach": 140.0, "far_single": true, "stochastic_reach": 90.0}
@@ -487,6 +490,7 @@ func apply() -> void:
 		_world.set("terrain_shadows", bool(values.get("terrain_shadows", true)))
 		_world.set("near_allow", int(round(float(values.get("terrain_near", 2.0)))))
 	RenderingServer.global_shader_parameter_set(&"plain_shading", 1.0 if bool(values.get("plain", false)) else 0.0)
+	RenderingServer.global_shader_parameter_set(&"ground_fx", float(values.get("ground_fx", 2.0)))
 	_apply_extra()
 
 

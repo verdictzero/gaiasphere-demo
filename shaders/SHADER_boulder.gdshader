@@ -40,6 +40,7 @@ vec3 fleck_hash(vec3 p) {
 
 #include "res://shaders/SHADERINC_top_moss.gdshaderinc"
 #include "res://shaders/SHADERINC_lod_fade.gdshaderinc"
+#include "res://shaders/SHADERINC_snow.gdshaderinc"
 
 varying vec3 w_pos;
 varying vec3 w_nrm;
@@ -126,6 +127,7 @@ void fragment() {
 		bare = albedo;
 	}
 	top_moss(albedo, world_n, roughness, ao, w_pos, n, clamp(height, 0.0, 1.0));
+	snow_lay(albedo, world_n, roughness, w_pos, n, clamp(height, 0.0, 1.0), 1.0);
 	// (Nothing glints through moss.)
 	float mossed = max(smoothstep(0.02, 0.12, distance(albedo, bare)), smoothstep(0.3, 0.6, n.y));
 	metal *= 1.0 - mossed;

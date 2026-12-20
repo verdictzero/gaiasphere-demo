@@ -162,6 +162,8 @@ float height_of(vec3 c) {
 }
 
 #include "res://shaders/SHADERINC_ground_lay.gdshaderinc"
+#include "res://shaders/SHADERINC_ground_fx.gdshaderinc"
+#include "res://shaders/SHADERINC_snow.gdshaderinc"
 
 void fragment() {
 	vec3 world_pos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -354,6 +356,8 @@ void fragment() {
 	vec3 albedo = ground_a * w.r + earth_a * w.g + rock_a * w.b + sand_a * w.a;
 	vec3 flat_n = ground_n * w.r + earth_n * w.g + sand_n * w.a;
 	float roughness = 0.94 * w.r + 0.9 * w.g + 0.82 * w.b + 0.88 * w.a;
+	// (How much of it is loose sand: what sparkles, blows and takes a footprint.)
+	float sandy = w.a;
 	// SCREE: ground too steep for grass and not steep enough to be a wall, under
 	// the walls, is broken stone.
 	// (From about 30 degrees: the ramps between the levels stay grass.)
@@ -391,6 +395,7 @@ void fragment() {
 		albedo = mix(albedo, beach_a, dune);
 		flat_n = mix(flat_n, beach_n, dune);
 		roughness = mix(roughness, 0.92, dune);
+		sandy = max(sandy, dune);
 	}
 
 	// The river: pebbles on the bed, rock on the banks, silt above them.
@@ -433,6 +438,7 @@ void fragment() {
 			albedo = mix(albedo, beach_a * mix(1.0, 0.62, wet_line), beach);
 			flat_n = mix(flat_n, beach_n, beach);
 			roughness = mix(roughness, mix(0.9, 0.45, wet_line), beach);
+			sandy = max(sandy, beach * (1.0 - wet_line));
 			scour_w = 0.0;
 		}
 		albedo = mix(albedo, soil_a * 0.8, scour_w * 0.8);
@@ -532,15 +538,54 @@ void fragment() {
 			damp = max(damp, churn * 0.25);
 		}
 	}
+	// (Its own relief here, for what fills its hollows first: water, and snow.)
+	float relief = height_of(albedo);
+	albedo *= grain(p, pdx, pdy, dist);
 	albedo *= mix(1.0, 0.62 + macro * 0.5 + macro2 * 0.26, macro_strength);
 	// Wet ground is darker and shinier; rain soaks the hollows of the noise first.
 	float wet = clamp(max(damp, enviro_wetness * (0.55 + macro2 * 0.9)), 0.0, 1.0);
 	albedo *= mix(1.0, 0.6, wet);
 	roughness = mix(roughness, 0.28, wet * 0.85);
 
+	// WHAT LIES ON IT AND WHAT HAS CROSSED IT (SHADERINC_ground_fx.gdshaderinc).
+	// None of it under the mere or in a stream's bed.
+	bool open_air = river <= 0.0 || (mere && world_pos.y > mere_level + 0.15);
+	vec3 sparkle = vec3(0.0);
+	if (open_air) {
+		float hard = max(max(w.b, bank_w), cw_side);
+		float puddle = puddle_at(p, geo_n.y, relief, enviro_wetness) * (1.0 - hard) * (1.0 - sandy * 0.7);
+		if (puddle > 0.0) {
+			albedo *= mix(1.0, 0.5, puddle);
+			roughness = mix(roughness, 0.04, puddle);
+			vec3 still = geo_n;
+			if (ground_fx > 1.5 && enviro_rain > 0.02 && dist < 45.0) {
+				vec2 ring = ripples(p, TIME) * min(enviro_rain * 1.6, 1.0) * (1.0 - smoothstep(25.0, 45.0, dist));
+				still = normalize(geo_n + vec3(ring.x, 0.0, ring.y) * 0.5);
+			}
+			world_n = normalize(mix(world_n, still, puddle));
+		}
+		float snow = snow_lay(albedo, world_n, roughness, world_pos, geo_n, relief, brightness);
+		float loose = max(sandy * (1.0 - wet), snow);
+		float soft = max(max(loose, sandy * 0.7), rim * 0.8);
+		if (soft > 0.01) {
+			float pressed = trax_at(p) * soft;
+			if (pressed > 0.0) {
+				albedo *= mix(vec3(1.0), mix(vec3(0.62), vec3(0.6, 0.68, 0.82), snow), pressed);
+				roughness = mix(roughness, 0.95, pressed * 0.6);
+				world_n = normalize(mix(world_n, geo_n, pressed * 0.6));
+			}
+		}
+		if (loose > 0.01) {
+			float blown = wind_streaks(p, enviro_wind) * loose * (1.0 - smoothstep(30.0, 70.0, dist));
+			albedo = mix(albedo, albedo * 1.18 + 0.03, blown * 0.4);
+			vec3 eye = normalize((INV_VIEW_MATRIX * vec4(-VERTEX, 0.0)).xyz);
+			sparkle = enviro_light_color.rgb * glitter(world_pos, eye, dist) * loose * 2.5;
+		}
+	}
+
 	ALBEDO = albedo * brightness * (1.0 + caustic * 1.6);
 	// Some of it as light of its own, so the web shows on a bed that is in shade.
-	EMISSION = albedo * brightness * caustic * (enviro_ambient.rgb * 1.5 + enviro_light_color.rgb * 0.25);
+	EMISSION = albedo * brightness * caustic * (enviro_ambient.rgb * 1.5 + enviro_light_color.rgb * 0.25) + sparkle;
 	ROUGHNESS = roughness;
 	METALLIC = 0.0;
 	SPECULAR = 0.4;
