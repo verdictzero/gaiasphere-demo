@@ -2,9 +2,11 @@ extends SceneTree
 
 # WHAT CASTS A SHADOW IN THE CAVE, AND IS IT SEEN. The player is put in the cave
 # (through a gate, as the game does it) at several places along its passages
-# with the flashlight on; then everything is hidden a thing at a time, and what
-# the shadow passes and the seen pass each lose is printed. A thing that takes
-# draws out of the shadows and none out of what is seen is an unseen caster.
+# with the flashlight on; then one thing at a time is hidden, or stopped from
+# casting, and the picture compared with the one before. (The renderer's own
+# count of shadow draws leaves a spot light's out, so the picture is the
+# measure.) What changes the picture a great deal when only its SHADOW is
+# taken away, and little when the torch's shadows are all off, is the caster.
 #
 #   godot --path . --script res://tests/PROBE_cave_shadows.gd -- --out=/some/folder
 
@@ -16,7 +18,8 @@ var _spots: Array = []       # [name, eye, look at]
 var _spot := 0
 var _things: Array = []      # [name, [nodes]]
 var _thing := -1
-var _base := {}
+var _base: Image
+var _tests: Array = []      # [name, do: Callable, undo: Callable]
 
 
 func _initialize() -> void:
@@ -27,13 +30,34 @@ func _initialize() -> void:
 	root.add_child(_scene)
 
 
-func _count() -> Dictionary:
-	return {
-		"seen_draws": root.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
-		"seen_tris": root.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME),
-		"shadow_draws": root.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
-		"shadow_tris": root.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME),
-	}
+func _changed(a: Image, b: Image) -> float:
+	var n := 0
+	var all := 0
+	for y in range(0, a.get_height(), 4):
+		for x in range(0, a.get_width(), 4):
+			var d := a.get_pixel(x, y) - b.get_pixel(x, y)
+			all += 1
+			if absf(d.r) + absf(d.g) + absf(d.b) > 0.06:
+				n += 1
+	return 100.0 * n / all
+
+
+func _hide(nodes: Array) -> Array:
+	var done: Array = []
+	for n: Node3D in nodes:
+		if is_instance_valid(n) and n.visible:
+			n.visible = false
+			done.append(n)
+	return done
+
+
+func _uncast(under: Node, named: String, done: Array) -> void:
+	for c in under.get_children():
+		if c is GeometryInstance3D and (named == "" or String(c.name).begins_with(named)) \
+				and c.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			done.append([c, c.cast_shadow])
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_uncast(c, named, done)
 
 
 func _group(node: Node, prefix: String) -> void:
@@ -63,10 +87,8 @@ func _process(_dt: float) -> bool:
 			cave.call(&"_cross")
 			var off: Vector3 = cave.global_position
 			var field: IslandField = _scene.get_node("GaiaSphere").call(&"get_field")
-			var gate: Dictionary = cave.get("_gates")[0]
-			_spots.append(["where the first gate puts the player", off + (gate["arrive"] as Vector3) + Vector3.UP * 1.6, Vector3.ZERO])
 			var sys: Array = field.cave_system()
-			for k: int in [1, 3, 8, 16, 26]:
+			for k: int in [8, 16, 26, 12]:
 				if k >= sys.size():
 					continue
 				var at: PackedVector3Array = sys[k]["at"]
@@ -74,10 +96,43 @@ func _process(_dt: float) -> bool:
 				_spots.append([String(sys[k]["name"]), off + at[i] + Vector3.UP * 1.6, off + at[mini(i + 6, at.size() - 1)] + Vector3.UP * 1.2])
 			var torch := root.get_camera_3d().get_node_or_null(^"Flashlight") as Light3D
 			torch.visible = true
-			print("probe: torch shadows %s" % torch.shadow_enabled)
-			_group(_scene, "")
-			_group(cave, "Cave/")
-			_group(explorer, "Explorer/")
+			_tests.append(["the torch casting none", func() -> Variant:
+				torch.shadow_enabled = false
+				return null, func(_k: Variant) -> void: torch.shadow_enabled = true])
+			_tests.append(["the cave's walls casting none", func() -> Variant:
+				var done: Array = []
+				_uncast(cave, "Walls", done)
+				return done, _recast])
+			for named: String in ["Rocks", "RocksFar", "RocksShade"]:
+				_tests.append(["Cave/%s casting none" % named, func() -> Variant:
+					var done: Array = []
+					for c in cave.get_children():
+						if String(c.name) == named and c.cast_shadow != 0:
+							done.append([c, c.cast_shadow])
+							c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					return done, _recast])
+			_tests.append(["everything else in the cave casting none", func() -> Variant:
+				var done: Array = []
+				for c in cave.get_children():
+					if not String(c.name).begins_with("Walls") and not String(c.name).begins_with("Rocks"):
+						if c is GeometryInstance3D and c.cast_shadow != 0:
+							done.append([c, c.cast_shadow])
+							c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						_uncast(c, "", done)
+				return done, _recast])
+			_tests.append(["the player casting none", func() -> Variant:
+				var done: Array = []
+				_uncast(explorer, "", done)
+				return done, _recast])
+			for c in _scene.get_children():
+				if c is Node3D and c != cave and c != explorer:
+					_tests.append(["%s casting none" % c.name, func() -> Variant:
+						var done: Array = []
+						if c is GeometryInstance3D and c.cast_shadow != 0:
+							done.append([c, c.cast_shadow])
+							c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						_uncast(c, "", done)
+						return done, _recast])
 			_phase = 0
 			_wait = 120
 			_go(explorer)
@@ -85,35 +140,30 @@ func _process(_dt: float) -> bool:
 	_wait -= 1
 	if _wait > 0:
 		return false
+	var now := root.get_texture().get_image()
 	if _thing < 0:
-		_base = _count()
-		print("probe: ==== %s: seen %d draws %d tris | shadow %d draws %d tris | in_cave %s" % [_spots[_spot][0],
-				_base["seen_draws"], _base["seen_tris"], _base["shadow_draws"], _base["shadow_tris"], cave.get("in_cave")])
+		_base = now
+		print("probe: ==== %s" % _spots[_spot][0])
 		if _out != "":
-			root.get_texture().get_image().save_png(_out.path_join("probe_%d.png" % _spot))
+			now.save_png(_out.path_join("probe_%d.png" % _spot))
 	else:
-		var c := _count()
-		var ds := int(_base["shadow_draws"]) - int(c["shadow_draws"])
-		var dv := int(_base["seen_draws"]) - int(c["seen_draws"])
-		if ds != 0 or dv != 0:
-			print("probe:   %-34s seen -%d draws -%d tris | shadow -%d draws -%d tris%s" % [_things[_thing][0], dv,
-					int(_base["seen_tris"]) - int(c["seen_tris"]), ds, int(_base["shadow_tris"]) - int(c["shadow_tris"]),
-					"   <-- UNSEEN CASTER" if ds > 0 and dv <= 0 else ""])
-		for n: Node3D in _things[_thing][2]:
-			n.visible = true
+		var pc := _changed(_base, now)
+		var kept: Variant = _tests[_thing][3]
+		var many := (kept as Array).size() if kept is Array else 1
+		if pc > 0.05:
+			print("probe:   %-44s changes %5.1f%% of the picture (%d things)" % [_tests[_thing][0], pc, many])
+			if _out != "" and pc > 1.0:
+				now.save_png(_out.path_join("probe_%d_%s.png" % [_spot, String(_tests[_thing][0]).replace(" ", "_").replace("/", "_")]))
+		(_tests[_thing][2] as Callable).call(kept)
 	_thing += 1
-	while _thing < _things.size():
-		var shown: Array = []
-		for n: Node3D in _things[_thing][1]:
-			if is_instance_valid(n) and n.visible:
-				n.visible = false
-				shown.append(n)
-		if _things[_thing].size() < 3:
-			_things[_thing].append(shown)
+	while _thing < _tests.size():
+		var kept: Variant = (_tests[_thing][1] as Callable).call()
+		if _tests[_thing].size() < 4:
+			_tests[_thing].append(kept)
 		else:
-			_things[_thing][2] = shown
-		if not shown.is_empty():
-			_wait = 3
+			_tests[_thing][3] = kept
+		if kept == null or not (kept as Array).is_empty():
+			_wait = 4
 			return false
 		_thing += 1
 	_thing = -1
@@ -124,6 +174,12 @@ func _process(_dt: float) -> bool:
 	_go(explorer)
 	_wait = 90
 	return false
+
+
+func _recast(done: Variant) -> void:
+	for pair: Array in done:
+		if is_instance_valid(pair[0]):
+			pair[0].cast_shadow = pair[1]
 
 
 func _go(explorer: Node3D) -> void:
