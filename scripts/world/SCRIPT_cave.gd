@@ -854,7 +854,13 @@ func _walls_in(made: Array, pieces: Array, origin: Vector3, took: int) -> void:
 			mmi.visible = in_cave or by_mouth
 			# (And what is seen from the island casts no shadow: the sun does not
 			# reach it, and it was a quarter of a million triangles in its maps.)
-			if by_mouth:
+			#
+			# AND ONLY THE FINE LEVEL EVER CASTS ONE (the user: "there are unseen
+			# shadow casters all over the cave system"). A level out of its range
+			# is not drawn but was still put in the torch's shadow map, so the
+			# coarse walls, which cut the passage's corners, stood unseen in the
+			# beam and blacked out half of what it lit (tests/PROBE_cave_shadows.gd).
+			if by_mouth or level > 0:
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mmi)
 	# SOLID: its own faces, both sides (nothing falls out through a back face).
