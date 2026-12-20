@@ -27,6 +27,7 @@ const ROWS := [
 	["flare_glow", "Sun glow ball", "slide", 0.0, 2.0, 0.05, "%"],
 	["flare_halo", "Sun rainbow halo", "slide", 0.0, 2.0, 0.05, "%"],
 	["cinematic_grade", "Film grade", "slide", 0.0, 1.0, 0.05, "%"],
+	["grade_look", "Film look", "step", 0.0, 8.0, 1.0, "looks"],
 	["spooky", "Cold cast", "slide", 0.0, 1.0, 0.05, "%"],
 ]
 const BUTTONS := [["DAWN", 6.2], ["NOON", 12.5], ["GOLDEN HOUR", 17.3], ["DUSK", 19.4], ["MIDNIGHT", 0.0], ["DEFAULTS", -1.0]]
@@ -97,6 +98,8 @@ func _read(key: String) -> Variant:
 			return float(maxi(Enviro.WEATHER_KEYS.find(_enviro.weather), 0))
 		"spell":
 			return _enviro.weather_minutes.y
+		"grade_look":
+			return float(_enviro.grade_look)
 	return _enviro.get(key)
 
 
@@ -110,8 +113,8 @@ func _write(key: String, value: Variant) -> void:
 			var longest := float(value)
 			_enviro.weather_minutes = Vector2(minf(_enviro.weather_minutes.x, longest * 0.5), longest)
 		_:
-			_enviro.set(key, value)
-			if key == "spooky" or key == "film_grain" or key == "cinematic_grade" or key == "letterbox":
+			_enviro.set(key, int(round(float(value))) if key == "grade_look" else value)
+			if key == "spooky" or key == "film_grain" or key == "cinematic_grade" or key == "grade_look" or key == "letterbox":
 				_enviro.apply_look()
 
 
@@ -341,6 +344,8 @@ func _shown(row: Array) -> String:
 			return "%d deg" % int(round(v))
 		"x":
 			return "%.2fx" % v
+		"looks":
+			return String(Enviro.LOOKS[clampi(int(round(v)), 0, Enviro.LOOKS.size() - 1)]["name"])
 	return String(Enviro.WEATHER_KEYS[clampi(int(round(v)), 0, Enviro.WEATHER_KEYS.size() - 1)]).replace("_", " ").to_upper()
 
 

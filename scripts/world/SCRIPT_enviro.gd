@@ -66,6 +66,8 @@ const WEATHER_KEYS := ["golden_fog", "clear", "cloudy", "overcast", "foggy", "ra
 @export_range(0.25, 1.0) var mobile_render_scale := 0.5
 ## The film grade (a 3D colour lookup table built in _grade_lut): 0 off, 1 full.
 @export_range(0.0, 1.0) var cinematic_grade := 0.85
+## Which of LOOKS the grade is.
+@export var grade_look := 0
 ## How bright the night's own light is, as a multiple of a dark, starlit night.
 @export_range(0.0, 20.0) var night_ambient := 5.5
 @export var god_rays := true
@@ -114,6 +116,7 @@ var _light: DirectionalLight3D
 var _cam_attr: CameraAttributesPractical
 var _lens_mat: ShaderMaterial
 var _graded := -1.0
+var _graded_look := -1
 var _flash_light: DirectionalLight3D
 var _rays: MeshInstance3D
 var _rays_mat: ShaderMaterial
@@ -266,9 +269,10 @@ func apply_look() -> void:
 	if _env == null:
 		return
 	_env.adjustment_saturation = lerpf(1.0, 0.94, spooky)
-	if absf(cinematic_grade - _graded) > 0.001:
+	if absf(cinematic_grade - _graded) > 0.001 or grade_look != _graded_look:
 		_graded = cinematic_grade
-		_env.adjustment_color_correction = _grade_lut(cinematic_grade) if cinematic_grade > 0.0 else null
+		_graded_look = grade_look
+		_env.adjustment_color_correction = _grade_lut(cinematic_grade, grade_look) if cinematic_grade > 0.0 else null
 	if _lens_mat != null:
 		_lens_mat.set_shader_parameter("letterbox_aspect", 2.39 if letterbox else 0.0)
 		_lens_mat.set_shader_parameter("grain", film_grain)
@@ -411,7 +415,9 @@ func _build_environment() -> void:
 	_env.adjustment_saturation = lerpf(1.0, 0.94, spooky)
 	_env.adjustment_contrast = 1.0
 	if cinematic_grade > 0.0:
-		_env.adjustment_color_correction = _grade_lut(cinematic_grade)
+		_env.adjustment_color_correction = _grade_lut(cinematic_grade, grade_look)
+		_graded = cinematic_grade
+		_graded_look = grade_look
 	var we := WorldEnvironment.new()
 	we.name = "WorldEnvironment"
 	we.environment = _env
@@ -456,25 +462,66 @@ func _build_environment() -> void:
 	add_child(we)
 
 
-## THE GRADE, as a lookup table: every colour the picture can hold, mapped to the
-## colour it should be (the user: "make me a new cinematic LUT for this game").
-## The look is a cold print of an overcast island, the kind a horror film is
-## struck on:
+## THE GRADES (the user: "make me a new cinematic LUT for this game ... or like a
+## bunch with image samples"): each a recipe for one lookup table, `_grade_lut`
+## the kitchen. What a recipe can ask for:
 ##
-##   THE CURVE     a print's S: a deep toe and a soft shoulder, and under it a
-##                 black that never quite gets to black but stops at a faint
-##                 blue-green, as a projected print's does.
-##   THE GREENS    pulled toward olive and thinned. A game's foliage is the
-##                 green of a screen; a film's is nearer the colour of moss.
-##   THE BLUES     turned toward teal and deepened, so sky and sea are one
-##                 family of colour with the shadows.
-##   THE WARMTHS   left alone, and a little fuller: fire, torchlight, skin and
-##                 sand are what the eye is to go to in a cold frame.
-##   THE SPLIT     shadows to teal, highlights to a warm cream.
-##   THE BLEACH    a share of the silver left in (a bleach bypass): harder in
-##                 the middle, colour thinned, most of all in the darks.
-##   THE SHOULDER  what is nearly white loses its colour before it clips.
-func _grade_lut(amount: float) -> Texture3D:
+##   olive, thin   greens pulled toward olive, and thinned (a game's foliage is
+##                 the green of a screen; a film's is nearer moss)
+##   teal, deep    blues turned toward teal, and darkened
+##   warm          warm hues (fire, torchlight, sand) made fuller
+##   curve         how much of a print's S-curve
+##   bleach        silver left in the print: harder, drained
+##   shadow, high  the split tone: what is added to the darks and to the lights
+##   sat           colour in the darks, the middle and at the top
+##   black, gain   the print's black (never quite black) and its white
+const LOOKS := [
+	{"name": "COLD PRINT", "olive": 0.2, "thin": 0.24, "teal": 0.13, "deep": 0.06, "warm": 0.12, "curve": 0.55, "bleach": 0.22,
+		"shadow": Vector3(-0.03, 0.01, 0.028), "high": Vector3(0.036, 0.016, -0.03), "sat": Vector3(0.7, 1.04, 0.72),
+		"black": Vector3(0.012, 0.02, 0.024), "gain": Vector3(1.0, 1.0, 1.0)},
+	{"name": "DUSK FILM", "olive": 0.0, "thin": 0.0, "teal": 0.0, "deep": 0.0, "warm": 0.0, "curve": 0.55, "bleach": 0.0,
+		"shadow": Vector3(-0.022, 0.012, 0.03), "high": Vector3(0.035, 0.012, -0.03), "sat": Vector3(0.82, 1.14, 0.92),
+		"black": Vector3(0.012, 0.012, 0.012), "gain": Vector3(0.982, 0.982, 0.982)},
+	{"name": "BLEACH BYPASS", "olive": 0.1, "thin": 0.3, "teal": 0.05, "deep": 0.1, "warm": 0.0, "curve": 0.7, "bleach": 0.6,
+		"shadow": Vector3(-0.008, 0.0, 0.012), "high": Vector3(0.008, 0.004, -0.008), "sat": Vector3(0.4, 0.62, 0.45),
+		"black": Vector3(0.006, 0.008, 0.01), "gain": Vector3(1.0, 1.0, 1.0)},
+	{"name": "TEAL AND AMBER", "olive": 0.3, "thin": 0.1, "teal": 0.3, "deep": 0.12, "warm": 0.35, "curve": 0.6, "bleach": 0.08,
+		"shadow": Vector3(-0.05, 0.012, 0.04), "high": Vector3(0.06, 0.022, -0.05), "sat": Vector3(0.9, 1.16, 0.85),
+		"black": Vector3(0.004, 0.014, 0.018), "gain": Vector3(1.0, 0.99, 0.97)},
+	{"name": "FADED SEVENTIES", "olive": 0.34, "thin": 0.12, "teal": 0.1, "deep": 0.0, "warm": 0.18, "curve": 0.2, "bleach": 0.0,
+		"shadow": Vector3(0.02, 0.014, -0.012), "high": Vector3(0.03, 0.02, -0.04), "sat": Vector3(0.75, 0.86, 0.7),
+		"black": Vector3(0.062, 0.056, 0.044), "gain": Vector3(0.95, 0.93, 0.86)},
+	{"name": "FOG AND ASH", "olive": 0.15, "thin": 0.5, "teal": 0.1, "deep": 0.0, "warm": 0.1, "curve": 0.3, "bleach": 0.15,
+		"shadow": Vector3(-0.01, 0.006, 0.004), "high": Vector3(0.012, 0.012, 0.0), "sat": Vector3(0.45, 0.6, 0.5),
+		"black": Vector3(0.04, 0.046, 0.044), "gain": Vector3(0.94, 0.95, 0.93)},
+	{"name": "NIGHT VISION NOIR", "olive": 0.0, "thin": 0.6, "teal": 0.0, "deep": 0.2, "warm": 0.0, "curve": 0.85, "bleach": 0.35,
+		"shadow": Vector3(-0.012, 0.0, 0.018), "high": Vector3(0.004, 0.004, 0.0), "sat": Vector3(0.1, 0.18, 0.1),
+		"black": Vector3(0.004, 0.008, 0.014), "gain": Vector3(0.97, 0.99, 1.0)},
+	{"name": "CROSS PROCESS", "olive": -0.12, "thin": 0.0, "teal": 0.22, "deep": 0.0, "warm": 0.1, "curve": 0.65, "bleach": 0.1,
+		"shadow": Vector3(-0.03, 0.036, 0.0), "high": Vector3(0.04, 0.03, -0.07), "sat": Vector3(0.9, 1.2, 0.9),
+		"black": Vector3(0.0, 0.026, 0.012), "gain": Vector3(1.0, 1.0, 0.9)},
+	{"name": "GOLDEN STOCK", "olive": 0.26, "thin": 0.0, "teal": 0.0, "deep": 0.05, "warm": 0.3, "curve": 0.45, "bleach": 0.0,
+		"shadow": Vector3(0.008, 0.0, -0.004), "high": Vector3(0.05, 0.026, -0.04), "sat": Vector3(0.9, 1.12, 0.9),
+		"black": Vector3(0.02, 0.014, 0.008), "gain": Vector3(1.0, 0.97, 0.9)},
+]
+
+
+## THE GRADE, as a lookup table: every colour the picture can hold, mapped to the
+## colour it should be, by the recipe `which` of LOOKS.
+func _grade_lut(amount: float, which: int = 0) -> Texture3D:
+	var look: Dictionary = LOOKS[clampi(which, 0, LOOKS.size() - 1)]
+	var olive: float = look["olive"]
+	var thin: float = look["thin"]
+	var teal: float = look["teal"]
+	var deep: float = look["deep"]
+	var warmer: float = look["warm"]
+	var curve: float = look["curve"]
+	var bleach: float = look["bleach"]
+	var to_shadow: Vector3 = look["shadow"]
+	var to_high: Vector3 = look["high"]
+	var sats: Vector3 = look["sat"]
+	var black: Vector3 = look["black"]
+	var gain: Vector3 = look["gain"]
 	var n := 32
 	var grey := Vector3(0.2126, 0.7152, 0.0722)
 	var slices: Array[Image] = []
@@ -485,8 +532,7 @@ func _grade_lut(amount: float) -> Texture3D:
 				var c := Vector3(r, g, b) / float(n - 1)
 				var lum := c.dot(grey)
 				# What hue it is, and how much of one it is at all.
-				var top := maxf(c.x, maxf(c.y, c.z))
-				var chroma := top - minf(c.x, minf(c.y, c.z))
+				var chroma := maxf(c.x, maxf(c.y, c.z)) - minf(c.x, minf(c.y, c.z))
 				var hue := Color(c.x, c.y, c.z).h
 				var coloured := smoothstep(0.02, 0.2, chroma)
 				var green := _near_hue(hue, 0.30, 0.16) * coloured
@@ -494,28 +540,28 @@ func _grade_lut(amount: float) -> Texture3D:
 				var warm := _near_hue(hue, 0.07, 0.11) * coloured
 				var s := c
 				# greens to olive: some of the green given to red, and thinned
-				s = s.lerp(Vector3(s.x + chroma * 0.2, s.y - chroma * 0.07, s.z - chroma * 0.03), green)
-				s = Vector3(lum, lum, lum).lerp(s, 1.0 - 0.24 * green)
+				s += Vector3(chroma * olive, -chroma * olive * 0.35, -chroma * olive * 0.15) * green
+				s = Vector3(lum, lum, lum).lerp(s, 1.0 - thin * green)
 				# blues to teal, and down
-				s = s.lerp(Vector3(s.x - chroma * 0.05, s.y + chroma * 0.13, s.z - chroma * 0.07) * 0.94, blue)
+				s += Vector3(-chroma * teal * 0.4, chroma * teal, -chroma * teal * 0.55) * blue
+				s *= 1.0 - deep * blue
 				# warmths fuller
-				s = Vector3(lum, lum, lum).lerp(s, 1.0 + 0.12 * warm)
+				s = Vector3(lum, lum, lum).lerp(s, 1.0 + warmer * warm)
 				# the curve, per channel
-				s = Vector3(_film(s.x), _film(s.y), _film(s.z))
+				s = Vector3(_film(s.x, curve), _film(s.y, curve), _film(s.z, curve))
 				# the bleach: the picture laid over its own grey
 				var l1 := s.dot(grey)
-				var hard := Vector3(_overlay(s.x, l1), _overlay(s.y, l1), _overlay(s.z, l1))
-				s = s.lerp(hard, 0.22)
+				s = s.lerp(Vector3(_overlay(s.x, l1), _overlay(s.y, l1), _overlay(s.z, l1)), bleach)
 				# the split
 				var shadow := 1.0 - smoothstep(0.0, 0.42, lum)
 				var high := smoothstep(0.5, 1.0, lum)
-				s += Vector3(-0.03, 0.01, 0.028) * shadow + Vector3(0.036, 0.016, -0.03) * high
-				# colour: thin in the darks, whole in the middle, gone at the top
+				s += to_shadow * shadow + to_high * high
+				# colour: in the darks, in the middle, at the top
 				var l2 := s.dot(grey)
-				var sat := lerpf(0.7, 1.04, smoothstep(0.03, 0.45, lum)) * lerpf(1.0, 0.72, smoothstep(0.72, 1.0, lum))
+				var sat := lerpf(sats.x, sats.y, smoothstep(0.03, 0.45, lum)) * lerpf(1.0, sats.z / maxf(sats.y, 0.01), smoothstep(0.72, 1.0, lum))
 				s = Vector3(l2, l2, l2).lerp(s, sat)
-				# the print's black
-				s = Vector3(0.012, 0.02, 0.024) + s * Vector3(0.988, 0.98, 0.976)
+				# the print's black and white
+				s = black + s * (gain - black)
 				s = c.lerp(s, amount)
 				img.set_pixel(r, g, Color(clampf(s.x, 0.0, 1.0), clampf(s.y, 0.0, 1.0), clampf(s.z, 0.0, 1.0)))
 		slices.append(img)
@@ -534,10 +580,11 @@ static func _overlay(x: float, over: float) -> float:
 	return 2.0 * x * over if x < 0.5 else 1.0 - 2.0 * (1.0 - x) * (1.0 - over)
 
 
-static func _film(x: float) -> float:
+static func _film(x: float, much: float = 0.55) -> float:
 	# a toe that holds the blacks down, a shoulder that eases the whites in
+	x = clampf(x, 0.0, 1.0)
 	var t := x * x * (3.0 - 2.0 * x)
-	return lerpf(x, t, 0.55) * 0.97 + 0.012
+	return lerpf(x, t, much)
 
 
 ## A LOW LIGHT'S SHADOWS (the user's video, "weird shadow masking issues"): with
