@@ -90,7 +90,7 @@ func _process(_dt: float) -> bool:
 	if _step % 2 == 0:
 		_look(explorer, shot[1], shot[2])
 		_scene.get_node("Enviro").set_weather(String(shot[3]), 0.0)
-		_wait = 220
+		_wait = 70
 	else:
 		root.get_texture().get_image().save_png(_out.path_join(String(shot[0]) + ".png"))
 		print("fog_turf: ", shot[0])

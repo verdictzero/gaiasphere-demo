@@ -45,6 +45,8 @@ const ROWS := [
 	["water_ssr", "Water reflections", "step", 0.0, 2.0, 1.0, "OFF,LOW,HIGH"],
 	["water_ssr_res", "Water reflection resolution", "step", 0.0, 2.0, 1.0, "FULL,HALF,QUARTER"],
 	["fps", "Show frame rate", "tick"],
+	# (Everything the renderer will say about the frame: `_debug_text`. F3 too.)
+	["debug", "Debug overlay", "tick"],
 	["veg_distance", "Vegetation draw distance", "slide", 0.5, 2.0, 0.05, "x"],
 	["lod_distance", "Vegetation LOD distance", "slide", 0.5, 2.0, 0.05, "x"],
 	["impostor_distance", "Tree impostor distance", "slide", 0.5, 2.0, 0.05, "x"],
@@ -70,8 +72,8 @@ const ROWS := [
 	# HOW THE CLIFFS' ROCKS ARE DRAWN BY DISTANCE (SCRIPT_cliff_rocks.gd's `view`:
 	# each "cliff_" row is the setting of that name without the prefix).
 	["cliff_lod", "Cliff detail distance", "slide", 0.25, 4.0, 0.05, "x"],
-	["cliff_far", "Cliffs merged past", "slide", 100.0, 2000.0, 25.0, "m"],
 	# (--- the third column ---)
+	["cliff_far", "Cliffs merged past", "slide", 100.0, 2000.0, 25.0, "m"],
 	["cliff_reach", "Cliffs drawn out to", "slide", 200.0, 6000.0, 50.0, "reach"],
 	["cliff_shadow", "Cliff shadows out to", "slide", 0.0, 800.0, 10.0, "m"],
 	["cliff_occlusion", "Cliffs behind ground culled", "tick"],
@@ -268,7 +270,7 @@ func _ready() -> void:
 		_terrain_lods = (_world.get("lod_distances") as PackedFloat32Array).duplicate()
 	_defaults = {"veg_distance": 1.0, "lod_distance": 1.0, "impostor_distance": 1.0, "grass_distance": 1.0,
 		"grass_density": 1.0, "grass_far": 0.22, "grass_thick": 0.25, "terrain_detail": 1.0, "shadow_distance": 220.0, "render_scale": 1.0, "upscale_sharpen": 0.0,
-		"clouds": 1.0, "veg_shadows": true, "dof": false, "bloom": true, "god_rays": true, "water_ssr": 1.0, "water_ssr_res": 0.0, "fps": false,
+		"clouds": 1.0, "veg_shadows": true, "dof": false, "bloom": true, "god_rays": true, "water_ssr": 1.0, "water_ssr_res": 0.0, "fps": false, "debug": false,
 		"shadows": true, "shadow_quality": 1.0,
 		"window_mode": 0.0, "window_size": 4.0, "view_height": 0.0, "msaa": 0.0, "fxaa": false, "vsync": true, "fps_cap": 4.0, "fov": 75.0,
 		"far_normals": true, "normal_reach": 140.0, "far_single": true, "stochastic_reach": 90.0}
@@ -341,6 +343,16 @@ func _ready() -> void:
 	_fps.add_theme_color_override(&"font_outline_color", Color(0, 0, 0, 0.8))
 	_fps.add_theme_constant_override(&"outline_size", 5)
 	add_child(_fps)
+	_debug = Label.new()
+	_debug.position = Vector2(14, 40)
+	_debug.add_theme_font_override(&"font", _font)
+	_debug.add_theme_font_size_override(&"font_size", 18)
+	_debug.add_theme_color_override(&"font_color", Color(0.75, 1.0, 0.8))
+	_debug.add_theme_color_override(&"font_outline_color", Color(0, 0, 0, 0.9))
+	_debug.add_theme_constant_override(&"outline_size", 5)
+	_debug.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_debug.visible = false
+	add_child(_debug)
 	apply()
 
 
@@ -354,8 +366,93 @@ func _process(_delta: float) -> void:
 	_fps.visible = bool(values["fps"])
 	if _fps.visible:
 		_fps.text = "%d FPS" % Engine.get_frames_per_second()
+	_debug_frame(_delta)
 	if menu_open:
 		_pad()
+
+
+# ------------------------------------------------------------------ the debug overlay
+
+var _debug: Label
+var _debug_since := 0.0
+var _debug_frames := 0
+var _debug_worst := 0.0
+var _debug_tally := {}
+
+
+## THE DEBUG OVERLAY (the user: "give me a triangle count / draw calls / fps / etc
+## full debug overlay option"): the tick in this menu, or F3. Rewritten twice a
+## second, so it can be read; the frame times are of the frames since it last was.
+func _debug_frame(dt: float) -> void:
+	var on := bool(values.get("debug", false))
+	if _debug.visible != on:
+		_debug.visible = on
+		_debug_since = 0.0
+		_debug_frames = 0
+		_debug_worst = 0.0
+	if not on:
+		return
+	_debug_frames += 1
+	_debug_since += dt
+	_debug_worst = maxf(_debug_worst, dt)
+	# (What the renderer drew is asked every frame and the most kept: a count
+	# read on one frame in thirty can be the one frame nothing was uploaded.)
+	for key: int in [RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME, RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME,
+			RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME]:
+		_debug_tally[key] = maxi(int(_debug_tally.get(key, 0)), int(RenderingServer.get_rendering_info(key)))
+	if _debug_since < 0.5:
+		return
+	_debug.text = _debug_text(_debug_since / float(_debug_frames), _debug_worst)
+	_debug_since = 0.0
+	_debug_frames = 0
+	_debug_worst = 0.0
+	_debug_tally.clear()
+
+
+static func _count(n: float) -> String:
+	if n >= 1e6:
+		return "%.2f M" % (n / 1e6)
+	if n >= 1e4:
+		return "%.1f k" % (n / 1e3)
+	return str(int(n))
+
+
+func _debug_text(mean: float, worst: float) -> String:
+	var vp := get_viewport()
+	var lines := PackedStringArray()
+	lines.append("%d FPS   frame %.1f ms, worst %.1f ms" % [int(round(1.0 / maxf(mean, 1e-4))), mean * 1000.0, worst * 1000.0])
+	lines.append("script %.1f ms   physics %.1f ms" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0])
+	lines.append("triangles %s   draw calls %s   objects %s" % [
+			_count(float(_debug_tally.get(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME, 0))),
+			_count(float(_debug_tally.get(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME, 0))),
+			_count(float(_debug_tally.get(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME, 0)))])
+	# (This view's own, apart from the passes other viewports make: what is seen, and the shadow maps.)
+	lines.append("  seen: %s tris, %s draws      shadows: %s tris, %s draws" % [
+			_count(float(vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME))),
+			_count(float(vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME))),
+			_count(float(vp.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME))),
+			_count(float(vp.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)))])
+	var mb := 1.0 / 1048576.0
+	lines.append("video %d MB (textures %d, buffers %d)   memory %d MB" % [
+			int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) * mb),
+			int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) * mb),
+			int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED) * mb),
+			int(OS.get_static_memory_usage() * mb)])
+	var size := vp.get_visible_rect().size
+	var scale := vp.scaling_3d_scale
+	lines.append("view %d x %d at %d%% = %d x %d   %s, %s" % [int(size.x), int(size.y), int(round(scale * 100.0)),
+			int(size.x * scale), int(size.y * scale), RenderingServer.get_current_rendering_method(),
+			RenderingServer.get_video_adapter_name()])
+	lines.append("nodes %d   physics bodies %d   cores %d" % [int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+			int(Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS)), OS.get_processor_count()])
+	var cam := vp.get_camera_3d()
+	if cam != null:
+		var at := cam.global_position
+		lines.append("at %d, %d, %d   drawn out to %d m" % [int(at.x), int(at.y), int(at.z), int(cam.far)])
+	if _enviro != null:
+		lines.append("weather %s   hour %.1f" % [String(_enviro.get("weather")), float(_enviro.get("hour"))])
+	return "\n".join(lines)
 
 
 ## Push every value to what it governs.
@@ -536,7 +633,10 @@ func set_open(open: bool) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"wv_graphics"):
+	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_F3:
+		values["debug"] = not bool(values.get("debug", false))
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"wv_graphics"):
 		set_open(not menu_open)
 		get_viewport().set_input_as_handled()
 	elif menu_open and event.is_action_pressed(&"ui_cancel") and not (event is InputEventJoypadButton):
