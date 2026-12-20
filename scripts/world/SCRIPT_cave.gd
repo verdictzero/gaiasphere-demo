@@ -529,7 +529,7 @@ func _frame_job(dt: float) -> void:
 	if in_cave:
 		# (All the dark there is, whatever the ground overhead: the island is not there.)
 		_buried_to = 1.0
-		_gloom_to = maxf(gloom_at(_mouth_y - p.y), 0.6)
+		_gloom_to = 1.0             # (wholly unlit: nothing of the sky's, at any depth)
 		# Out of it some other way (a death, the console): the island comes back.
 		_astray = _astray + 1 if not _field.cave_inside(p.x, p.y, p.z, 8.0) else 0
 		if _astray > 12 and _going < 0:
@@ -670,7 +670,8 @@ func _set_world(cave: bool) -> void:
 	_astray = 0
 	for lamp in get_children():
 		if lamp is OmniLight3D:
-			(lamp as OmniLight3D).visible = cave
+			# (NO LAMPS: the user, "make cave wholly unlit, flashlight necessary".)
+			(lamp as OmniLight3D).visible = false
 	_walls_shown()
 	var scene := get_parent()
 	if cave:
@@ -740,7 +741,7 @@ func _cross() -> void:
 	who.global_position = global_position + (gate["arrive" if entering else "leave"] as Vector3)
 	who.rotation.y = float(gate["arrive_yaw" if entering else "leave_yaw"])
 	who.velocity = Vector3.ZERO
-	Enviro.gloom = 0.9 if entering else 0.0
+	Enviro.gloom = 1.0 if entering else 0.0
 	Enviro.buried = 1.0 if entering else 0.0
 
 
