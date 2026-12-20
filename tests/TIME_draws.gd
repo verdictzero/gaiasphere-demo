@@ -194,6 +194,11 @@ func _process(_dt: float) -> bool:
 				["in the wood, looking along it", at.call(shore + out_dir * 130.0, 1.7), at.call(shore + out_dir * 160.0 + along * 100.0, 2.0)],
 				["the shore, looking over the mere", at.call(shore + out_dir * 30.0, 1.7), at.call(mid, 2.0)],
 			]
+			var cave0 := _scene.get_node_or_null("Cave")
+			if cave0 != null and not (cave0.get("_gates") as Array).is_empty():
+				var g0: Dictionary = cave0.get("_gates")[0]
+				_spots.append(["outside a cave mouth, looking in", cave0.global_position + (g0["leave"] as Vector3) + Vector3.UP * 1.7,
+						cave0.global_position + (g0["mouth"] as Vector3) + Vector3.UP * 0.5])
 			for c in _scene.get_children():
 				if c is Node3D and not (c is Camera3D) and c.name != &"Explorer" and c.name != &"Flora":
 					_things.append([String(c.name), c])
