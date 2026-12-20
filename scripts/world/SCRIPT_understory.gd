@@ -327,6 +327,12 @@ func _exit_tree() -> void:
 	_tasks.clear()
 
 
+## On the leaves: how many squares across a knot of bushes is drawn from, and
+## how far toward its middle each is drawn.
+const LEAF_KNOT := 2.6
+const LEAF_PULL := 0.55
+
+
 ## How wide each of the five is across its crown as modelled, metres.
 const CROWNS := [2.1, 2.8, 3.4, 4.4, 5.5]
 
@@ -338,16 +344,36 @@ const CROWNS := [2.1, 2.8, 3.4, 4.4, 5.5]
 ## there (a rock, a trunk: Flora.bush_barred) is for whoever asks.
 static func site_of(f: IslandField, square: Vector2i, spacing_m: float, share_of: float) -> Variant:
 	var seed_value := square.x * 73471 + square.y * 39119
-	if BerryBushes._rand(seed_value, 0, 61) > share_of:
-		return null
 	var x := (float(square.x) + 0.1 + 0.8 * BerryBushes._rand(seed_value, 0, 62)) * spacing_m
 	var z := (float(square.y) + 0.1 + 0.8 * BerryBushes._rand(seed_value, 0, 63)) * spacing_m
+	# WHERE THE GROUND IS A SPREAD OF FALLEN LEAVES there are bushes to have
+	# dropped them (the user: "in the areas with terrain textures that look like
+	# a spread of leaves, spawn lots of bush clusters, so the leaves make sense"):
+	# the wood's litter, which is the wood's ground wherever it is not a patch of
+	# turf (SHADERINC_ground_lay's `grass_patch`, Flora.turf here), and the band
+	# of mud and leaves round each patch. There every square has its bush, the
+	# meadows' rings do not thin them, and they stand in knots: each is drawn
+	# toward the middle of the nearest of a coarser lattice, within its own square.
+	var leafy := Flora.turf(x, z) < 0.5
+	if leafy:
+		var knot_m := spacing_m * LEAF_KNOT
+		var kx := int(floor(x / knot_m))
+		var kz := int(floor(z / knot_m))
+		var knot_seed := kx * 91573 + kz * 28411
+		var knot := Vector2((float(kx) + 0.25 + 0.5 * BerryBushes._rand(knot_seed, 0, 69)) * knot_m,
+				(float(kz) + 0.25 + 0.5 * BerryBushes._rand(knot_seed, 0, 70)) * knot_m)
+		x = clampf(lerpf(x, knot.x, LEAF_PULL), (float(square.x) + 0.04) * spacing_m, (float(square.x) + 0.96) * spacing_m)
+		z = clampf(lerpf(z, knot.y, LEAF_PULL), (float(square.y) + 0.04) * spacing_m, (float(square.y) + 0.96) * spacing_m)
+		leafy = Flora.turf(x, z) < 0.5
+	if not leafy and BerryBushes._rand(seed_value, 0, 61) > share_of:
+		return null
 	var s := f.sample(x, z)
 	if not bool(s.get("on_land", false)):
 		return null
 	var surface := String(s.get("surface", ""))
 	# In the wood (thicker the deeper in), and on ground a bush would grow in.
-	if float(s.get("forest", 0.0)) < 0.2 + 0.25 * BerryBushes._rand(seed_value, 0, 64) or surface == "rock" or surface == "sand" \
+	# (On the leaves from the wood's very edge: they lie from there.)
+	if float(s.get("forest", 0.0)) < (0.16 if leafy else 0.2 + 0.25 * BerryBushes._rand(seed_value, 0, 64)) or surface == "rock" or surface == "sand" \
 			or float(s.get("slope", 0.0)) > 0.45 or float(s.get("flatten", 0.0)) > 0.2 or float(s.get("flow_weight", 0.0)) > 0.15:
 		return null
 	if f.cave_near(x, z, 4.0):
@@ -357,12 +383,14 @@ static func site_of(f: IslandField, square: Vector2i, spacing_m: float, share_of
 	# (BUT THE WOOD ROUND THE ISLAND'S EDGE, `Flora.rim_of`, is thick with them
 	# under its trees whatever the meadows' noise says of the place.)
 	var edge := Flora.meadow_edge(x, z)
-	if Flora.rim_of(s) <= 0.5 and (edge < 2.0 or BerryBushes._rand(seed_value, 0, 68) < 0.8 * Flora.ring_of(edge)):
+	if not leafy and Flora.rim_of(s) <= 0.5 and (edge < 2.0 or BerryBushes._rand(seed_value, 0, 68) < 0.8 * Flora.ring_of(edge)):
 		return null
 	if Vector2(x, z).distance_to(SwordStone.site(f)) < SwordStone.MEADOW * 0.7:
 		return null
 	var lot := BerryBushes._rand(seed_value, 0, 65)
 	var size := lerpf(1.0, 1.8, BerryBushes._rand(seed_value, 0, 66))
+	if leafy:
+		size *= 0.8          # (a knot of smaller ones, shoulder to shoulder)
 	var kind := int(lot * float(CROWNS.size())) % CROWNS.size()
 	return [Vector3(x, float(s["height"]) - 0.08, z), float(CROWNS[kind]) * size, lot, size, BerryBushes._rand(seed_value, 0, 67) * TAU]
 
