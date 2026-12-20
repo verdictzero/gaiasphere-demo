@@ -33,9 +33,6 @@ static func shards(parent: Node, at: Vector3, count: int, speed: float, size := 
 		_crystal.particles_anim_loop = false
 		_crystal.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_crystal.roughness = 0.25
-		_crystal.emission_enabled = true
-		_crystal.emission_texture = _crystal.albedo_texture
-		_crystal.emission_energy_multiplier = 0.5
 	var bits := burst(parent, at, count, speed, size)
 	(bits.draw_pass_1 as QuadMesh).material = _crystal
 	return bits

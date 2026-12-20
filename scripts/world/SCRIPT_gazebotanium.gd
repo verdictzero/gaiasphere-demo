@@ -36,11 +36,11 @@ extends Node3D
 ## A place for crystal every this many metres of passage; and the share of those
 ## places that have any, by the ways in and `deep_at` metres under the first mouth.
 @export var every := 3.5
-@export_range(0.0, 1.0) var share_top := 0.03
-@export_range(0.0, 1.0) var share_deep := 0.85
+@export_range(0.0, 1.0) var share_top := 0.012
+@export_range(0.0, 1.0) var share_deep := 0.32
 @export var deep_at := 160.0
 ## The most clusters at a place (one to this many, the more the deeper).
-@export var most := 3
+@export var most := 2
 ## How much bigger the deepest stand than the highest.
 @export var deep_size := 1.6
 ## How tall a cluster stands, metres (least, most).
@@ -107,10 +107,10 @@ func _ready() -> void:
 		first = false
 		for s in mi.mesh.get_surface_count():
 			var mat := mi.mesh.surface_get_material(s) as BaseMaterial3D
-			if mat != null and String(mat.resource_name).contains("crystal") and not mat.emission_enabled:
-				mat.emission_enabled = true
-				mat.emission_texture = mat.albedo_texture
-				mat.emission_energy_multiplier = 1.1
+			# (NO GLOW OF ITS OWN: the user, "make crystals sparser and not glow". The
+			# cave is wholly dark and the crystal is found by the flashlight.)
+			if mat != null and String(mat.resource_name).contains("crystal"):
+				mat.emission_enabled = false
 	_tall = maxf(box.size.y, 0.01)
 	_foot = box.position.y
 	probe.free()
