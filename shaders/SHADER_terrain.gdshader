@@ -540,7 +540,9 @@ void fragment() {
 	}
 	// (Its own relief here, for what fills its hollows first: water, and snow.)
 	float relief = height_of(albedo);
-	albedo *= grain(p, pdx, pdy, dist);
+	vec3 fine = detail_at(p, pdx, pdy, dist);
+	albedo *= fine.z;
+	world_n = normalize(world_n + vec3(fine.x, 0.0, fine.y) * 0.55);
 	albedo *= mix(1.0, 0.62 + macro * 0.5 + macro2 * 0.26, macro_strength);
 	// Wet ground is darker and shinier; rain soaks the hollows of the noise first.
 	float wet = clamp(max(damp, enviro_wetness * (0.55 + macro2 * 0.9)), 0.0, 1.0);
@@ -575,9 +577,16 @@ void fragment() {
 				world_n = normalize(mix(world_n, geo_n, pressed * 0.6));
 			}
 		}
+		// The wind carries something over all open ground (dust, chaff, a leaf),
+		// and a great deal over sand and snow. Not over what is soaked.
+		float carried = max(loose, 0.3 * (1.0 - wet) * (1.0 - hard));
+		if (carried > 0.01 && dist < 80.0) {
+			float blown = wind_streaks(p, pdx, pdy, enviro_wind, geo_n) * carried * (1.0 - smoothstep(35.0, 80.0, dist));
+			vec3 dust = mix(mix(vec3(0.62, 0.55, 0.42), vec3(0.86, 0.78, 0.6), sandy), vec3(0.95, 0.97, 1.0), snow);
+			albedo = mix(albedo, dust, blown * 0.42);
+			roughness = mix(roughness, 1.0, blown * 0.5);
+		}
 		if (loose > 0.01) {
-			float blown = wind_streaks(p, enviro_wind) * loose * (1.0 - smoothstep(30.0, 70.0, dist));
-			albedo = mix(albedo, albedo * 1.18 + 0.03, blown * 0.4);
 			vec3 eye = normalize((INV_VIEW_MATRIX * vec4(-VERTEX, 0.0)).xyz);
 			sparkle = enviro_light_color.rgb * glitter(world_pos, eye, dist) * loose * 2.5;
 		}

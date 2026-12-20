@@ -11,14 +11,16 @@
 //   ANTI-TILING   distance resampling: far off a surface is laid again at a
 //                 third of its scale and the two mixed, so its repeat does not
 //                 show as a grid on a far hillside (`resampled`).
-//                 detail noise: close to, a fine grain over colour (`grain`).
+//                 detail and distance noise: close to, a fine relief and
+//                 grain under every surface; far off, the same laid broad,
+//                 so the light still has something to catch (`detail_at`).
 //   PUDDLES       rain stands in the low places of level ground, filling as
 //                 the wet builds, a surface's own hollows first, and while it
 //                 rains each is ringed with the drops (`puddle_at`, `ripples`).
 //   SNOW          SHADERINC_snow.gdshaderinc.
 //   GLITTER       sand and snow sparkle as the eye moves over them (`glitter`).
-//   WIND          dust, or snow, streaming low over open sand and snow
-//                 (`wind_streaks`).
+//   WIND          particulate streaming low over open ground down the wind,
+//                 thick on sand and snow, thin elsewhere (`wind_streaks`).
 //   TRAX          what walks on sand, snow or mud leaves its prints
 //                 (`trax_at`; SCRIPT_trax.gd keeps the picture of them).
 //
@@ -33,13 +35,35 @@ global uniform sampler2D trax_map : filter_linear, repeat_enable;
 // The window the prints are kept in: its middle (xz), its side in metres.
 global uniform vec4 trax_window;
 
-// Fine grain, close to: 1 +- a little.
-float grain(vec2 p, vec2 pdx, vec2 pdy, float dist) {
-	if (ground_fx < 0.5 || dist > 16.0) {
-		return 1.0;
+// THE GROUND'S NOISE, BAKED (tools/bake_ground_noise.py): R, G a normal map of
+// fine lumpy relief, B the height it is the slope of, A thin streaks long
+// along +x. One fetch does what several rounds of worked-out noise did.
+uniform sampler2D ground_noise : filter_linear_mipmap, repeat_enable;
+
+// DETAIL NOISE, close to: the ground's own fine relief, under whatever surface
+// is laid on it, and a grain in its colour. And DISTANCE NOISE, further off,
+// the same picture laid broad: where a surface's own normal has faded out (it
+// is too small to see) the ground still has lumps the light can catch, so a
+// far hillside is not one flat sheet.
+// Gives a tilt for the normal (xz) and, in z, what to multiply colour by.
+vec3 detail_at(vec2 p, vec2 pdx, vec2 pdy, float dist) {
+	vec3 d = vec3(0.0, 0.0, 1.0);
+	if (ground_fx < 0.5) {
+		return d;
 	}
-	float g = textureGrad(macro_noise, p * 0.83, pdx * 0.83, pdy * 0.83).r;
-	return mix(1.0, 0.82 + g * 0.36, 1.0 - smoothstep(8.0, 16.0, dist));
+	if (dist < 20.0) {
+		vec4 n = textureGrad(ground_noise, p / 2.3, pdx / 2.3, pdy / 2.3);
+		float near = 1.0 - smoothstep(9.0, 20.0, dist);
+		d.xy += (n.rg - 0.5) * 1.1 * near;
+		d.z *= mix(1.0, 0.8 + n.b * 0.4, near);
+	}
+	if (dist > 14.0) {
+		vec4 n = textureGrad(ground_noise, p / 43.0 + 0.31, pdx / 43.0, pdy / 43.0);
+		float far = smoothstep(14.0, 60.0, dist);
+		d.xy += (n.rg - 0.5) * 0.9 * far;
+		d.z *= mix(1.0, 0.86 + n.b * 0.28, far);
+	}
+	return d;
 }
 
 // How much of a pixel of level ground is standing water. `relief`: the
@@ -80,17 +104,26 @@ float glitter(vec3 world_pos, vec3 view_dir, float dist) {
 	return step(0.992, h) * smoothstep(0.75, 1.0, facing) * (1.0 - smoothstep(14.0, 26.0, dist));
 }
 
-// Dust or snow running low over the ground down the wind: 0..1.
-float wind_streaks(vec2 p, vec4 wind) {
-	if (ground_fx < 1.5 || wind.z < 0.3) {
+// WIND PARTICULATE: dust, sand, snow or whatever is light enough, running low
+// over the ground down the wind in thin streaks: 0..1. Two sheets of the baked
+// streaks, of different sizes and speeds, so they pass through one another and
+// never repeat in step; a slow broad gust lets them through in patches. A
+// slope that faces down the wind is in its own lee and gets little.
+float wind_streaks(vec2 p, vec2 pdx, vec2 pdy, vec4 wind, vec3 geo_n) {
+	if (ground_fx < 1.5 || wind.z < 0.2) {
 		return 0.0;
 	}
 	vec2 along = normalize(wind.xy + vec2(0.0001));
-	vec2 q = vec2(dot(p, along), dot(p, vec2(-along.y, along.x)));
-	q.x -= wind.w * 9.0;
-	// (Long down the wind, thin across it.)
-	float s = noise32(vec2(q.x / 5.5, q.y / 0.55), 99) * noise32(vec2(q.x / 17.0 + 3.0, q.y / 2.4), 100);
-	return smoothstep(0.34, 0.7, s) * smoothstep(0.3, 1.4, wind.z);
+	vec2 across = vec2(-along.y, along.x);
+	vec2 q = vec2(dot(p, along), dot(p, across));
+	vec2 qdx = vec2(dot(pdx, along), dot(pdx, across));
+	vec2 qdy = vec2(dot(pdy, along), dot(pdy, across));
+	float run = wind.w;
+	float a = textureGrad(ground_noise, vec2(q.x - run * 7.0, q.y) / 13.0, qdx / 13.0, qdy / 13.0).a;
+	float b = textureGrad(ground_noise, vec2(q.x - run * 11.5, q.y + 4.1) / 21.0 + 0.43, qdx / 21.0, qdy / 21.0).a;
+	float gust = textureGrad(ground_noise, vec2(q.x - run * 4.0, q.y) / 67.0, qdx / 67.0, qdy / 67.0).b;
+	float lee = 1.0 - smoothstep(0.12, 0.45, dot(geo_n.xz, along));
+	return clamp((a + b * 0.8) * 2.2, 0.0, 1.0) * smoothstep(0.34, 0.58, gust) * lee * smoothstep(0.2, 1.2, wind.z);
 }
 
 // How pressed the ground is here by what has walked on it: 0..1.
