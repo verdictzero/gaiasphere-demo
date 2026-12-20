@@ -131,7 +131,10 @@ func _ready() -> void:
 	var ways := _field.cave_ways()
 	for k in ways.size():
 		_dress(ways[k], k)
+		_gate(ways[k])
 	_lamps()
+	_world_setup()
+	add_to_group(&"usable")
 	var layer := CanvasLayer.new()
 	layer.layer = 6
 	add_child(layer)
@@ -149,6 +152,17 @@ func _ready() -> void:
 	_hint.add_theme_constant_override(&"outline_size", 6)
 	_hint.visible = false
 	layer.add_child(_hint)
+	_ask = _hint.duplicate() as Label
+	_ask.anchor_top = 0.58
+	_ask.anchor_bottom = 0.62
+	_ask.add_theme_font_size_override(&"font_size", 30)
+	_ask.visible = false
+	layer.add_child(_ask)
+	_shade = ColorRect.new()
+	_shade.color = Color(0, 0, 0, 0)
+	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_shade)
 
 
 # ------------------------------------------------------------------ the rock it is in
@@ -494,6 +508,7 @@ func _frame_job(dt: float) -> void:
 		var eye := get_viewport().get_camera_3d()
 		var torch := eye.get_node_or_null(^"Flashlight") as Light3D if eye != null else null
 		_hint.visible = Enviro.gloom > 0.7 and torch != null and not torch.visible and not Inventory.menu_open and not TitleMenu.menu_open
+	_ask_frame()
 	_tick += 1
 	if _tick % 10 != 0 or _field == null:
 		return
@@ -511,14 +526,221 @@ func _frame_job(dt: float) -> void:
 		cover = maxf(_field.height_at(p.x, p.z, p.y) - p.y, 0.0)
 	_buried_to = smoothstep(3.0, 12.0, cover)
 	_gloom_to = _buried_to * gloom_at(_mouth_y - p.y)
-	var now := cover > deep_under
-	if now == deep:
+	if in_cave:
+		# (All the dark there is, whatever the ground overhead: the island is not there.)
+		_buried_to = 1.0
+		_gloom_to = maxf(gloom_at(_mouth_y - p.y), 0.6)
+		# Out of it some other way (a death, the console): the island comes back.
+		_astray = _astray + 1 if not _field.cave_inside(p.x, p.y, p.z, 8.0) else 0
+		if _astray > 12 and _going < 0:
+			_set_world(false)
+
+
+# ------------------------------------------------------------------ a world of its own
+
+## THE CAVE IS ITS OWN WORLD (the user: "lets also separate the caves into a
+## distinct world. you can see the cave entrance (dark, no interior light) go in
+## to that, and have it ask ENTER CAVE SYSTEM? and then you'll spawn in the cave
+## a ways away from the entrance which will always be around a corner, this will
+## also help with other island system not interfering with the cave etc").
+##
+## The tunnels are still where they were, under the island. But a few metres in
+## from each mouth, past where the roof closes, the way is shut by a black wall
+## (`_gate`): from outside the mouth is a dark hole and nothing of the inside is
+## seen or lit. Walking up to it asks ENTER CAVE SYSTEM?; yes fades to black and
+## puts the player down further in, past the first bend, with a second black wall
+## behind them (round that bend) that asks LEAVE CAVE SYSTEM? and puts them back
+## outside the mouth. WHILE IN THE CAVE THE ISLAND IS OFF (`_set_world`): its
+## ground, plants, rocks, clouds, beasts and watchers are neither drawn nor run,
+## and the cave's lamps are lit only then.
+static var in_cave := false
+## How far past where the roof closes the outer wall stands; how far past that
+## the player is put down at the least, and at the most if no bend comes; and how
+## far back from there the inner wall stands. Metres along the passage.
+const GATE_IN := 7.0
+const ARRIVE_MIN := 26.0
+const ARRIVE_MAX := 70.0
+const EXIT_BACK := 10.0
+## What of the island is put away while the player is in the cave: not drawn,
+## and (but for the ground, which is still stood under) not run.
+const ISLAND := ["GaiaSphere", "Flora", "CliffRocks", "Understory", "BerryBushes", "CloudSea", "FogPatches",
+		"Causeway", "Obelisks", "Watchers", "CowHerds", "ForestMotes", "Wildfire", "CrashedShuttle", "LandingSpot"]
+var _gates: Array = []       # {outer, inner: Vector3 (the walls' middles), arrive, arrive_yaw, leave, leave_yaw}
+var _ask: Label
+var _shade: ColorRect
+var _aimed := -1
+var _going := -1             # the gate being gone through, while the screen is dark
+var _astray := 0
+var _put_away := {}          # node -> [was visible, its process mode]
+
+
+## One mouth's two black walls and the two places the player is put.
+func _gate(way: Dictionary) -> void:
+	var at: PackedVector3Array = way["at"]
+	var ahead: PackedVector2Array = way["ahead"]
+	var along: PackedFloat32Array = way["along"]
+	var n := at.size()
+	if n < 24:
 		return
-	deep = now
-	for np in surface_paths:
-		var n := get_node_or_null(np) as Node3D
-		if n != null:
-			n.visible = not deep
+	var i0 := clampi(IslandField.cave_step(along, float(way["under"]) + GATE_IN), 2, n - 16)
+	# Where the player arrives: past the first bend (the passage turned a good
+	# sixty degrees from the way it ran at the wall), and a fair walk in.
+	var ia := -1
+	for i in range(i0, n - 4):
+		var gone := along[i] - along[i0]
+		if gone >= ARRIVE_MAX or (gone >= ARRIVE_MIN and ahead[i].dot(ahead[i0]) < 0.5):
+			ia = i
+			break
+	if ia < 0:
+		ia = n - 5
+	var i1 := clampi(IslandField.cave_step(along, along[ia] - EXIT_BACK), i0 + 3, ia - 2)
+	var il := clampi(IslandField.cave_step(along, maxf(float(way["under"]) - 5.0, 1.0)), 0, i0 - 1)
+	for i: int in [i0, i1]:
+		_wall(at[i], ahead[i], float((way["wide"] as PackedFloat32Array)[i]), float((way["tall"] as PackedFloat32Array)[i]))
+	_gates.append({
+		"outer": at[i0] + Vector3.UP * 1.5, "inner": at[i1] + Vector3.UP * 1.5,
+		"arrive": at[ia] + Vector3.UP * 0.3, "arrive_yaw": atan2(-ahead[ia].x, -ahead[ia].y),
+		"leave": at[il] + Vector3.UP * 0.4, "leave_yaw": atan2(ahead[il].x, ahead[il].y),
+	})
+
+
+## A black wall across the passage: nothing is seen past it, and nothing walks through.
+func _wall(foot: Vector3, way: Vector2, wide: float, tall: float) -> void:
+	var size := Vector3(wide * 2.0 + 6.0, tall + 6.0, 0.5)
+	var black := StandardMaterial3D.new()
+	black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	black.albedo_color = Color.BLACK
+	black.disable_fog = true
+	var box := BoxMesh.new()
+	box.size = size
+	box.material = black
+	var body := StaticBody3D.new()
+	body.position = foot + Vector3.UP * tall * 0.5
+	body.rotation.y = atan2(way.x, way.y)
+	var mi := MeshInstance3D.new()
+	mi.mesh = box
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(mi)
+	var shape := BoxShape3D.new()
+	shape.size = size
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	body.add_child(cs)
+	add_child(body)
+
+
+## THE CAVE'S ROCK IS DRAWN ONLY IN THE CAVE, but for what stands within this of
+## a mouth's outer wall: from the island the rest was a hundred to two hundred
+## thousand triangles a frame (tests/TIME_draws.gd) of rock under the ground.
+const MOUTH_REACH := 40.0
+
+
+func _walls_shown() -> void:
+	for piece in get_children():
+		if piece.has_meta(&"by_mouth"):
+			(piece as Node3D).visible = in_cave or bool(piece.get_meta(&"by_mouth"))
+
+
+func _world_setup() -> void:
+	in_cave = false
+	for lamp in get_children():
+		if lamp is OmniLight3D:
+			(lamp as OmniLight3D).visible = false
+
+
+## The island put away and the cave lit (`cave`), or the other way about.
+func _set_world(cave: bool) -> void:
+	if cave == in_cave:
+		return
+	in_cave = cave
+	_astray = 0
+	for lamp in get_children():
+		if lamp is OmniLight3D:
+			(lamp as OmniLight3D).visible = cave
+	_walls_shown()
+	var scene := get_parent()
+	if cave:
+		for name: String in ISLAND:
+			var node := scene.get_node_or_null(name)
+			if node == null:
+				continue
+			_put_away[node] = [node.get("visible"), node.process_mode]
+			if node is Node3D:
+				(node as Node3D).visible = false
+			if name != "GaiaSphere":
+				node.process_mode = Node.PROCESS_MODE_DISABLED
+	else:
+		for node: Node in _put_away:
+			if not is_instance_valid(node):
+				continue
+			if node is Node3D:
+				(node as Node3D).visible = bool(_put_away[node][0])
+			node.process_mode = _put_away[node][1]
+		_put_away.clear()
+		_buried_to = 0.0
+		_gloom_to = 0.0
+
+
+## The wall looked at from near enough: the outer ones from outside, the inner in the cave.
+func _gate_at(from: Vector3, dir: Vector3) -> int:
+	var p := from - global_position
+	for i in _gates.size():
+		var to: Vector3 = (_gates[i]["inner" if in_cave else "outer"] as Vector3) - p
+		if to.length() < 6.5 and dir.dot(to.normalized()) > 0.35:
+			return i
+	return -1
+
+
+func can_use(from: Vector3, dir: Vector3) -> bool:
+	return _going < 0 and _gate_at(from, dir) >= 0
+
+
+func use_label() -> String:
+	return "LEAVE CAVE SYSTEM?" if in_cave else "ENTER CAVE SYSTEM?"
+
+
+func try_use(from: Vector3, dir: Vector3) -> bool:
+	if _going >= 0 or Inventory.menu_open or TitleMenu.menu_open:
+		return false
+	var i := _gate_at(from, dir)
+	if i < 0:
+		return false
+	_going = i
+	var tween := create_tween()
+	tween.tween_property(_shade, "color:a", 1.0, 0.45)
+	tween.tween_callback(_cross)
+	tween.tween_interval(0.35)
+	tween.tween_property(_shade, "color:a", 0.0, 0.7)
+	tween.tween_callback(func() -> void: _going = -1)
+	return true
+
+
+## In the dark of the fade: the worlds are changed over and the player moved.
+func _cross() -> void:
+	var gate: Dictionary = _gates[_going]
+	var entering := not in_cave
+	_set_world(entering)
+	var who := get_node_or_null(^"../Explorer") as CharacterBody3D
+	if who == null:
+		return
+	who.global_position = global_position + (gate["arrive" if entering else "leave"] as Vector3)
+	who.rotation.y = float(gate["arrive_yaw" if entering else "leave_yaw"])
+	who.velocity = Vector3.ZERO
+	Enviro.gloom = 0.9 if entering else 0.0
+	Enviro.buried = 1.0 if entering else 0.0
+
+
+## The question, while a wall is looked at.
+func _ask_frame() -> void:
+	if _ask == null:
+		return
+	var cam := get_viewport().get_camera_3d()
+	var shown := cam != null and _going < 0 and not Inventory.menu_open and not TitleMenu.menu_open \
+			and _gate_at(cam.global_position, -cam.global_basis.z) >= 0
+	_ask.visible = shown
+	if shown:
+		_ask.text = "%s   ·   %s: YES" % [use_label(),
+				"RT" if PadNav.present() else ("USE" if DisplayServer.is_touchscreen_available() else "CLICK")]
 
 
 ## How dark it is in the cave at `depth` metres under the first mouth.
@@ -596,6 +818,13 @@ func _walls_in(made: Array, pieces: Array, origin: Vector3, took: int) -> void:
 			mmi.visibility_range_begin_margin = 0.0 if level == 0 else LOD_MARGIN
 			mmi.visibility_range_end_margin = LOD_MARGIN
 			mmi.set_meta(&"cave_level", level)
+			# (From the island only the rock by a mouth is ever seen: `_walls_shown`.)
+			var middle := mmi.position + mesh.get_aabb().get_center()
+			var by_mouth := false
+			for gate: Dictionary in _gates:
+				by_mouth = by_mouth or middle.distance_to(gate["outer"]) < MOUTH_REACH
+			mmi.set_meta(&"by_mouth", by_mouth)
+			mmi.visible = in_cave or by_mouth
 			add_child(mmi)
 	# SOLID: its own faces, both sides (nothing falls out through a back face).
 	var faces := PackedVector3Array()

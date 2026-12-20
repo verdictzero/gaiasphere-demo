@@ -10,6 +10,9 @@ shader_type spatial;
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D orm_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+// (The options panel's "Colour and normal only": the third texture, of
+// roughness, metal and crevice shade, is not read at all.)
+global uniform float plain_shading;
 uniform sampler2DArray ground_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 moss_tint : source_color = vec3(0.5, 0.66, 0.3);
 uniform float moss_size = 2.4;             // metres to one repeat of the moss
@@ -28,7 +31,10 @@ void vertex() {
 
 void fragment() {
 	vec3 stone = texture(albedo_tex, UV).rgb * stone_dark;
-	vec3 orm = texture(orm_tex, UV).rgb;
+	vec3 orm = vec3(1.0, 0.85, 0.0);
+	if (plain_shading < 0.5) {
+		orm = texture(orm_tex, UV).rgb;
+	}
 	vec3 moss = texture(ground_albedo, vec3(world_at.xz / moss_size, 2.0)).rgb * moss_tint;
 	// A second, bigger look at the same moss: the patches' own shapes.
 	float patches = texture(ground_albedo, vec3(world_at.xz / (moss_size * 3.7) + 0.37, 2.0)).g;

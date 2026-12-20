@@ -105,6 +105,10 @@ enviro_flash={
 "type": "float",
 "value": 0.0
 }
+plain_shading={
+"type": "float",
+"value": 0.0
+}
 lod_eye_was={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)

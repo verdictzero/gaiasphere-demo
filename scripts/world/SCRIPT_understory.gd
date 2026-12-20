@@ -145,7 +145,8 @@ func _ready() -> void:
 		for level in nodes.size():
 			nodes[level].set_instance_shader_parameter(&"lod_in", lod_distances[level - 1] if level > 0 else 0.0)
 			nodes[level].set_instance_shader_parameter(&"lod_out", lod_distances[level] if level < nodes.size() - 1 else 0.0)
-			if level > 2:
+			# (Only the two nearest levels: the bushes' shadows were 80,000 triangles a frame.)
+			if level > 0:
 				nodes[level].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_kinds.append(levels)
 

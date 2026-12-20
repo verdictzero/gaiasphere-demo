@@ -181,6 +181,25 @@ const GROUP := &"island_world"
 ## and this is the blunt one, kept for the machine that still cannot hold a frame
 ## after the honest cuts are in.
 @export var terrain_shadow_lod := -1
+## WHETHER THE GROUND CASTS SHADOWS AT ALL (the graphics menu's "Terrain casts
+## shadows"; off on a phone). The ground under the player is the finest mesh in
+## the scene, and every chunk within the shadow's reach was drawn again into
+## each split of the shadow map: measured at the phone's default preset
+## (tests/TIME_draws.gd), 650,000 of the frame's 2,400,000 triangles. What it
+## buys is a hill's shadow across a valley when the sun is low; the trees, rocks
+## and buildings still cast onto the ground with this off.
+var terrain_shadows := true:
+	set(v):
+		if terrain_shadows == v:
+			return
+		terrain_shadows = v
+		for mi in get_tree().get_nodes_in_group(&"terrain_surface") if is_inside_tree() else []:
+			(mi as MeshInstance3D).cast_shadow = _surface_shadow(bool(mi.get_meta(&"casts", true)))
+
+
+func _surface_shadow(casts: bool) -> GeometryInstance3D.ShadowCastingSetting:
+	return GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts and terrain_shadows \
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 @export_group("Streaming")
 ## Islands and chunks are generated within this radius of the camera, in metres.
@@ -243,6 +262,10 @@ const GROUP := &"island_world"
 ## in `_ready` they go on the front of `lod_distances`, and `coast_lod` and
 ## `terrain_shadow_lod` move up by as many, so those still name the grids they did.
 @export_range(0, 3) var near_levels := 2
+## How many of the near levels may be drawn at all (the options panel's "Fine
+## ground near you"): the finest is 131,000 triangles a chunk and the next
+## 33,000, against 8,000 for the 2 m grid, and a phone has not got them to spare.
+var near_allow := 2
 @export var near_distances := PackedFloat32Array([64.0, 144.0])
 ## How steep (rise over run) the steepest ground in a chunk must be for it to be
 ## given the coarser of the near levels (x) and the finest (y): `_finest_for`.
@@ -924,6 +947,8 @@ func _scan_island(state: Dictionary, eye: Vector3, wanted: Array) -> void:
 			if not live.is_empty() and int(live["lod"]) >= lod:
 				floor_lod = mini(floor_lod, int(live["lod"]))
 			lod = maxi(lod, floor_lod)
+			# Nor more of them than the options panel allows (`near_allow`).
+			lod = maxi(lod, near_levels - near_allow)
 		var want_col := _collides_at(lod)
 		# AND IT STANDS ON THE 64-CELL LEVEL'S COLLISION, which is in the cache
 		# already and agrees with it at every vertex they share (`_install`).
@@ -1437,8 +1462,10 @@ func _node_from_built(built: Dictionary, lod: int = -1) -> MeshInstance3D:
 	# `_scan_island`.
 	var bands: Array = built["bands"]
 	var coastal := not bands.is_empty()
-	if terrain_shadow_lod >= 0 and lod >= terrain_shadow_lod and not coastal:
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var casts := not (terrain_shadow_lod >= 0 and lod >= terrain_shadow_lod and not coastal)
+	mi.set_meta(&"casts", casts)
+	mi.add_to_group(&"terrain_surface")
+	mi.cast_shadow = _surface_shadow(casts)
 
 	# ONE INSTANCE PER VERTICAL BAND. The wall is cut into stacked slices by
 	# `chunk_mesher._wall_bands` for exactly this: a single sweep from the rim to

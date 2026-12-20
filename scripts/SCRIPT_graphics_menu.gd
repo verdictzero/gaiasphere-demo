@@ -24,7 +24,7 @@ const VIEW_HEIGHTS := [0, 360, 540, 720, 900, 1080, 1440, 2160]
 const CAPS := [30, 60, 90, 120, 0]
 ## Rows per column: the display and the camera on the left, the world in the
 ## middle, and on the right the ambient occlusion, the cliffs and the far ground.
-const PER_COLUMN := 17
+const PER_COLUMN := 18
 const ROWS := [
 	["window_mode", "Window", "step", 0.0, 2.0, 1.0, "WINDOWED,BORDERLESS,FULLSCREEN"],
 	["window_size", "Window size (windowed)", "step", 0.0, 6.0, 1.0,
@@ -60,15 +60,18 @@ const ROWS := [
 	["shadows", "Shadows", "tick"],
 	["shadow_quality", "Shadow quality", "step", 0.0, 2.0, 1.0, "LOW,MEDIUM,HIGH"],
 	["veg_shadows", "Vegetation shadows", "tick"],
+	["terrain_near", "Fine ground near you", "slide", 0.0, 2.0, 1.0, "NONE,SOME,ALL"],
+	["terrain_shadows", "Terrain casts shadows", "tick"],
+	["plain", "Colour and normal only", "tick"],
 	["terrain_detail", "Terrain detail distance", "slide", 0.5, 1.5, 0.05, "x"],
 	["shadow_distance", "Shadow distance", "slide", 40.0, 400.0, 10.0, "m"],
 	["clouds", "Cloud quality", "step", 0.0, 2.0, 1.0, "LOW,MEDIUM,HIGH"],
 	# THE FAR GROUND'S SHORT CUTS (SHADERINC_ground_lay's normal_reach and
 	# stochastic_reach, on the terrain and the cliffs): each a tick, and where from.
 	["far_normals", "Far ground: no normal maps", "tick"],
-	["normal_reach", "Dist. threshold", "slide", 20.0, 400.0, 5.0, "m"],
 	["far_single", "Far ground: no stochastic", "tick"],
-	["stochastic_reach", "Dist. threshold", "slide", 10.0, 400.0, 5.0, "m"],
+	["normal_reach", "No normal maps past", "slide", 20.0, 400.0, 5.0, "m"],
+	["stochastic_reach", "No stochastic past", "slide", 10.0, 400.0, 5.0, "m"],
 	# HOW THE CLIFFS' ROCKS ARE DRAWN BY DISTANCE (SCRIPT_cliff_rocks.gd's `view`:
 	# each "cliff_" row is the setting of that name without the prefix).
 	["cliff_lod", "Cliff detail distance", "slide", 0.25, 4.0, 0.05, "x"],
@@ -127,6 +130,9 @@ const PRESET_TABLE := {
 		"shadow_quality": [0.0, 0.0, 1.0, 1.0, 2.0, 2.0],
 		"shadow_distance": [60.0, 90.0, 150.0, 220.0, 320.0, 400.0],
 		"veg_shadows": [false, false, true, true, true, true],
+		"terrain_shadows": [false, false, true, true, true, true],
+		"terrain_near": [0.0, 1.0, 2.0, 2.0, 2.0, 2.0],
+		"plain": [true, true, false, false, false, false],
 		"clouds": [0.0, 0.0, 1.0, 1.0, 2.0, 2.0],
 		"bloom": [false, true, true, true, true, true],
 		"god_rays": [false, false, true, true, true, true],
@@ -166,8 +172,11 @@ const PRESET_TABLE := {
 		"upscale_sharpen": [0.0, 0.5, 0.5, 0.4, 0.3, 0.0],
 		"msaa": [0.0, 0.0, 0.0, 0.0, 0.0, 1.0],
 		"fxaa": [false, false, true, true, true, true],
-		"veg_distance": [0.5, 0.6, 0.8, 1.0, 1.2, 1.5],
-		"lod_distance": [0.5, 0.6, 0.8, 1.0, 1.2, 1.5],
+		# TRIANGLES AND DRAWS (the user: "we need to get draw calls and triangles WAY
+		# down way way WAY down"), measured with tests/TIME_draws.gd: the fog wall
+		# hides the distance, so everything hands over to its cheaper level nearer.
+		"veg_distance": [0.45, 0.55, 0.7, 0.85, 1.0, 1.3],
+		"lod_distance": [0.45, 0.55, 0.7, 0.85, 1.0, 1.3],
 		"impostor_distance": [0.6, 0.7, 0.9, 1.1, 1.3, 1.6],
 		# GRASS: A THICK PATCH ROUND THE PLAYER (the user: "really dense patch of
 		# grass close to the player is better than farther grass or sparser grass
@@ -177,11 +186,16 @@ const PRESET_TABLE := {
 		"grass_density": [0.6, 0.75, 0.9, 1.0, 1.0, 1.0],
 		"grass_far": [0.05, 0.05, 0.1, 0.12, 0.18, 0.25],
 		"grass_thick": [0.4, 0.4, 0.35, 0.35, 0.3, 0.25],
-		"terrain_detail": [0.5, 0.6, 0.8, 1.0, 1.0, 1.25],
+		"terrain_detail": [0.5, 0.5, 0.6, 0.7, 0.85, 1.0],
 		"shadows": [false, false, true, true, true, true],
 		"shadow_quality": [0.0, 0.0, 0.0, 0.0, 1.0, 2.0],
 		"shadow_distance": [40.0, 60.0, 80.0, 110.0, 160.0, 240.0],
 		"veg_shadows": [false, false, false, true, true, true],
+		# (The ground under the player drawn again into every split of the shadow
+		# map was over a quarter of the frame's triangles: only at the top.)
+		"terrain_shadows": [false, false, false, false, false, true],
+		"terrain_near": [0.0, 0.0, 0.0, 0.0, 1.0, 2.0],
+		"plain": [true, true, true, true, false, false],
 		# (The clouds are marched, 32 steps at LOW and 80 at MEDIUM, over a quarter
 		# of the sky's pixels; the god rays are a pass over every pixel of 16 or more
 		# readings of the depth. Neither at the default: both from VERY HIGH.)
@@ -200,17 +214,17 @@ const PRESET_TABLE := {
 		"normal_reach": [30.0, 50.0, 70.0, 110.0, 180.0, 300.0],
 		"far_single": [true, true, true, true, true, true],
 		"stochastic_reach": [20.0, 35.0, 50.0, 80.0, 140.0, 220.0],
-		"cliff_lod": [0.6, 0.8, 1.0, 1.2, 1.6, 2.0],
-		"cliff_far": [200.0, 300.0, 400.0, 500.0, 800.0, 1200.0],
+		"cliff_lod": [0.35, 0.45, 0.55, 0.7, 1.0, 1.5],
+		"cliff_far": [150.0, 200.0, 250.0, 300.0, 500.0, 800.0],
 		"cliff_reach": [800.0, 1500.0, 2500.0, 4000.0, 6000.0, 6000.0],
-		"cliff_shadow": [0.0, 0.0, 60.0, 100.0, 250.0, 400.0],
+		"cliff_shadow": [0.0, 0.0, 0.0, 60.0, 150.0, 300.0],
 	},
 }
 ## The level of the MOBILE row a phone starts at, and DEFAULTS goes back to.
 const MOBILE_DEFAULT := 3
 ## The settings file's version. A phone's file from before the presets were
 ## re-tuned (no version, or a lower one) is set aside for the new default.
-const FILE_VERSION := 5
+const FILE_VERSION := 6
 
 
 ## What level `level` of `kind` sets: key -> value.
@@ -270,7 +284,7 @@ func _ready() -> void:
 		_terrain_lods = (_world.get("lod_distances") as PackedFloat32Array).duplicate()
 	_defaults = {"veg_distance": 1.0, "lod_distance": 1.0, "impostor_distance": 1.0, "grass_distance": 1.0,
 		"grass_density": 1.0, "grass_far": 0.22, "grass_thick": 0.25, "terrain_detail": 1.0, "shadow_distance": 220.0, "render_scale": 1.0, "upscale_sharpen": 0.0,
-		"clouds": 1.0, "veg_shadows": true, "dof": false, "bloom": true, "god_rays": true, "water_ssr": 1.0, "water_ssr_res": 0.0, "fps": false, "debug": false,
+		"clouds": 1.0, "veg_shadows": true, "terrain_shadows": true, "terrain_near": 2.0, "plain": false, "dof": false, "bloom": true, "god_rays": true, "water_ssr": 1.0, "water_ssr_res": 0.0, "fps": false, "debug": false,
 		"shadows": true, "shadow_quality": 1.0,
 		"window_mode": 0.0, "window_size": 4.0, "view_height": 0.0, "msaa": 0.0, "fxaa": false, "vsync": true, "fps_cap": 4.0, "fov": 75.0,
 		"far_normals": true, "normal_reach": 140.0, "far_single": true, "stochastic_reach": 90.0}
@@ -469,6 +483,10 @@ func apply() -> void:
 		for d in _terrain_lods:
 			scaled.append(d * float(values["terrain_detail"]))
 		_world.set("lod_distances", scaled)
+	if _world != null:
+		_world.set("terrain_shadows", bool(values.get("terrain_shadows", true)))
+		_world.set("near_allow", int(round(float(values.get("terrain_near", 2.0)))))
+	RenderingServer.global_shader_parameter_set(&"plain_shading", 1.0 if bool(values.get("plain", false)) else 0.0)
 	_apply_extra()
 
 

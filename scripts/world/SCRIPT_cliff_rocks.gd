@@ -84,6 +84,8 @@ const KIT := [
 const KIT_SUNK := [0.06, 0.06, 0.06, 0.2, 0.26]
 const TILE := 256.0
 const LOD_BAND := 0.12
+## The side of the small squares the blocks' near levels are drawn in.
+const NEAR_TILE := 64.0
 const CACHE_VERSION := 23   # (the layout; how it is drawn is not kept)
 ## Past this every rock in a square is drawn in ONE draw, as the simplest shard
 ## (at this distance one broken column is as good as another): a draw a square,
@@ -108,6 +110,7 @@ const SHARD_SHARE := 0.0
 var _field: IslandField
 var _meshes: Array = []    # shard -> [lod meshes]
 var _lod_ends: Array = []  # shard -> [distances]
+var _far_mesh: Mesh         # the block at its very simplest: every rock past `far`
 var _hulls := {}           # shard -> hull points of a coarse level
 var _kit_size: Array = []  # kit -> size in metres, as made
 var _kit_low: Array = []   # kit -> how far below its origin it reaches, as made
@@ -164,6 +167,8 @@ func _ready() -> void:
 		sizes[entry["name"]] = Vector3(float(sz[0]), float(sz[1]), float(sz[2]))
 	for kind in KIT:
 		var lods: Array = MeshLods.chain(Flora._mesh_of("res://assets/cliff/%s/%s_lod0.gltf" % [kind[0], kind[0]]) as ArrayMesh)
+		if lods.size() > 3:
+			lods = [lods[0], lods[lods.size() / 2], lods.back()]
 		_meshes.append(lods)
 		var size: Vector3 = sizes.get(kind[0], Vector3(16, 26, 11))
 		_kit_size.append(size)
@@ -178,14 +183,19 @@ func _ready() -> void:
 	var halves: Array = MeshLods.chain(block, 24)
 	# (And its first, the block itself, taken down to 1000: the user's figure too.)
 	var chain: Array = [MeshLods.reduced(block, BLOCK_LOD0), MeshLods.reduced(block, BLOCK_LOD1)]
-	for m: ArrayMesh in halves:
-		if m.surface_get_array_index_len(0) / 3 < BLOCK_LOD1 * 0.8:
-			chain.append(m)
+	# (THEN TWO MORE AND NO MORE, about 210 and 52 triangles: every level is
+	# another draw of every square in reach, and its triangles besides.)
+	for want: int in [300, 75]:
+		for m: ArrayMesh in halves:
+			if m.surface_get_array_index_len(0) / 3 < want:
+				chain.append(m)
+				break
+	_far_mesh = halves.back()
 	_meshes.append(chain)
 	var box := block.get_aabb()
 	_kit_size.append(box.size)
 	_kit_low.append(box.position.y)
-	_lod_ends.append(MeshLods.distances(chain.size(), 10.0, 1.7))
+	_lod_ends.append([30.0, 55.0, 130.0].slice(0, chain.size() - 1))
 	_material = ShaderMaterial.new()
 	_material.shader = load("res://shaders/SHADER_cliff_rock.gdshader")
 	var terrain := world.get(&"terrain_material") as ShaderMaterial
@@ -634,7 +644,7 @@ func _build() -> void:
 	var half_diag := TILE * 0.71
 	# The far stand-in is the block at its very simplest (a couple of dozen
 	# triangles), put into each rock's own box.
-	var far_mesh: Mesh = (_meshes[SHARDS + KIT.size()] as Array).back()
+	var far_mesh: Mesh = _far_mesh
 	var far_box := far_mesh.get_aabb()
 	var boxes: Array = []
 	for lods: Array in _meshes:
@@ -659,28 +669,43 @@ func _build() -> void:
 					b = fit
 				far.append_array([b.x.x, b.y.x, b.z.x, o.x, b.x.y, b.y.y, b.z.y, o.y, b.x.z, b.y.z, b.z.z, o.z,
 						turf.r, turf.g, turf.b, turf.a])
+			# THE BLOCKS' NEAR LEVELS IN SMALL SQUARES OF THEIR OWN: a draw is
+			# every rock in its square, so a 256 m square drew all its hundred-odd
+			# blocks at a thousand triangles each for the few the player stood by.
+			var cells := {}
+			if k == SHARDS + KIT.size():
+				for entry: Array in list:
+					var at: Vector3 = (entry[0] as Transform3D).origin
+					var cell := Vector2i(floori(at.x / NEAR_TILE), floori(at.z / NEAR_TILE))
+					if not cells.has(cell):
+						cells[cell] = []
+					(cells[cell] as Array).append(entry)
 			for l in lods.size():
 				var lo := float(ends[l - 1]) if l > 0 else 0.0
 				var hi := 1e9 if l == lods.size() - 1 else float(ends[l])
-				var mm := MultiMesh.new()
-				mm.transform_format = MultiMesh.TRANSFORM_3D
-				mm.use_custom_data = true
-				mm.mesh = lods[l]
-				mm.instance_count = list.size()
-				for i in list.size():
-					var t: Transform3D = list[i][0]
-					mm.set_instance_transform(i, Transform3D(t.basis, t.origin - origin))
-					mm.set_instance_custom_data(i, list[i][1])
-				var mmi := MultiMeshInstance3D.new()
-				mmi.multimesh = mm
-				mmi.material_override = _material
-				mmi.position = origin
-				# (Where it is drawn from and to is `_apply_view`'s, from these.)
-				mmi.set_meta(&"lo", lo)
-				mmi.set_meta(&"hi", hi)
-				add_child(mmi)
-				_near.append(mmi)
-				draws += 1
+				var fine := not cells.is_empty() and l < lods.size() - 1
+				var groups: Array = cells.values() if fine else [list]
+				for group: Array in groups:
+					var mm := MultiMesh.new()
+					mm.transform_format = MultiMesh.TRANSFORM_3D
+					mm.use_custom_data = true
+					mm.mesh = lods[l]
+					mm.instance_count = group.size()
+					for i in group.size():
+						var t: Transform3D = group[i][0]
+						mm.set_instance_transform(i, Transform3D(t.basis, t.origin - origin))
+						mm.set_instance_custom_data(i, group[i][1])
+					var mmi := MultiMeshInstance3D.new()
+					mmi.multimesh = mm
+					mmi.material_override = _material
+					mmi.position = origin
+					# (Where it is drawn from and to is `_apply_view`'s, from these.)
+					mmi.set_meta(&"lo", lo)
+					mmi.set_meta(&"hi", hi)
+					mmi.set_meta(&"half", (NEAR_TILE if fine else TILE) * 0.71)
+					add_child(mmi)
+					_near.append(mmi)
+					draws += 1
 		# ROCKS NEVER GO: past FAR_AT the whole square in one draw, at any distance.
 		var fm := MultiMesh.new()
 		fm.transform_format = MultiMesh.TRANSFORM_3D
@@ -720,6 +745,7 @@ func _apply_view() -> void:
 	for mmi: MultiMeshInstance3D in _near:
 		var lo := float(mmi.get_meta(&"lo")) * lod
 		var hi := minf(float(mmi.get_meta(&"hi")) * lod, far)
+		half_diag = float(mmi.get_meta(&"half", TILE * 0.71))
 		mmi.visible = lo < far
 		mmi.ignore_occlusion_culling = hide
 		mmi.set_instance_shader_parameter(&"lod_in", lo)
@@ -728,6 +754,7 @@ func _apply_view() -> void:
 		mmi.visibility_range_end = hi * (1.0 + LOD_BAND) + half_diag
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if hi <= float(view["shadow"]) \
 				else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	half_diag = TILE * 0.71
 	for fmi: MultiMeshInstance3D in _far:
 		fmi.visible = endless or reach > far
 		fmi.ignore_occlusion_culling = hide

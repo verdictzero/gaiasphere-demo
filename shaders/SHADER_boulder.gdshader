@@ -8,6 +8,9 @@ uniform sampler2D rock_albedo : source_color, filter_linear_mipmap_anisotropic, 
 uniform sampler2D rock_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 // R ambient occlusion, G roughness, B metallic (Poly Haven's "arm").
 uniform sampler2D rock_orm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+// (The options panel's "Colour and normal only": the third texture, of
+// roughness, metal and crevice shade, is not read at all.)
+global uniform float plain_shading;
 // Tiles per metre.
 uniform float rock_scale = 0.3;
 uniform vec3 rock_tint : source_color = vec3(1.0);
@@ -63,8 +66,11 @@ void fragment() {
 
 	vec3 albedo = texture(rock_albedo, p.zy).rgb * w.x + texture(rock_albedo, p.xz).rgb * w.y
 			+ texture(rock_albedo, p.xy).rgb * w.z;
-	vec3 orm = texture(rock_orm, p.zy).rgb * w.x + texture(rock_orm, p.xz).rgb * w.y
-			+ texture(rock_orm, p.xy).rgb * w.z;
+	vec3 orm = vec3(1.0, 0.85, 0.0);
+	if (plain_shading < 0.5) {
+		orm = texture(rock_orm, p.zy).rgb * w.x + texture(rock_orm, p.xz).rgb * w.y
+				+ texture(rock_orm, p.xy).rgb * w.z;
+	}
 	// Each plane's normal map, swung into world space and blended ("whiteout").
 	vec3 tx = texture(rock_normal, p.zy).xyz * 2.0 - 1.0;
 	vec3 ty = texture(rock_normal, p.xz).xyz * 2.0 - 1.0;

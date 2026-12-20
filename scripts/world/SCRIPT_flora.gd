@@ -354,9 +354,10 @@ func _build_layers() -> void:
 	var tree_kinds: Array[Dictionary] = []
 	for fir in FIRS:
 		var lods: Array = []
-		# Six meshes (tools/build_fir.py): every frond a card at the first two, one
-		# card to a limb from the third, fewer and wider after that.
-		for i in 6:
+		# FOUR MESHES of the six tools/build_fir.py makes: every frond a card at the
+		# first two, one card to a limb at the next two. The last two (a few wide
+		# cards) are not used: see TREE_MESH_REACH.
+		for i in 4:
 			var m := _mesh_of("res://assets/fir/%s/%s_lod%d.gltf" % [fir, fir, i])
 			m.surface_set_material(0, bark)
 			m.surface_set_material(1, needles if i < 2 else boughs)
@@ -383,14 +384,16 @@ func _build_layers() -> void:
 		trunk.height = 8.0
 		tree_kinds.append({"lods": lods, "cross": cross, "board": board, "shape": trunk, "shape_lift": 4.0})
 	_layers.append({
-		# EIGHT LEVELS: the six meshes hand over at these distances, then the
-		# crossed cards from `radius`, then the flat boards from `cross_reach`.
-		# Only the nearest four cast shadows.
-		"name": "trees", "tile": 32.0, "radius": 140.0 * _scale, "stride": STRIDE,
-		"dists": [9.0 * _scale, 18.0 * _scale, 32.0 * _scale, 55.0 * _scale, 90.0 * _scale],
+		# FIVE LEVELS: the four meshes hand over at these distances, then from
+		# `radius` (TREE_MESH_REACH) the billboard, which is the picture of the
+		# nearest mesh. (`cross_reach` is where a second set of billboards used to
+		# take over from the first: out of reach now, so there is one set, and
+		# half the draws.)
+		"name": "trees", "tile": 32.0, "radius": TREE_MESH_REACH * _scale, "stride": STRIDE,
+		"dists": [9.0 * _scale, 18.0 * _scale, 32.0 * _scale],
 		"shadow_lods": 4 if quality > 0 else 3,
 		"kinds": tree_kinds, "place": _place_trees, "prefill": true,
-		"cross_reach": 480.0 * _scale, "height": 50.0, "collide": true,
+		"cross_reach": 1.0e5, "height": 50.0, "collide": true,
 		# Each tree picks its own level (see _near_update): not a tile at a time.
 		"near_field": true,
 	})
@@ -404,15 +407,22 @@ func _build_layers() -> void:
 			m.surface_set_material(0, frond)
 			lods.append(m)
 		var atlas := "res://assets/fern/textures/impostors/%s_impostor_" % fern
-		var cross := _mesh_of("res://assets/fern/%s/%s_lod3_cross.gltf" % [fern, fern])
+		# (Far off, the crossed cards: sixteen triangles, where the nearest mesh is three hundred.)
+		# (And of its four cards the two that cross square: eight triangles. Past
+		# twenty metres there are thousands of these in the wood, 140,000
+		# triangles of them measured, and two cards read as a fern from there.)
+		var cross := _two_cards(_mesh_of("res://assets/fern/%s/%s_lod3_cross.gltf" % [fern, fern]))
 		cross.surface_set_material(0, _shader_mat("res://shaders/SHADER_impostor.gdshader", {
 			"albedo_tex": load(atlas + "basecolor.png"),
 			"tint": Color(0.85, 0.95, 0.75)}))
 		lods.append(cross)
 		fern_kinds.append({"lods": lods})
 	_layers.append({
-		"name": "ferns", "tile": 20.0, "radius": 95.0 * _scale, "stride": STRIDE,
-		"dists": [9.0 * _scale, 24.0 * _scale, 50.0 * _scale], "shadow_lods": 1,
+		# (Nearer hand-overs than they had, 9, 24 and 50 m out to 95: there are
+		# thousands of ferns in view and they were 90,000 triangles of the frame.
+		# And no shadows of their own: under the trees' they do not show.)
+		"name": "ferns", "tile": 20.0, "radius": 68.0 * _scale, "stride": STRIDE,
+		"dists": [6.0 * _scale, 12.0 * _scale, 22.0 * _scale], "shadow_lods": 0,
 		"kinds": fern_kinds, "prefill": true, "place": _place_ferns, "height": 2.0, "near_field": true,
 	})
 
@@ -425,9 +435,11 @@ func _build_layers() -> void:
 		"wind_bend": 1.5, "wind_flutter": 0.08, "atlas_columns": 2.0, "push_bend": 0.45,
 		"backlight": Color(0.1, 0.16, 0.04)})
 	_layers.append({
-		"name": "seaweed", "tile": 24.0, "radius": 120.0 * _scale, "stride": STRIDE_CUSTOM,
-		"dists": [30.0 * _scale], "shadow_lods": 0,
-		"kinds": [{"lods": [_seaweed_mesh(weed, 6), _seaweed_mesh(weed, 3)]}],
+		# (Measured from the shore, tests/TIME_draws.gd: 290,000 triangles of weed,
+		# nearly all of it past where its bands can be told apart through water.)
+		"name": "seaweed", "tile": 24.0, "radius": 80.0 * _scale, "stride": STRIDE_CUSTOM,
+		"dists": [10.0 * _scale, 24.0 * _scale], "shadow_lods": 0,
+		"kinds": [{"lods": [_seaweed_mesh(weed, 5), _seaweed_mesh(weed, 2), _seaweed_mesh(weed, 1)]}],
 		"prefill": true, "place": _place_seaweed, "height": 8.0,
 	})
 
@@ -439,8 +451,16 @@ func _build_layers() -> void:
 		# (MeshLods): eight or so, each held only as near as it is worth.
 		var lod0 := _mesh_of("res://assets/boulder/%s/%s_lod0.gltf" % [b, b])
 		lod0.surface_set_material(0, rock)
-		var lods: Array = MeshLods.chain(lod0, 12)
-		boulder_kinds.append({"lods": lods, "shape": (lods[mini(4, lods.size() - 1)] as ArrayMesh).create_convex_shape(true, true),
+		var chain: Array = MeshLods.chain(lod0, 12)
+		# FOUR LEVELS OF THE EIGHT OR SO, and not the finest: every level of every
+		# kind is a draw (there are ten kinds), and the boulders were 85 draws and
+		# 180,000 triangles of the frame at the phone's preset.
+		var lods: Array = chain
+		if chain.size() > 4:
+			lods = []
+			for j in 4:
+				lods.append(chain[1 + int(round(float(j) * float(chain.size() - 2) / 3.0))])
+		boulder_kinds.append({"lods": lods, "shape": (chain[mini(4, chain.size() - 1)] as ArrayMesh).create_convex_shape(true, true),
 				"shape_lift": 0.0})
 	# AND THE SAME FIVE AGAIN AS FRESH-DUG ROCK (kinds DEBRIS_KIND and up): what
 	# the shuttle tore out of the ground coming down. Never weathered and never
@@ -458,13 +478,13 @@ func _build_layers() -> void:
 			fresh.append(copy)
 		boulder_kinds.append({"lods": fresh, "shape": boulder_kinds[i]["shape"], "shape_lift": 0.0})
 	var steps: Array = []
-	for d in MeshLods.distances(mini(8, (boulder_kinds[0]["lods"] as Array).size()), 3.0, 1.6):
+	for d in MeshLods.distances((boulder_kinds[0]["lods"] as Array).size(), 3.0, 2.4):
 		steps.append(float(d) * _scale)
 	_layers.append({
 		# (Past `radius` the bigger boulders are still drawn, island-wide, at their
 		# simplest: `_far_rocks`. Rocks never go.)
-		"name": "boulders", "tile": 32.0, "radius": maxf(380.0 * _scale, float(steps.back()) * 1.2), "stride": STRIDE,
-		"dists": steps, "shadow_lods": 2,
+		"name": "boulders", "tile": 32.0, "radius": maxf(160.0 * _scale, float(steps.back()) * 1.2), "stride": STRIDE,
+		"dists": steps, "shadow_lods": 1,
 		"kinds": boulder_kinds, "prefill": true, "place": _place_boulders, "height": 8.0, "collide": true,
 		"near_field": true,
 	})
@@ -655,6 +675,25 @@ static func _cards_mesh(mat: Material, cards: int) -> ArrayMesh:
 
 ## A frond of seaweed a metre tall and half a metre across, rooted at the origin:
 ## two crossed cards, cut into bands up their height so they can sway.
+## Of a mesh of crossed cards (each card a quad, front then back faces), the
+## cards whose faces look along x or z only: the two that cross square.
+static func _two_cards(mesh: ArrayMesh) -> ArrayMesh:
+	var arrays := mesh.surface_get_arrays(0)
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var from: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var kept := PackedInt32Array()
+	for i in range(0, from.size(), 3):
+		var n := normals[from[i]]
+		if absf(n.x) < 0.05 or absf(n.z) < 0.05:
+			kept.append_array([from[i], from[i + 1], from[i + 2]])
+	if kept.is_empty() or kept.size() == from.size():
+		return mesh
+	arrays[Mesh.ARRAY_INDEX] = kept
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return out
+
+
 static func _seaweed_mesh(mat: Material, bands: int) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -816,6 +855,15 @@ static func ring_of(e: float) -> float:
 
 
 ## How deep the band of ferns is, metres.
+## HOW FAR A TREE IS A MESH, metres (at the vegetation distance's 1x); past it,
+## a billboard. It was 140, with two more meshes of a few wide cards each from 55
+## on: those never looked like the tree either side of them (the user: "one of
+## the tree LODs is visually inconsistent with the others", then "work on even
+## greater consistency with tree LODs", "optimize trees if possible"). The
+## billboard is a picture of the nearest mesh itself, lit as it is, so from here
+## out every tree is the same tree as the one beside the player, for two
+## triangles in place of several hundred and one draw in place of two.
+const TREE_MESH_REACH := 60.0
 const FERN_BAND := 22.0
 ## The squares the ferns clump in, metres, and how far in to its clump's middle
 ## a fern is drawn (0 not at all, 1 all on one spot).

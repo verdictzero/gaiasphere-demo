@@ -14,6 +14,9 @@ uniform float normal_strength : hint_range(0.0, 6.0) = 3.0;
 #include "res://shaders/SHADERINC_lod_fade.gdshaderinc"
 
 global uniform float enviro_wetness;
+// (The options panel's "Colour and normal only": the third texture, of
+// roughness, metal and crevice shade, is not read at all.)
+global uniform float plain_shading;
 
 void vertex() {
 	lod_keep = lod_fade_window(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
@@ -27,7 +30,10 @@ void fragment() {
 	if (lod_fade_discard(FRAGCOORD.xy)) {
 		discard;
 	}
-	vec3 orm = texture(orm_tex, UV).rgb;
+	vec3 orm = vec3(1.0, 0.85, 0.0);
+	if (plain_shading < 0.5) {
+		orm = texture(orm_tex, UV).rgb;
+	}
 	ALBEDO = texture(albedo_tex, UV).rgb * tint * mix(1.0, 0.7, enviro_wetness);
 	NORMAL_MAP = texture(normal_tex, UV).xyz;
 	NORMAL_MAP_DEPTH = normal_strength;
