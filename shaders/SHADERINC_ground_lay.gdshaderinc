@@ -37,8 +37,17 @@ float wood_clearing(vec2 p) {
 // it: the green on the ground is exactly where the blades stand. In a patch the
 // ground is lush grass (moss, in the wood); between them dry and worn, toned
 // toward earth (needle litter, in the wood).
+float grass_field(vec2 p) {
+	return noise32(p / 44.0, 85) * 0.72 + noise32(p / 13.0, 86) * 0.28;
+}
 float grass_patch(vec2 p) {
-	return smoothstep(0.515, 0.54, noise32(p / 44.0, 85) * 0.72 + noise32(p / 13.0, 86) * 0.28);
+	return smoothstep(0.515, 0.54, grass_field(p));
+}
+// THE RIM OF A PATCH (the user: "use this texture for the interstice between
+// grass spots and forest ground", Poly Haven's brown_mud_leaves_01): a band
+// from a little outside the turf's edge to a little inside it, 1 at the edge.
+float grass_rim(float field) {
+	return smoothstep(0.455, 0.505, field) * (1.0 - smoothstep(0.53, 0.565, field));
 }
 const vec3 BARE_TONE = vec3(0.74, 0.6, 0.46);
 const vec3 TURF_TONE = vec3(0.9, 1.06, 0.82);

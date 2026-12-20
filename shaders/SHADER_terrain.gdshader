@@ -33,6 +33,7 @@ const float L_CHURN = 12.0;
 const float L_COBBLE = 13.0;
 const float L_BEACH = 14.0;
 const float L_USAND = 15.0;
+const float L_RIM = 16.0;
 // Large soft patches: breaks the tiling and varies how damp the ground looks.
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 
@@ -40,6 +41,8 @@ uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 uniform float moss_size = 3.2;
 uniform float soil_size = 2.6;
 uniform float litter_size = 2.8;
+uniform float rim_size = 2.6;
+uniform vec3 rim_tint : source_color = vec3(0.92, 0.88, 0.8);
 uniform float trail_size = 3.0;
 uniform float sand_size = 2.4;
 uniform float bed_size = 2.2;
@@ -188,8 +191,10 @@ void fragment() {
 	// the litter, and so on. (Safe in a branch: every fetch is given its derivatives.)
 	float wood = smoothstep(0.15, 0.6, forest);
 	// (In the wood the turf is moss, and between the patches all litter.)
-	litter_mix = max(litter_mix, 1.25 * (1.0 - grass_patch(p)));
-	float dryness = 1.0 - grass_patch(p);      // (bare between the patches of turf)
+	float turf_field = grass_field(p);
+	float turf_here = smoothstep(0.515, 0.54, turf_field);
+	litter_mix = max(litter_mix, 1.25 * (1.0 - turf_here));
+	float dryness = 1.0 - turf_here;      // (bare between the patches of turf)
 	bool has_ground = w.r > 0.003;
 	bool has_earth = w.g > 0.003;
 	vec3 moss_a = vec3(0.2); vec3 moss_n = vec3(0.0, 0.0, 1.0);
@@ -232,6 +237,15 @@ void fragment() {
 	vec3 grass_n = mix(meadow_n, dry_n, dryness);
 	vec3 ground_a = mix(grass_a, mix(moss_a, litter_a, litter_mix * 0.8), wood);
 	vec3 ground_n = mix(grass_n, mix(moss_n, litter_n, litter_mix * 0.8), wood);
+	// ROUND EVERY PATCH OF TURF, MUD AND FALLEN LEAVES: between the grass and
+	// the bare or littered ground beside it.
+	float rim = has_ground ? grass_rim(turf_field) : 0.0;
+	if (rim > 0.003) {
+		vec3 rim_a; vec3 rim_n;
+		lay(L_RIM, p / rim_size, pdx / rim_size, pdy / rim_size, dist, rim_a, rim_n);
+		ground_a = mix(ground_a, rim_a * rim_tint, rim);
+		ground_n = mix(ground_n, rim_n, rim);
+	}
 	// CLEARINGS in the wood: leaf-strewn floor, in patches of their own.
 	float clearing = wood > 0.0 ? wood_clearing(p) * wood : 0.0;
 	if (clearing > 0.0) {

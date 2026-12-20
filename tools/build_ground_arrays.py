@@ -39,6 +39,7 @@ LAYERS = [
     "cobblestone_floor_04",   # 13 the causeway's cobbles
     "beach_sand",             # 14 the mere's beaches and the dunes behind them (the user's)
     "underwater_sand",        # 15 the mere's bed where it lies flat (the user's; rippled)
+    "brown_mud_leaves_01",    # 16 mud and leaves: the rim of every patch of turf
 ]
 
 IMPORT = """[remap]
