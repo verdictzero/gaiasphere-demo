@@ -668,7 +668,9 @@ func _apply(dt: float) -> void:
 	_light.light_energy = energy * (1.0 - maxf(gloom, buried))
 	if light_dir.y > 0.02:
 		_light.global_basis = Basis.looking_at(-light_dir, Vector3.UP)
-	_light.shadow_enabled = energy > 0.02 and shadows
+	# (Nor any shadows from a sun that is not lighting anything: under the ground
+	# the whole cave was drawn again into its shadow maps.)
+	_light.shadow_enabled = _light.light_energy > 0.02 and shadows
 	_low_light_shadows(light_dir.y)
 
 	# Sky colours: night, day, and grey as the cloud closes in.

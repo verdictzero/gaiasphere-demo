@@ -910,6 +910,9 @@ func _block(w: Vector3, y: float, scale: Vector3, yaw: float, lean: Basis, solid
 
 
 ## All the blocks kept by `_block`, drawn as one MultiMesh; the solid ones solid.
+const ROCKS_NEAR := 55.0
+
+
 func _blocks_out(mesh: Mesh, origin: Vector3) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -930,13 +933,23 @@ func _blocks_out(mesh: Mesh, origin: Vector3) -> void:
 			cs.shape = hull
 			cs.transform = t
 			body.add_child(cs)
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = "Rocks"
-	mmi.multimesh = mm
-	mmi.material_override = _rock_mat
-	mmi.position = origin
-	mmi.visibility_range_end = 1500.0
-	add_child(mmi)
+	# TWO LEVELS: the rock as it is within ROCKS_NEAR of the mouth, casting
+	# shadows; past that a couple of hundred triangles each and none. (As one
+	# level at any distance, each mouth was a hundred thousand triangles seen
+	# and several times that in the sun's shadow maps: tests/TIME_draws.gd.)
+	var far_mm := mm.duplicate() as MultiMesh
+	far_mm.mesh = MeshLods.reduced(mesh as ArrayMesh, 220)
+	for level in 2:
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "Rocks" if level == 0 else "RocksFar"
+		mmi.multimesh = mm if level == 0 else far_mm
+		mmi.material_override = _rock_mat
+		mmi.position = origin
+		mmi.visibility_range_begin = 0.0 if level == 0 else ROCKS_NEAR
+		mmi.visibility_range_end = ROCKS_NEAR if level == 0 else 1500.0
+		if level == 1:
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mmi)
 	add_child(body)
 
 
