@@ -136,7 +136,7 @@
  "buffers": [
   {
    "uri": "fir_small_b_lod5.bin",
-   "byteLength": 7840
+   "byteLength": 25888
   }
  ],
  "bufferViews": [
@@ -173,37 +173,37 @@
   {
    "buffer": 0,
    "byteOffset": 696,
-   "byteLength": 1824,
+   "byteLength": 6432,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 2520,
-   "byteLength": 1824,
+   "byteOffset": 7128,
+   "byteLength": 6432,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 4344,
-   "byteLength": 1216,
+   "byteOffset": 13560,
+   "byteLength": 4288,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 5560,
-   "byteLength": 1216,
+   "byteOffset": 17848,
+   "byteLength": 4288,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 6776,
-   "byteLength": 608,
+   "byteOffset": 22136,
+   "byteLength": 2144,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 7384,
-   "byteLength": 456,
+   "byteOffset": 24280,
+   "byteLength": 1608,
    "target": 34963
   }
  ],
@@ -251,48 +251,48 @@
   {
    "bufferView": 5,
    "componentType": 5126,
-   "count": 152,
+   "count": 536,
    "type": "VEC3",
    "min": [
-    -5.569775581359863,
-    0.7580814957618713,
-    -5.45050573348999
+    -4.319868564605713,
+    -0.3820083439350128,
+    -4.6316704750061035
    ],
    "max": [
-    5.868053436279297,
-    14.527259826660156,
-    6.219460964202881
+    4.379908084869385,
+    14.744975090026855,
+    4.87836217880249
    ]
   },
   {
    "bufferView": 6,
    "componentType": 5126,
-   "count": 152,
+   "count": 536,
    "type": "VEC3"
   },
   {
    "bufferView": 7,
    "componentType": 5126,
-   "count": 152,
+   "count": 536,
    "type": "VEC2"
   },
   {
    "bufferView": 8,
    "componentType": 5126,
-   "count": 152,
+   "count": 536,
    "type": "VEC2"
   },
   {
    "bufferView": 9,
    "componentType": 5121,
-   "count": 152,
+   "count": 536,
    "type": "VEC4",
    "normalized": true
   },
   {
    "bufferView": 10,
    "componentType": 5123,
-   "count": 228,
+   "count": 804,
    "type": "SCALAR"
   }
  ]

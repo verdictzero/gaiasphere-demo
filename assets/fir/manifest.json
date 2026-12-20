@@ -25,13 +25,13 @@
    },
    {
     "file": "fir_small_a/fir_small_a_lod4.gltf",
-    "triangles": 166,
-    "vertices": 296
+    "triangles": 402,
+    "vertices": 768
    },
    {
     "file": "fir_small_a/fir_small_a_lod5.gltf",
-    "triangles": 84,
-    "vertices": 151
+    "triangles": 252,
+    "vertices": 487
    }
   ],
   "radius": 4.381622176040457,
@@ -63,13 +63,13 @@
    },
    {
     "file": "fir_small_b/fir_small_b_lod4.gltf",
-    "triangles": 184,
-    "vertices": 332
+    "triangles": 454,
+    "vertices": 872
    },
    {
     "file": "fir_small_b/fir_small_b_lod5.gltf",
-    "triangles": 92,
-    "vertices": 167
+    "triangles": 284,
+    "vertices": 551
    }
   ],
   "radius": 4.928179120696257,
@@ -101,13 +101,13 @@
    },
    {
     "file": "fir_medium_a/fir_medium_a_lod4.gltf",
-    "triangles": 200,
-    "vertices": 364
+    "triangles": 502,
+    "vertices": 968
    },
    {
     "file": "fir_medium_a/fir_medium_a_lod5.gltf",
-    "triangles": 100,
-    "vertices": 183
+    "triangles": 312,
+    "vertices": 607
    }
   ],
   "radius": 5.600156655052791,
@@ -139,13 +139,13 @@
    },
    {
     "file": "fir_medium_b/fir_medium_b_lod4.gltf",
-    "triangles": 200,
-    "vertices": 364
+    "triangles": 502,
+    "vertices": 968
    },
    {
     "file": "fir_medium_b/fir_medium_b_lod5.gltf",
-    "triangles": 100,
-    "vertices": 183
+    "triangles": 312,
+    "vertices": 607
    }
   ],
   "radius": 5.368184617949293,
@@ -177,13 +177,13 @@
    },
    {
     "file": "fir_tall_a/fir_tall_a_lod4.gltf",
-    "triangles": 220,
-    "vertices": 404
+    "triangles": 558,
+    "vertices": 1080
    },
    {
     "file": "fir_tall_a/fir_tall_a_lod5.gltf",
-    "triangles": 110,
-    "vertices": 203
+    "triangles": 344,
+    "vertices": 671
    }
   ],
   "radius": 6.359166163080213,
@@ -215,13 +215,13 @@
    },
    {
     "file": "fir_tall_b/fir_tall_b_lod4.gltf",
-    "triangles": 208,
-    "vertices": 380
+    "triangles": 522,
+    "vertices": 1008
    },
    {
     "file": "fir_tall_b/fir_tall_b_lod5.gltf",
-    "triangles": 104,
-    "vertices": 191
+    "triangles": 324,
+    "vertices": 631
    }
   ],
   "radius": 6.414307228910415,
@@ -253,13 +253,13 @@
    },
    {
     "file": "fir_giant_a/fir_giant_a_lod4.gltf",
-    "triangles": 224,
-    "vertices": 412
+    "triangles": 566,
+    "vertices": 1096
    },
    {
     "file": "fir_giant_a/fir_giant_a_lod5.gltf",
-    "triangles": 112,
-    "vertices": 207
+    "triangles": 352,
+    "vertices": 687
    }
   ],
   "radius": 7.531530646239275,
@@ -291,13 +291,13 @@
    },
    {
     "file": "fir_giant_b/fir_giant_b_lod4.gltf",
-    "triangles": 204,
-    "vertices": 372
+    "triangles": 510,
+    "vertices": 984
    },
    {
     "file": "fir_giant_b/fir_giant_b_lod5.gltf",
-    "triangles": 102,
-    "vertices": 187
+    "triangles": 320,
+    "vertices": 623
    }
   ],
   "radius": 6.9950342735282875,

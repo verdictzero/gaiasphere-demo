@@ -136,7 +136,7 @@
  "buffers": [
   {
    "uri": "fir_tall_b_lod4.bin",
-   "byteLength": 17872
+   "byteLength": 47388
   }
  ],
  "bufferViews": [
@@ -173,37 +173,37 @@
   {
    "buffer": 0,
    "byteOffset": 1140,
-   "byteLength": 4272,
+   "byteLength": 11808,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 5412,
-   "byteLength": 4272,
+   "byteOffset": 12948,
+   "byteLength": 11808,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 9684,
-   "byteLength": 2848,
+   "byteOffset": 24756,
+   "byteLength": 7872,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 12532,
-   "byteLength": 2848,
+   "byteOffset": 32628,
+   "byteLength": 7872,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 15380,
-   "byteLength": 1424,
+   "byteOffset": 40500,
+   "byteLength": 3936,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 16804,
-   "byteLength": 1068,
+   "byteOffset": 44436,
+   "byteLength": 2952,
    "target": 34963
   }
  ],
@@ -251,48 +251,48 @@
   {
    "bufferView": 5,
    "componentType": 5126,
-   "count": 356,
+   "count": 984,
    "type": "VEC3",
    "min": [
-    -6.012477874755859,
-    9.539963722229004,
-    -5.466101169586182
+    -6.470400333404541,
+    8.26908016204834,
+    -6.13766622543335
    ],
    "max": [
-    5.997102737426758,
-    33.5880012512207,
-    6.752813816070557
+    6.241116523742676,
+    33.743988037109375,
+    6.958710670471191
    ]
   },
   {
    "bufferView": 6,
    "componentType": 5126,
-   "count": 356,
+   "count": 984,
    "type": "VEC3"
   },
   {
    "bufferView": 7,
    "componentType": 5126,
-   "count": 356,
+   "count": 984,
    "type": "VEC2"
   },
   {
    "bufferView": 8,
    "componentType": 5126,
-   "count": 356,
+   "count": 984,
    "type": "VEC2"
   },
   {
    "bufferView": 9,
    "componentType": 5121,
-   "count": 356,
+   "count": 984,
    "type": "VEC4",
    "normalized": true
   },
   {
    "bufferView": 10,
    "componentType": 5123,
-   "count": 534,
+   "count": 1476,
    "type": "SCALAR"
   }
  ]

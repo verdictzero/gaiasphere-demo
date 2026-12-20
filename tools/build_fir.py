@@ -204,7 +204,7 @@ BOUGHS = []          # textures/fir_bough_atlas.json, read in main()
 BOUGH_S0, BOUGH_S1 = 0.12, 0.9
 
 
-def add_bough(mesh, limb, segs, fold, col, sway0, center, li, drape=False, widen=1.0):
+def add_bough(mesh, limb, segs, fold, col, sway0, center, li, drape=False, widen=1.0, tilt=0.0):
     """One card carrying the picture of a whole bough.
 
     The main card runs along the limb, rolled a little so the tree is not a stack of
@@ -223,6 +223,10 @@ def add_bough(mesh, limb, segs, fold, col, sway0, center, li, drape=False, widen
     flip = (li % 2) == 1
     jit = ((li * 7919) % 1000) / 1000.0
     roll = (1.15 + 0.5 * jit) * (1 if li % 2 else -1) if drape else (jit - 0.5) * 0.8
+    if tilt > 0.0 and not drape:
+        # THE FAR LEVELS' FEW CARDS STAND ON EDGE (see LODS): a level card is seen
+        # edge-on from the side, which is where every far tree is seen from.
+        roll = (tilt + 0.35 * jit) * (-1 if li % 2 else 1)
     T0, S0v, _ = limb_frame(limb, 0.42)
     hang = norm(T0 * 0.78 - UP * 0.62)
     rows = []
@@ -298,10 +302,18 @@ LODS = [
          bough_fold=True, drape_min=2.6, limb_min=99, keep=0.86, widen=1.08, leader=3),
     dict(name="lod3", trunk_sides=6, trunk_rings=6, limb_sides=0, limb_segs=0, bough_segs=1,
          bough_fold=False, drape_min=3.2, limb_min=99, keep=0.6, widen=1.28, leader=2),
+    # THE LAST TWO WERE BARE POLES WITH A FEW PLATES ON (the user: "one of the tree
+    # LODs is visually inconsistent with the others"): a third and a seventh of
+    # the limbs, each one level card and nothing hanging under it, so from the
+    # side there was next to no crown between the full one at lod3 and the full
+    # one on the billboard. Now more of the limbs are kept, every card kept
+    # stands tilted on its edge (`tilt`, radians) and has its drape under it the
+    # other way, and they are wider: a crown as full as its neighbours', for a
+    # few hundred triangles.
     dict(name="lod4", trunk_sides=5, trunk_rings=4, limb_sides=0, limb_segs=0, bough_segs=1,
-         bough_fold=False, drape_min=99, limb_min=99, keep=0.3, widen=1.75, leader=2),
+         bough_fold=False, drape_min=0.0, limb_min=99, keep=0.42, widen=1.5, leader=2, tilt=0.7),
     dict(name="lod5", trunk_sides=4, trunk_rings=3, limb_sides=0, limb_segs=0, bough_segs=1,
-         bough_fold=False, drape_min=99, limb_min=99, keep=0.14, widen=2.5, leader=2),
+         bough_fold=False, drape_min=0.0, limb_min=99, keep=0.26, widen=1.9, leader=2, tilt=0.8),
 ]
 
 
@@ -343,7 +355,7 @@ def build(limbs, lod):
             if not kept(li, lod["keep"]):
                 continue
             add_bough(leaf, limb, lod["bough_segs"], lod["bough_fold"], col, sway0, center, li,
-                      widen=lod["widen"])
+                      widen=lod["widen"], tilt=lod.get("tilt", 0.0))
             if L > lod["drape_min"]:
                 add_bough(leaf, limb, 1, False, col, sway0, center, li, drape=True, widen=lod["widen"])
             continue

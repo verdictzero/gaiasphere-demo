@@ -136,7 +136,7 @@
  "buffers": [
   {
    "uri": "fir_giant_a_lod5.bin",
-   "byteLength": 9720
+   "byteLength": 32280
   }
  ],
  "bufferViews": [
@@ -173,37 +173,37 @@
   {
    "buffer": 0,
    "byteOffset": 696,
-   "byteLength": 2304,
+   "byteLength": 8064,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 3000,
-   "byteLength": 2304,
+   "byteOffset": 8760,
+   "byteLength": 8064,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 5304,
-   "byteLength": 1536,
+   "byteOffset": 16824,
+   "byteLength": 5376,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 6840,
-   "byteLength": 1536,
+   "byteOffset": 22200,
+   "byteLength": 5376,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 8376,
-   "byteLength": 768,
+   "byteOffset": 27576,
+   "byteLength": 2688,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 9144,
-   "byteLength": 576,
+   "byteOffset": 30264,
+   "byteLength": 2016,
    "target": 34963
   }
  ],
@@ -251,48 +251,48 @@
   {
    "bufferView": 5,
    "componentType": 5126,
-   "count": 192,
+   "count": 672,
    "type": "VEC3",
    "min": [
-    -8.368972778320312,
-    11.700940132141113,
-    -7.585415363311768
+    -6.371463298797607,
+    11.005931854248047,
+    -7.3486857414245605
    ],
    "max": [
-    7.476853370666504,
-    40.5880012512207,
-    7.4676713943481445
+    7.349576473236084,
+    41.09262466430664,
+    7.977207183837891
    ]
   },
   {
    "bufferView": 6,
    "componentType": 5126,
-   "count": 192,
+   "count": 672,
    "type": "VEC3"
   },
   {
    "bufferView": 7,
    "componentType": 5126,
-   "count": 192,
+   "count": 672,
    "type": "VEC2"
   },
   {
    "bufferView": 8,
    "componentType": 5126,
-   "count": 192,
+   "count": 672,
    "type": "VEC2"
   },
   {
    "bufferView": 9,
    "componentType": 5121,
-   "count": 192,
+   "count": 672,
    "type": "VEC4",
    "normalized": true
   },
   {
    "bufferView": 10,
    "componentType": 5123,
-   "count": 288,
+   "count": 1008,
    "type": "SCALAR"
   }
  ]
