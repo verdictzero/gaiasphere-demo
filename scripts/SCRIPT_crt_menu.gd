@@ -6,8 +6,8 @@ extends CanvasLayer
 # bleeding sideways, a ghost, snow, a hum bar, bloom. It is drawn over the world
 # and UNDER everything else (the HUD and the menus are not behind the glass), on
 # a layer of its own below every other (the title's photograph is drawn on one
-# lower still, so the title's name and buttons are in front too). On unless
-# switched off here.
+# lower still, so the title's name and buttons are in front too). Off unless
+# switched on here, or the player is walking off the island's edge.
 #
 # Every row but the first is one strength of the pass, a slider; the buttons
 # along the top are whole looks. What is set is kept (user://crt.cfg).
@@ -75,7 +75,12 @@ var _detune_shown := -1.0
 @export var over_all := false
 
 ## Whether the pass is on, and what every strength is at.
-var on := true
+## OFF, but for the island's edge (the user: "lets get rid of the CRT shader
+## except for when you're going out of bounds"): the pass still comes on by
+## itself as the signal goes (`detune`), and F8's panel can still switch it on
+## for good. (Kept under a new name in the file, so a set that was left on
+## under the old one is off now too.)
+var on := false
 var values := {}
 var _pass: ColorRect
 var _mat: ShaderMaterial
@@ -100,7 +105,7 @@ func _ready() -> void:
 	values = DEFAULTS.duplicate()
 	var cfg := ConfigFile.new()
 	if cfg.load(FILE) == OK:
-		on = bool(cfg.get_value("crt", "on", true))
+		on = bool(cfg.get_value("crt", "switched_on", false))
 		for key: String in DEFAULTS:
 			values[key] = float(cfg.get_value("crt", key, DEFAULTS[key]))
 	if OS.get_cmdline_user_args().has("--crt"):
@@ -148,7 +153,7 @@ func _push_detune() -> void:
 
 func _keep() -> void:
 	var cfg := ConfigFile.new()
-	cfg.set_value("crt", "on", on)
+	cfg.set_value("crt", "switched_on", on)
 	for key: String in values:
 		cfg.set_value("crt", key, values[key])
 	cfg.save(FILE)
