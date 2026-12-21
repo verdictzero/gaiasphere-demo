@@ -55,6 +55,11 @@ vec3 detail_at(vec2 p, vec2 pdx, vec2 pdy, float dist, float much) {
 		return d;
 	}
 	// (Not one of the "Ground effects": the ground has this at every setting.)
+	// DISTORTED A LITTLE (the user: "more distorted, but not too much"): where
+	// it is read is pushed about by slow waves, a few metres over some tens,
+	// so the lumps are drawn out and swirled, not all one round stamp.
+	p += vec2(sin(p.y / 21.0 + 1.7 * sin(p.x / 34.0)), sin(p.x / 17.0 + 1.7 * sin(p.y / 29.0))) * 2.6
+			+ vec2(sin(p.y / 5.3 + p.x / 9.1), sin(p.x / 4.7 - p.y / 8.3)) * 0.45;
 	if (dist < 70.0) {
 		vec4 n = textureGrad(ground_noise, p / 48.0, pdx / 48.0, pdy / 48.0);
 		float near = (1.0 - smoothstep(28.0, 70.0, dist)) * much;
