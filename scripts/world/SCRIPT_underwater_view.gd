@@ -41,6 +41,14 @@ func _process(_delta: float) -> void:
 	var enviro := get_node_or_null(^"../Enviro")
 	if enviro != null:
 		enviro.set(&"submerged", visible)
+		# (And the flare itself goes only once the eye is right under, not while
+		# the waterline is still across the picture.)
+		var sunk := false
+		var cam := get_viewport().get_camera_3d()
+		if visible and cam != null and _water != null:
+			var level := _water.world_level_at(cam.global_position)
+			sunk = not is_nan(level) and cam.global_position.y < level - 0.3
+		enviro.set(&"sunk", sunk)
 
 
 # Whether any of the picture is under, and the shader told where the water is.

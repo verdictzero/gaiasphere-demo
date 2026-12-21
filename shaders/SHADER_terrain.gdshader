@@ -542,7 +542,7 @@ void fragment() {
 	float relief = height_of(albedo);
 	vec3 fine = detail_at(p, pdx, pdy, dist);
 	albedo *= fine.z;
-	world_n = normalize(world_n + vec3(fine.x, 0.0, fine.y) * 0.55);
+	world_n = normalize(world_n + vec3(fine.x, 0.0, fine.y));
 	albedo *= mix(1.0, 0.62 + macro * 0.5 + macro2 * 0.26, macro_strength);
 	// Wet ground is darker and shinier; rain soaks the hollows of the noise first.
 	float wet = clamp(max(damp, enviro_wetness * (0.55 + macro2 * 0.9)), 0.0, 1.0);

@@ -47,20 +47,22 @@ uniform sampler2D ground_noise : filter_linear_mipmap, repeat_enable;
 // Gives a tilt for the normal (xz) and, in z, what to multiply colour by.
 vec3 detail_at(vec2 p, vec2 pdx, vec2 pdy, float dist) {
 	vec3 d = vec3(0.0, 0.0, 1.0);
-	if (ground_fx < 0.5) {
-		return d;
+	// (Not one of the "Ground effects": the ground has this at every setting.
+	// Two sizes close to, the finer fading first, so it never reads as one
+	// stamp repeated; the broad one from where they leave off.)
+	if (dist < 34.0) {
+		vec4 n = textureGrad(ground_noise, p / 1.7, pdx / 1.7, pdy / 1.7);
+		vec4 m = textureGrad(ground_noise, p.yx / 6.1 + 0.57, pdx.yx / 6.1, pdy.yx / 6.1);
+		float near = 1.0 - smoothstep(7.0, 16.0, dist);
+		float mid = 1.0 - smoothstep(16.0, 34.0, dist);
+		d.xy += (n.rg - 0.5) * 3.2 * near + (m.gr - 0.5) * 2.6 * mid;
+		d.z *= mix(1.0, 0.72 + n.b * 0.58, near) * mix(1.0, 0.8 + m.b * 0.42, mid);
 	}
-	if (dist < 20.0) {
-		vec4 n = textureGrad(ground_noise, p / 2.3, pdx / 2.3, pdy / 2.3);
-		float near = 1.0 - smoothstep(9.0, 20.0, dist);
-		d.xy += (n.rg - 0.5) * 1.1 * near;
-		d.z *= mix(1.0, 0.8 + n.b * 0.4, near);
-	}
-	if (dist > 14.0) {
+	if (dist > 20.0) {
 		vec4 n = textureGrad(ground_noise, p / 43.0 + 0.31, pdx / 43.0, pdy / 43.0);
-		float far = smoothstep(14.0, 60.0, dist);
-		d.xy += (n.rg - 0.5) * 0.9 * far;
-		d.z *= mix(1.0, 0.86 + n.b * 0.28, far);
+		float far = smoothstep(20.0, 60.0, dist);
+		d.xy += (n.rg - 0.5) * 2.8 * far;
+		d.z *= mix(1.0, 0.8 + n.b * 0.42, far);
 	}
 	return d;
 }

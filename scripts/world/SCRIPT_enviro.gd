@@ -109,6 +109,12 @@ var wetness := 0.0
 var snow_cover := 0.0
 ## True while the camera is under water (SCRIPT_underwater_view.gd sets it).
 var submerged := false
+## True only once the eye itself is well under: the whole picture is water.
+var sunk := false
+## 0 in the air, 1 sunk, and a little under a second between them: what the
+## sun's flare and rays fade by (the user: "make sure that sun flare only cuts
+## out after player is fully submerged, and fades in and out").
+var _sunk_fade := 0.0
 
 var _env: Environment
 var _sky_mat: ShaderMaterial
@@ -688,6 +694,7 @@ func _build_rain() -> void:
 # ------------------------------------------------------------------ each frame
 
 func _process(dt: float) -> void:
+	_sunk_fade = move_toward(_sunk_fade, 1.0 if sunk else 0.0, dt / 0.8)
 	var hitch_from := Hitch.now()
 	_frame_job(dt)
 	Hitch.add(&"Enviro", hitch_from)
@@ -934,10 +941,10 @@ func _apply(dt: float) -> void:
 			var size := get_viewport().get_visible_rect().size
 			uv = Vector2(sp.x / size.x, sp.y / size.y)
 		_rays_mat.set_shader_parameter("light_uv", uv)
-		_rays_mat.set_shader_parameter("flare", (0.0 if submerged else flare_strength) * smoothstep(0.0, 0.3, facing)
+		_rays_mat.set_shader_parameter("flare", flare_strength * (1.0 - smoothstep(0.0, 1.0, _sunk_fade)) * smoothstep(0.0, 0.3, facing)
 				* smoothstep(0.0, 0.08, light_dir.y) * minf(energy, 1.6) * (1.0 if use_sun else 0.3))
 		_rays_mat.set_shader_parameter("glow_ball", flare_glow)
 		# (The moon's ring is a pale thing.)
 		_rays_mat.set_shader_parameter("rainbow", flare_halo * (1.0 if use_sun else 0.5))
 		_rays_mat.set_shader_parameter("ray_color", Color(tint.r, tint.g, tint.b))
-		_rays_mat.set_shader_parameter("intensity", strength * (0.3 if submerged else 1.0) * (0.52 if use_sun else 0.26) * lerpf(1.0, 0.2, smoothstep(40.0, 300.0, cam.global_position.y)) * minf(energy + 0.15, 1.0))
+		_rays_mat.set_shader_parameter("intensity", strength * lerpf(1.0, 0.3, smoothstep(0.0, 1.0, _sunk_fade)) * (0.52 if use_sun else 0.26) * lerpf(1.0, 0.2, smoothstep(40.0, 300.0, cam.global_position.y)) * minf(energy + 0.15, 1.0))
