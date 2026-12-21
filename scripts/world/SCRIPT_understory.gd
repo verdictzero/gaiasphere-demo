@@ -459,9 +459,15 @@ static func site_of(f: IslandField, square: Vector2i, spacing_m: float, share_of
 	if not bool(s.get("on_land", false)):
 		return null
 	var surface := String(s.get("surface", ""))
+	# THE ISLET'S RING OF WOOD (the user: "the ring of forest on the island has
+	# no understory, populate it"): Flora stands trees there whatever the field
+	# makes of its ground, which it calls levelled, unwooded and a meadow, and
+	# each of those kept every bush out.
+	var islet := on_islet(f, x, z)
 	# In the wood (thicker the deeper in), and on ground a bush would grow in.
-	if float(s.get("forest", 0.0)) < 0.2 + 0.25 * BerryBushes._rand(seed_value, 0, 64) or surface == "rock" or surface == "sand" \
-			or float(s.get("slope", 0.0)) > 0.45 or float(s.get("flatten", 0.0)) > 0.2 or float(s.get("flow_weight", 0.0)) > 0.15:
+	if surface == "rock" or surface == "sand" or float(s.get("slope", 0.0)) > 0.45 or float(s.get("flow_weight", 0.0)) > 0.15:
+		return null
+	if not islet and (float(s.get("forest", 0.0)) < 0.2 + 0.25 * BerryBushes._rand(seed_value, 0, 64) or float(s.get("flatten", 0.0)) > 0.2):
 		return null
 	if f.cave_near(x, z, 4.0):
 		return null          # (not in the cave's mouth)
@@ -470,7 +476,7 @@ static func site_of(f: IslandField, square: Vector2i, spacing_m: float, share_of
 	# (BUT THE WOOD ROUND THE ISLAND'S EDGE, `Flora.rim_of`, is thick with them
 	# under its trees whatever the meadows' noise says of the place.)
 	var edge := Flora.meadow_edge(x, z)
-	if Flora.rim_of(s) <= 0.5 and (edge < 2.0 or BerryBushes._rand(seed_value, 0, 68) < 0.8 * Flora.ring_of(edge)):
+	if not islet and Flora.rim_of(s) <= 0.5 and (edge < 2.0 or BerryBushes._rand(seed_value, 0, 68) < 0.8 * Flora.ring_of(edge)):
 		return null
 	if Vector2(x, z).distance_to(SwordStone.site(f)) < SwordStone.MEADOW * 0.7:
 		return null
@@ -480,6 +486,13 @@ static func site_of(f: IslandField, square: Vector2i, spacing_m: float, share_of
 	var size := lerpf(0.75, 1.3, BerryBushes._rand(seed_value, 0, 66))
 	var kind := int(lot * float(CROWNS.size())) % CROWNS.size()
 	return [Vector3(x, float(s["height"]) - 0.08, z), float(CROWNS[kind]) * size, lot, size, BerryBushes._rand(seed_value, 0, 67) * TAU]
+
+
+## Whether a spot is in the ring of wood on the mere's islet: off the sword
+## stone's meadow and short of the islet's shore (as Flora's trees take it).
+static func on_islet(f: IslandField, x: float, z: float) -> bool:
+	var from_stone := Vector2(x, z).distance_to(SwordStone.site(f))
+	return from_stone >= SwordStone.MEADOW and from_stone < float(f.flow_lagoon_islet) * 0.86
 
 
 ## THE SPRITE PLANTS OF A SQUARE: [[where, how tall in metres, which photograph
@@ -523,12 +536,13 @@ static func sprites_of(f: IslandField, square: Vector2i, spacing_m: float, bush:
 		if not bool(s.get("on_land", false)):
 			continue
 		var surface := String(s.get("surface", ""))
-		if surface == "rock" or surface == "sand" or float(s.get("slope", 0.0)) > 0.5 or float(s.get("flatten", 0.0)) > 0.2 \
+		var islet := on_islet(f, x, z)
+		if surface == "rock" or surface == "sand" or float(s.get("slope", 0.0)) > 0.5 or (float(s.get("flatten", 0.0)) > 0.2 and not islet) \
 				or float(s.get("flow_weight", 0.0)) > 0.15:
 			continue
 		# (A bush on turf only under the trees. On fallen leaves, anywhere: the
 		# open fields of leaf litter were bare ground with nothing to shed it.)
-		if which == 0 and not leaves:
+		if which == 0 and not leaves and not islet:
 			if float(s.get("forest", 0.0)) < 0.16:
 				continue
 			if Flora.rim_of(s) <= 0.5 and Flora.meadow_edge(x, z) < 2.0:

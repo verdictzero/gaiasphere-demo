@@ -1050,7 +1050,13 @@ func _place_ferns(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 			if tile_rim > 0.25:
 				s = f.sample(x, z)
 				rim = rim_of(s)
-			var edge := minf(meadow_edge(x, z), Vector2(x, z).distance_to(_islet) - _clearing)
+			# (AND THE ISLET'S RING OF WOOD, the same: its ground is levelled and,
+			# by the meadows' noise, a meadow, and had no fern in it.)
+			var from_islet := Vector2(x, z).distance_to(_islet)
+			var on_islet := from_islet >= _clearing and from_islet < _islet_radius
+			if on_islet:
+				rim = maxf(rim, 0.9)
+			var edge := minf(meadow_edge(x, z), from_islet - _clearing)
 			if rim <= 0.5 and edge < -3.0 - 4.0 * _hash(cx, cz, 32):
 				continue
 			var ring := ring_of(edge)
@@ -1074,9 +1080,9 @@ func _place_ferns(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 			if float(s.get("slope", 0.0)) > STEEP * (1.6 if rim > 0.5 else 1.0) or CliffRocks.covers(x, z, 0.4) \
 					or float(s.get("mask", 1.0)) < EDGE * (0.8 + 0.5 * _hash(cx, cz, 37)) \
 					or float(s.get("flow_weight", 0.0)) > 0.4 \
-					or float(s.get("flatten", 0.0)) > 0.25:
+					or (float(s.get("flatten", 0.0)) > 0.25 and not on_islet):
 				continue
-			if ring < 0.5 and _hash(cx, cz, 28) > 0.3 + 0.7 * float(s.get("forest", 0.0)):
+			if ring < 0.5 and not on_islet and _hash(cx, cz, 28) > 0.3 + 0.7 * float(s.get("forest", 0.0)):
 				continue
 			var kind: int = kinds[0] if _hash(cx, cz, 29) < 0.6 else kinds[1]
 			var size := 0.75 + 0.6 * _hash(cx, cz, 30)
@@ -1752,7 +1758,7 @@ func prefill_covered() -> void:
 ## and only places whatever the file does not hold. No file, or one whose
 ## signature no longer matches, and it is all worked out here as before.
 const BAKE_STORE := "flora"
-const BAKE_VERSION := 11
+const BAKE_VERSION := 12
 ## Ground steeper than this (rise over run) is a cliff's face and bare: where the
 ## terrain's shader begins to draw it as rock (`cliff_face` there: 0.55).
 const ROCK_FACE := 0.52

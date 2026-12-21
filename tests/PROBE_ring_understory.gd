@@ -45,6 +45,14 @@ func _process(_delta: float) -> bool:
 		return false
 	var f: IslandField = flora._field
 	var mid := SwordStone.site(f)
+	var flows: FlowTerrain = f.flows_for(f.island_in_cell(f.hub_cell()))
+	print("ring: the mere's shores (inner, outer) ", flows.lagoon_shores(0.0), " level ", flows.lagoon_level(), " clearing ", flora._clearing)
+	for bearing in 2:
+		for i in 26:
+			var at := mid + Vector2.from_angle(1.1 + 2.6 * float(bearing)) * (float(i) * 8.0)
+			var s := f.sample(at.x, at.y)
+			print("ring: line%d %3d m: h %.1f forest %.2f %s flow %.2f flat %.2f edge %.0f dune %.2f rim %.2f land %s" % [bearing, i * 8, float(s.get("height", 0.0)), float(s.get("forest", 0.0)),
+					String(s.get("surface", "")), float(s.get("flow_weight", 0.0)), float(s.get("flatten", 0.0)), Flora.meadow_edge(at.x, at.y), flora.dune(at.x, at.y), Flora.rim_of(s), str(s.get("on_land", false))])
 	var bins := {}
 	for dz in range(-40, 41):
 		for dx in range(-40, 41):
