@@ -66,6 +66,12 @@ const WEATHER_KEYS := ["golden_fog", "clear", "cloudy", "overcast", "foggy", "ra
 @export_range(0.25, 1.0) var mobile_render_scale := 0.5
 ## The film grade (a 3D colour lookup table built in _grade_lut): 0 off, 1 full.
 @export_range(0.0, 1.0) var cinematic_grade := 0.85
+## THE SKY'S SHARE OF CLOUD, LOCKED (the user: "make cloud cover locked at 50%,
+## so there are nice big billowy clouds with lots of coverage"): whatever the
+## weather, half the sky is cloud, in big separate heaps with blue between. The
+## weather still sets how thick they are, the fog, the wind, the rain and how
+## dim the day is. Under 0: not locked, each weather's own coverage.
+@export var cloud_lock := 0.5
 ## Which of LOOKS the grade is.
 @export var grade_look := 0
 ## How bright the night's own light is, as a multiple of a dark, starlit night.
@@ -227,6 +233,8 @@ func set_weather(to: String, seconds := 12.0) -> void:
 ## What the cloud overhead is now (the weather before, the weather coming, and
 ## how far over the front has got).
 func _front_cover() -> float:
+	if cloud_lock >= 0.0:
+		return cloud_lock
 	if _to.is_empty():
 		return float(_now.get("coverage", 0.4))
 	var at := lerpf(-FRONT_FROM, FRONT_FROM, _front)
@@ -884,8 +892,8 @@ func _apply(dt: float) -> void:
 	_sky_mat.set_shader_parameter("stars", (1.0 - smoothstep(-0.2, -0.02, sun_dir.y)) * (1.0 - overcast))
 	# (The sky is given the weather COMING, the weather that WAS and where the line
 	# between them is: not the blend of the two all over.)
-	_sky_mat.set_shader_parameter("cloud_coverage", float(_to["coverage"]) if not _to.is_empty() else coverage)
-	_sky_mat.set_shader_parameter("cloud_coverage_was", _front_was)
+	_sky_mat.set_shader_parameter("cloud_coverage", float(_to["coverage"]) if not _to.is_empty() and cloud_lock < 0.0 else coverage)
+	_sky_mat.set_shader_parameter("cloud_coverage_was", _front_was if cloud_lock < 0.0 else coverage)
 	_sky_mat.set_shader_parameter("cloud_coverage_here", coverage)
 	_sky_mat.set_shader_parameter("front_dir", _front_dir)
 	_sky_mat.set_shader_parameter("front_at", lerpf(-FRONT_FROM, FRONT_FROM, _front))
