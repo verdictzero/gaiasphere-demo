@@ -149,8 +149,8 @@ static func _bush_material(mesh: Mesh) -> ShaderMaterial:
 	m.set_shader_parameter("normal_tex", as_made.normal_texture)
 	m.set_shader_parameter("height", mesh.get_aabb().size.y)
 	# (And walked into, it thins through the dither as the wood's bushes do.)
-	m.set_shader_parameter("near_gone", 0.45)
-	m.set_shader_parameter("near_full", 1.25)
+	m.set_shader_parameter("near_gone", 1.15)
+	m.set_shader_parameter("near_full", 2.3)
 	return m
 
 

@@ -45,7 +45,10 @@ extends Node3D
 ## metres, and how near the eye they give out (wholly there from the second,
 ## gone at the first), so that a card turning to face the eye is never close
 ## enough to be seen doing it.
-@export var sprite_reach := 150.0
+## (The user: "make 2d bushes have a VASTLY longer render distance, switch
+## normal grass to billboards at the same distance": it was 150, and the
+## grasses' 110.)
+@export var sprite_reach := 600.0
 @export var sprite_near := Vector2(9.0, 17.0)
 
 const FOLDER := "res://assets/understory/"
@@ -60,6 +63,7 @@ var _flora: Node
 var _explorer: Node3D
 var _kinds: Array = []           # each bush: its MultiMeshes, one to a level (the impostor's last); and last of all the sprites', its one
 var _bush_kinds := 0
+var _range := 0.0                # how far off blocks are kept: the modelled bushes' reach or the sprites', whichever is further
 var _sprite_far := PackedFloat32Array()      # kind -> how far off its sprites are listed (0: not sprites)
 # THE BUSHES ARE KEPT BY THE BLOCK, eight squares a side, and NOTHING OF THEM IS
 # WORKED OUT ON THE MAIN THREAD (the user: "we need to eliminate stuttering from
@@ -82,17 +86,17 @@ const SPRITE_MIRROR := 100.0
 ## and whole from the second, metres from the eye; `tall`: least and most.
 const SPRITE_SETS := [
 	{"name": "SpriteBushes", "path": "res://textures/flora/bush_sprites.webp", "photos": 8, "aspect": 1.4146,
-		"reach": 150.0, "near": Vector2(9.0, 17.0), "tall": Vector2(1.5, 2.5), "tint": Color(0.74, 0.8, 0.7), "cut": 0.42, "bend": 0.1},
+		"reach": 600.0, "near": Vector2(9.0, 17.0), "tall": Vector2(1.5, 2.5), "tint": Color(0.74, 0.8, 0.7), "cut": 0.42, "bend": 0.1},
 	{"name": "SpriteGrasses", "path": "res://textures/flora/grass_sprites.webp", "photos": 4, "aspect": 1.0667,
-		"reach": 110.0, "near": Vector2(6.0, 12.0), "tall": Vector2(1.0, 1.7), "tint": Color(0.86, 0.88, 0.8), "cut": 0.3, "bend": 0.3},
+		"reach": 600.0, "near": Vector2(6.0, 12.0), "tall": Vector2(1.0, 1.7), "tint": Color(0.86, 0.88, 0.8), "cut": 0.3, "bend": 0.3},
 	# (FIREWEED, the user: "mix these fire weeds in as well": stands of it in the
 	# turf, where the lot of a wide patch of ground says so.)
 	{"name": "SpriteFireweed", "path": "res://textures/flora/fireweed_sprites.webp", "photos": 4, "aspect": 0.5862,
-		"reach": 130.0, "near": Vector2(6.0, 12.0), "tall": Vector2(1.4, 2.1), "tint": Color(0.84, 0.86, 0.84), "cut": 0.36, "bend": 0.22},
+		"reach": 600.0, "near": Vector2(6.0, 12.0), "tall": Vector2(1.4, 2.1), "tint": Color(0.84, 0.86, 0.84), "cut": 0.36, "bend": 0.22},
 	# (COTTON GRASS, the user: "mix these grasses in as well": one tussock in
 	# three of the turf's grasses.)
 	{"name": "SpriteCottonGrass", "path": "res://textures/flora/cottongrass_sprites.webp", "photos": 4, "aspect": 1.1579,
-		"reach": 110.0, "near": Vector2(6.0, 12.0), "tall": Vector2(0.85, 1.35), "tint": Color(0.86, 0.88, 0.82), "cut": 0.3, "bend": 0.25},
+		"reach": 600.0, "near": Vector2(6.0, 12.0), "tall": Vector2(0.85, 1.35), "tint": Color(0.86, 0.88, 0.82), "cut": 0.3, "bend": 0.25},
 ]
 ## Blocks being asked about at once.
 const SITING := 3
@@ -127,8 +131,10 @@ static func material() -> ShaderMaterial:
 	# (Thinning from five bush-widths' worth of metres off, gone at two.)
 	# (ALMOST INSIDE IT before it thins, the user: it was 1.9 and 4.6, and a bush
 	# faded from several steps off.)
-	m.set_shader_parameter("near_gone", 0.45)
-	m.set_shader_parameter("near_full", 1.25)
+	# (And then "fade a bit sooner so theyre fully gone when the player is
+	# standing in them": gone from a bush's own half-width off.)
+	m.set_shader_parameter("near_gone", 1.15)
+	m.set_shader_parameter("near_full", 2.3)
 	return m
 
 
@@ -191,12 +197,13 @@ func _ready() -> void:
 ## with the far ones (every FAR_REFILL metres).
 func _sprites() -> void:
 	_sprite_far = PackedFloat32Array()
+	_range = view_range
 	_sprite_far.resize(_bush_kinds)
 	for each: Dictionary in SPRITE_SETS:
 		var path := String(each["path"])
 		if not ResourceLoader.exists(path):
 			break
-		var reach := float(each["reach"]) * (sprite_reach / 150.0) * (0.75 if OS.has_feature("mobile") else 1.0)
+		var reach := float(each["reach"]) * (sprite_reach / 600.0) * (0.5 if OS.has_feature("mobile") else 1.0)
 		var near: Vector2 = each["near"]
 		if each == SPRITE_SETS[0]:
 			near = sprite_near
@@ -219,6 +226,7 @@ func _sprites() -> void:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_kinds.append([node.multimesh])
 		_sprite_far.append(reach + FAR_REFILL + REFILL)
+		_range = maxf(_range, reach + FAR_REFILL + REFILL)
 
 
 func _multimesh(mesh: Mesh, mat: Material) -> MultiMeshInstance3D:
@@ -268,12 +276,12 @@ func _fill() -> void:
 	for levels: Array in _kinds:
 		counts.append(levels.size())
 	_dealing = true
-	_tasks.append(WorkerThreadPool.add_task(_deal.bind(rows, here, far, counts, PackedFloat32Array(lod_distances), near_reach, _sprite_far)))
+	_tasks.append(WorkerThreadPool.add_task(_deal.bind(rows, here, far, counts, PackedFloat32Array(lod_distances), near_reach, _sprite_far, view_range)))
 
 
 ## ON A WORKER: each level's MultiMesh buffer (a transform's twelve floats and
 ## the four of its custom data, a bush), for every kind.
-func _deal(rows: Array, here: Vector3, far: bool, counts: PackedInt32Array, dists: PackedFloat32Array, near_reach: float, sprite_far: PackedFloat32Array) -> void:
+func _deal(rows: Array, here: Vector3, far: bool, counts: PackedInt32Array, dists: PackedFloat32Array, near_reach: float, sprite_far: PackedFloat32Array, bush_far: float) -> void:
 	var out: Array = []
 	for kind in counts.size():
 		var per: Array = []
@@ -312,6 +320,8 @@ func _deal(rows: Array, here: Vector3, far: bool, counts: PackedInt32Array, dist
 					one[14] = 1.0 if photo >= SPRITE_MIRROR else 0.0
 					out[kind][0].append_array(one)
 				continue
+			if away > bush_far:
+				continue          # (blocks are kept as far as the sprites reach; a modelled bush's impostor is not)
 			one[13] = 0.0
 			one[14] = 0.0
 			var to_far := far and away >= dists[count - 2] * (1.0 - LOD_BAND) - FAR_REFILL - REFILL
@@ -574,13 +584,13 @@ func _frame_job(_delta: float) -> void:
 	var block := Vector2i(int(floor(here.x / side)), int(floor(here.z / side)))
 	if block != _at_square:
 		_at_square = block
-		var reach := int(ceil(view_range / side)) + 1
+		var reach := int(ceil(_range / side)) + 1
 		var wanted := {}
 		_todo.clear()
 		for dz in range(-reach, reach + 1):
 			for dx in range(-reach, reach + 1):
 				var b := block + Vector2i(dx, dz)
-				if Vector2((float(b.x) + 0.5) * side - here.x, (float(b.y) + 0.5) * side - here.z).length() > view_range + side * 1.5:
+				if Vector2((float(b.x) + 0.5) * side - here.x, (float(b.y) + 0.5) * side - here.z).length() > _range + side * 1.5:
 					continue
 				wanted[b] = true
 				if not _blocks.has(b) and not _asked.has(b):
