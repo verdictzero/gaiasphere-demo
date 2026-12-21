@@ -356,7 +356,7 @@ void fragment() {
 	vec3 albedo = ground_a * w.r + earth_a * w.g + rock_a * w.b + sand_a * w.a;
 	vec3 flat_n = ground_n * w.r + earth_n * w.g + sand_n * w.a;
 	float roughness = 0.94 * w.r + 0.9 * w.g + 0.82 * w.b + 0.88 * w.a;
-	// (How much of it is loose sand: what sparkles, blows and takes a footprint.)
+	// (How much of it is loose sand: what blows and takes a footprint.)
 	float sandy = w.a;
 	// SCREE: ground too steep for grass and not steep enough to be a wall, under
 	// the walls, is broken stone.
@@ -552,7 +552,6 @@ void fragment() {
 	// WHAT LIES ON IT AND WHAT HAS CROSSED IT (SHADERINC_ground_fx.gdshaderinc).
 	// None of it under the mere or in a stream's bed.
 	bool open_air = river <= 0.0 || (mere && world_pos.y > mere_level + 0.15);
-	vec3 sparkle = vec3(0.0);
 	if (open_air) {
 		float hard = max(max(w.b, bank_w), cw_side);
 		float puddle = puddle_at(p, geo_n.y, relief, enviro_wetness) * (1.0 - hard) * (1.0 - sandy * 0.7);
@@ -586,15 +585,11 @@ void fragment() {
 			albedo = mix(albedo, dust, blown * 0.42);
 			roughness = mix(roughness, 1.0, blown * 0.5);
 		}
-		if (loose > 0.01) {
-			vec3 eye = normalize((INV_VIEW_MATRIX * vec4(-VERTEX, 0.0)).xyz);
-			sparkle = enviro_light_color.rgb * glitter(world_pos, eye, dist) * loose * 2.5;
-		}
 	}
 
 	ALBEDO = albedo * brightness * (1.0 + caustic * 1.6);
 	// Some of it as light of its own, so the web shows on a bed that is in shade.
-	EMISSION = albedo * brightness * caustic * (enviro_ambient.rgb * 1.5 + enviro_light_color.rgb * 0.25) + sparkle;
+	EMISSION = albedo * brightness * caustic * (enviro_ambient.rgb * 1.5 + enviro_light_color.rgb * 0.25);
 	ROUGHNESS = roughness;
 	METALLIC = 0.0;
 	SPECULAR = 0.4;

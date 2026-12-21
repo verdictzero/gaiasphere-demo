@@ -18,7 +18,6 @@
 //                 the wet builds, a surface's own hollows first, and while it
 //                 rains each is ringed with the drops (`puddle_at`, `ripples`).
 //   SNOW          SHADERINC_snow.gdshaderinc.
-//   GLITTER       sand and snow sparkle as the eye moves over them (`glitter`).
 //   WIND          particulate streaming low over open ground down the wind,
 //                 thick on sand and snow, thin elsewhere (`wind_streaks`).
 //   TRAX          what walks on sand, snow or mud leaves its prints
@@ -90,18 +89,6 @@ vec2 ripples(vec2 p, float time) {
 	// One ring, widening and dying, cut off before its cell's edge.
 	float ring = sin((r - t * 0.32) * 55.0) * exp(-abs(r - t * 0.32) * 26.0) * (1.0 - t) * smoothstep(0.3, 0.2, r);
 	return r > 0.0001 ? d / r * ring : vec2(0.0);
-}
-
-// Sparkle: a few grains in a thousand catch the light, and which ones changes
-// as the eye moves. 0 or more.
-float glitter(vec3 world_pos, vec3 view_dir, float dist) {
-	if (ground_fx < 1.5 || dist > 26.0) {
-		return 0.0;
-	}
-	ivec2 c = ivec2(floor(world_pos.xz * 55.0));
-	float h = hash32(c.x, c.y, 98);
-	float facing = fract(h * 13.0 + dot(view_dir, vec3(3.1, 1.7, 2.3)) * 3.0);
-	return step(0.992, h) * smoothstep(0.75, 1.0, facing) * (1.0 - smoothstep(14.0, 26.0, dist));
 }
 
 // WIND PARTICULATE: dust, sand, snow or whatever is light enough, running low
