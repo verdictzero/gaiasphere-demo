@@ -358,8 +358,9 @@ void fragment() {
 	float roughness = 0.94 * w.r + 0.9 * w.g + 0.82 * w.b + 0.88 * w.a;
 	// (How much of it is loose sand: what blows and takes a footprint.)
 	float sandy = w.a;
-	// (How much of it is grass: what the broad lumps of `detail_at` are in.)
-	float grassy = w.r * turf_here * (1.0 - rim);
+	// (How much of it is grass or dirt: what the broad lumps of `detail_at` are
+	// in. Not the wood's fallen leaves, the rim of mud round the turf, rock or sand.)
+	float grassy = w.r * (1.0 - rim) * mix(1.0, turf_here, wood) + w.g;
 	// SCREE: ground too steep for grass and not steep enough to be a wall, under
 	// the walls, is broken stone.
 	// (From about 30 degrees: the ramps between the levels stay grass.)
@@ -542,7 +543,7 @@ void fragment() {
 	}
 	// (Its own relief here, for what fills its hollows first: water, and snow.)
 	float relief = height_of(albedo);
-	vec3 fine = detail_at(p, pdx, pdy, dist, grassy);
+	vec3 fine = detail_at(p, pdx, pdy, dist, grassy * 0.5);      // (the user: "50% current strength")
 	albedo *= fine.z;
 	world_n = normalize(world_n + vec3(fine.x, 0.0, fine.y));
 	albedo *= mix(1.0, 0.62 + macro * 0.5 + macro2 * 0.26, macro_strength);
