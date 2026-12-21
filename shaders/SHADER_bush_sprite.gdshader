@@ -1,7 +1,7 @@
-// THE WOOD'S SPRITE BUSHES (SCRIPT_understory.gd; the user: "in between bushes,
+// THE SPRITE BUSHES AND GRASSES (SCRIPT_understory.gd; the user: "in between bushes,
 // i want proximity faded ... high high res billboard sprites"): one upright
-// card a bush, turned about its foot to face the eye, wearing one of eight
-// photographs (textures/flora/bush_sprites.webp, a layer each).
+// card a bush, turned about its foot to face the eye, wearing one of a set of
+// photographs (textures/flora/bush_sprites.webp or grass_sprites.webp, a layer each).
 //
 // A card turned to the eye gives itself away close to: walk round it and it
 // swivels. So NEAR THE EYE THEY ARE NOT THERE. Each thins out through a dither
@@ -23,6 +23,9 @@ uniform float near_full = 17.0;
 uniform float far_full = 120.0;
 uniform float far_gone = 150.0;
 uniform float wind_bend = 0.1;
+// Alpha under this is not drawn (lower for a grass: its blades are thin, and
+// thinner still in the picture's smaller copies).
+uniform float cut = 0.42;
 
 #include "res://shaders/SHADERINC_wind.gdshaderinc"
 
@@ -56,7 +59,7 @@ void vertex() {
 
 void fragment() {
 	vec4 c = texture(sprites, vec3(UV, layer));
-	if (c.a < 0.42) {
+	if (c.a < cut) {
 		discard;
 	}
 	float dither = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));

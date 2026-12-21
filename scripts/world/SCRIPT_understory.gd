@@ -60,6 +60,7 @@ var _flora: Node
 var _explorer: Node3D
 var _kinds: Array = []           # each bush: its MultiMeshes, one to a level (the impostor's last); and last of all the sprites', its one
 var _bush_kinds := 0
+var _sprite_far := PackedFloat32Array()      # kind -> how far off its sprites are listed (0: not sprites)
 # THE BUSHES ARE KEPT BY THE BLOCK, eight squares a side, and NOTHING OF THEM IS
 # WORKED OUT ON THE MAIN THREAD (the user: "we need to eliminate stuttering from
 # loading stuff"; measured, tests/CHECK_hitches.gd: asking the ground about
@@ -72,10 +73,23 @@ var _bush_kinds := 0
 const BLOCK := 8
 ## One bush in a block's rows: which of the five, x, y, z, its size, its turn.
 const ROW := 6
-## (A sprite bush's row: the sprites' kind, x, y, z, its height in metres, and
-## which photograph, 0..7, with 8 added to mirror it.)
-const SPRITE_ASPECT := 1.4146
-const SPRITE_PHOTOS := 8
+## (A sprite plant's row: its set's kind, x, y, z, its height in metres, and
+## which photograph of the set, with SPRITE_MIRROR added to mirror it.)
+const SPRITE_MIRROR := 100.0
+## THE SETS OF PHOTOGRAPHS (tools/build_bush_sprites.py): the bushes of the
+## wood's floor, and the tall seeding grasses of the turf (the user: "add these
+## grasses into the mix as well (for grass areas)"). `near`: gone at the first
+## and whole from the second, metres from the eye; `tall`: least and most.
+const SPRITE_SETS := [
+	{"name": "SpriteBushes", "path": "res://textures/flora/bush_sprites.webp", "photos": 8, "aspect": 1.4146,
+		"reach": 150.0, "near": Vector2(9.0, 17.0), "tall": Vector2(1.5, 2.5), "tint": Color(0.74, 0.8, 0.7), "cut": 0.42, "bend": 0.1},
+	{"name": "SpriteGrasses", "path": "res://textures/flora/grass_sprites.webp", "photos": 4, "aspect": 1.0667,
+		"reach": 110.0, "near": Vector2(6.0, 12.0), "tall": Vector2(1.0, 1.7), "tint": Color(0.86, 0.88, 0.8), "cut": 0.3, "bend": 0.3},
+	# (FIREWEED, the user: "mix these fire weeds in as well": stands of it in the
+	# turf, where the lot of a wide patch of ground says so.)
+	{"name": "SpriteFireweed", "path": "res://textures/flora/fireweed_sprites.webp", "photos": 4, "aspect": 0.5862,
+		"reach": 130.0, "near": Vector2(6.0, 12.0), "tall": Vector2(1.4, 2.1), "tint": Color(0.84, 0.86, 0.84), "cut": 0.36, "bend": 0.22},
+]
 ## Blocks being asked about at once.
 const SITING := 3
 var _blocks := {}                # block -> its bushes (a PackedFloat32Array of ROWs)
@@ -168,30 +182,39 @@ func _ready() -> void:
 	_sprites()
 
 
-## THE SPRITE BUSHES' ONE MULTIMESH: a kind of its own after the modelled ones,
-## with the one level, listed with the far ones (every FAR_REFILL metres).
+## THE SPRITE PLANTS' MULTIMESHES, one to a set of photographs (SPRITE_SETS):
+## each a kind of its own after the modelled bushes, with the one level, listed
+## with the far ones (every FAR_REFILL metres).
 func _sprites() -> void:
-	var path := "res://textures/flora/bush_sprites.webp"
-	if not ResourceLoader.exists(path):
-		return
-	if OS.has_feature("mobile"):
-		sprite_reach *= 0.75
-	var quad := QuadMesh.new()
-	quad.size = Vector2(SPRITE_ASPECT, 1.0)
-	quad.center_offset = Vector3(0.0, 0.5, 0.0)
-	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/SHADER_bush_sprite.gdshader")
-	mat.set_shader_parameter("sprites", load(path))
-	mat.set_shader_parameter("aspect", SPRITE_ASPECT)
-	mat.set_shader_parameter("tint", Color(0.74, 0.8, 0.7))
-	mat.set_shader_parameter("near_gone", sprite_near.x)
-	mat.set_shader_parameter("near_full", sprite_near.y)
-	mat.set_shader_parameter("far_full", sprite_reach * 0.8)
-	mat.set_shader_parameter("far_gone", sprite_reach)
-	var node := _multimesh(quad, mat)
-	node.name = "Sprites"
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_kinds.append([node.multimesh])
+	_sprite_far = PackedFloat32Array()
+	_sprite_far.resize(_bush_kinds)
+	for each: Dictionary in SPRITE_SETS:
+		var path := String(each["path"])
+		if not ResourceLoader.exists(path):
+			break
+		var reach := float(each["reach"]) * (sprite_reach / 150.0) * (0.75 if OS.has_feature("mobile") else 1.0)
+		var near: Vector2 = each["near"]
+		if each == SPRITE_SETS[0]:
+			near = sprite_near
+		var quad := QuadMesh.new()
+		quad.size = Vector2(float(each["aspect"]), 1.0)
+		quad.center_offset = Vector3(0.0, 0.5, 0.0)
+		var mat := ShaderMaterial.new()
+		mat.shader = load("res://shaders/SHADER_bush_sprite.gdshader")
+		mat.set_shader_parameter("sprites", load(path))
+		mat.set_shader_parameter("aspect", float(each["aspect"]))
+		mat.set_shader_parameter("tint", each["tint"])
+		mat.set_shader_parameter("cut", float(each["cut"]))
+		mat.set_shader_parameter("wind_bend", float(each["bend"]))
+		mat.set_shader_parameter("near_gone", near.x)
+		mat.set_shader_parameter("near_full", near.y)
+		mat.set_shader_parameter("far_full", reach * 0.8)
+		mat.set_shader_parameter("far_gone", reach)
+		var node := _multimesh(quad, mat)
+		node.name = String(each["name"])
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_kinds.append([node.multimesh])
+		_sprite_far.append(reach + FAR_REFILL + REFILL)
 
 
 func _multimesh(mesh: Mesh, mat: Material) -> MultiMeshInstance3D:
@@ -241,12 +264,12 @@ func _fill() -> void:
 	for levels: Array in _kinds:
 		counts.append(levels.size())
 	_dealing = true
-	_tasks.append(WorkerThreadPool.add_task(_deal.bind(rows, here, far, counts, PackedFloat32Array(lod_distances), near_reach, sprite_reach + FAR_REFILL + REFILL)))
+	_tasks.append(WorkerThreadPool.add_task(_deal.bind(rows, here, far, counts, PackedFloat32Array(lod_distances), near_reach, _sprite_far)))
 
 
 ## ON A WORKER: each level's MultiMesh buffer (a transform's twelve floats and
 ## the four of its custom data, a bush), for every kind.
-func _deal(rows: Array, here: Vector3, far: bool, counts: PackedInt32Array, dists: PackedFloat32Array, near_reach: float, sprite_far: float) -> void:
+func _deal(rows: Array, here: Vector3, far: bool, counts: PackedInt32Array, dists: PackedFloat32Array, near_reach: float, sprite_far: PackedFloat32Array) -> void:
 	var out: Array = []
 	for kind in counts.size():
 		var per: Array = []
@@ -265,7 +288,7 @@ func _deal(rows: Array, here: Vector3, far: bool, counts: PackedInt32Array, dist
 			var count := counts[kind]
 			if count == 1:
 				# A sprite: the one level, a card of its height, told its photograph.
-				if far and away <= sprite_far:
+				if far and away <= sprite_far[kind]:
 					var tall := block[i + 4]
 					var photo := block[i + 5]
 					one[0] = tall
@@ -281,8 +304,8 @@ func _deal(rows: Array, here: Vector3, far: bool, counts: PackedInt32Array, dist
 					one[10] = tall
 					one[11] = at.z
 					one[12] = 1.0
-					one[13] = fmod(photo, float(SPRITE_PHOTOS))
-					one[14] = 1.0 if photo >= float(SPRITE_PHOTOS) else 0.0
+					one[13] = fmod(photo, SPRITE_MIRROR)
+					one[14] = 1.0 if photo >= SPRITE_MIRROR else 0.0
 					out[kind][0].append_array(one)
 				continue
 			one[13] = 0.0
@@ -341,7 +364,7 @@ func _take_dealt() -> void:
 
 
 ## ON A WORKER: the bushes of one block, asked of a field of its own.
-func _site_block(block: Vector2i, kinds: int, zones: Array, sprite_kind: int) -> void:
+func _site_block(block: Vector2i, kinds: int, zones: Array, sprite_kind: int) -> void:      # (sprite_kind: how many sets of sprites there are)
 	var rows := PackedFloat32Array()
 	if not _closing:
 		var f: IslandField = _flora.call(&"_take_field") if _flora != null else _field.clone()
@@ -349,12 +372,15 @@ func _site_block(block: Vector2i, kinds: int, zones: Array, sprite_kind: int) ->
 			for dx in BLOCK:
 				var square := Vector2i(block.x * BLOCK + dx, block.y * BLOCK + dz)
 				var got: Variant = site_of(f, square, spacing, share)
-				if sprite_kind >= 0:
+				if sprite_kind > 0:
 					for sprite: Array in sprites_of(f, square, spacing, got):
 						var spot: Vector3 = sprite[0]
-						if _in_zones(zones, spot) or (_flora != null and bool(_flora.call(&"bush_barred", f, spot.x, spot.z, 1.2))):
+						var which := int(sprite[3])
+						if which >= sprite_kind:
 							continue
-						rows.append_array([float(sprite_kind), spot.x, spot.y, spot.z, float(sprite[1]), float(sprite[2])])
+						if _in_zones(zones, spot) or (_flora != null and bool(_flora.call(&"bush_barred", f, spot.x, spot.z, 1.2 if which == 0 else 0.5))):
+							continue
+						rows.append_array([float(kinds + which), spot.x, spot.y, spot.z, float(sprite[1]), float(sprite[2])])
 				if got == null:
 					continue
 				var where: Vector3 = got[0]
@@ -442,12 +468,16 @@ static func site_of(f: IslandField, square: Vector2i, spacing_m: float, share_of
 	return [Vector3(x, float(s["height"]) - 0.08, z), float(CROWNS[kind]) * size, lot, size, BerryBushes._rand(seed_value, 0, 67) * TAU]
 
 
-## THE SPRITE BUSHES OF A SQUARE: [[where, how tall in metres, which photograph
-## (8 added to mirror it)], ...]. Between the modelled bushes all through the
-## wood, and thick wherever the ground is fallen leaves, not turf (the user:
-## "populate leaf splat field areas with these as well"): up to three a square
-## there, one in two or three squares elsewhere. `bush` is the square's own
-## modelled bush (site_of), which they keep clear of.
+## THE SPRITE PLANTS OF A SQUARE: [[where, how tall in metres, which photograph
+## (SPRITE_MIRROR added to mirror it), which of SPRITE_SETS], ...].
+##
+## BUSHES between the modelled ones all through the wood, and thick wherever
+## its ground is fallen leaves, not turf (the user: "populate leaf splat field
+## areas with these as well"): up to three a square there, one in two or three
+## squares elsewhere. GRASSES wherever the ground is turf, in the wood's
+## patches of it and in the meadows, about one a square; and FIREWEED among
+## them in stands. `bush` is the
+## square's own modelled bush (site_of), which they keep clear of.
 static func sprites_of(f: IslandField, square: Vector2i, spacing_m: float, bush: Variant) -> Array:
 	var out: Array = []
 	var seed_value := square.x * 73471 + square.y * 39119
@@ -455,25 +485,45 @@ static func sprites_of(f: IslandField, square: Vector2i, spacing_m: float, bush:
 		var x := (float(square.x) + BerryBushes._rand(seed_value, n, 71)) * spacing_m
 		var z := (float(square.y) + BerryBushes._rand(seed_value, n, 72)) * spacing_m
 		var leaves := Flora.turf(x, z) < 0.5
-		if BerryBushes._rand(seed_value, n, 73) > (0.8 if leaves else 0.14):
+		var lot := BerryBushes._rand(seed_value, n, 73)
+		# (On turf: a bush now and then, else perhaps a grass.)
+		var which := 0
+		if not leaves and lot > 0.14:
+			which = 1
+			# (FIREWEED GROWS IN STANDS: a patch of ground some twenty metres
+			# across either has it, and then thickly, or has none.)
+			var patch := Vector2i(int(floor(x / 19.0)), int(floor(z / 19.0)))
+			var stand := BerryBushes._rand(patch.x * 73471 + patch.y * 39119, 0, 77) > 0.72 \
+					and Vector2(fposmod(x, 19.0) - 9.5, fposmod(z, 19.0) - 9.5).length() < 4.0 + 5.0 * BerryBushes._rand(patch.x * 73471 + patch.y * 39119, 0, 78)
+			if stand and lot < 0.14 + 0.7:
+				which = 2
+			elif lot > 0.14 + 0.36:
+				continue
+		elif leaves and lot > 0.8:
 			continue
-		if bush != null and Vector2(x, z).distance_to(Vector2((bush[0] as Vector3).x, (bush[0] as Vector3).z)) < float(bush[1]) * 0.5 + 0.7:
+		if bush != null and Vector2(x, z).distance_to(Vector2((bush[0] as Vector3).x, (bush[0] as Vector3).z)) < float(bush[1]) * 0.5 + (0.7 if which == 0 else 0.3):
 			continue
 		var s := f.sample(x, z)
 		if not bool(s.get("on_land", false)):
 			continue
 		var surface := String(s.get("surface", ""))
-		if float(s.get("forest", 0.0)) < 0.16 or surface == "rock" or surface == "sand" \
-				or float(s.get("slope", 0.0)) > 0.5 or float(s.get("flatten", 0.0)) > 0.2 or float(s.get("flow_weight", 0.0)) > 0.15:
+		if surface == "rock" or surface == "sand" or float(s.get("slope", 0.0)) > 0.5 or float(s.get("flatten", 0.0)) > 0.2 \
+				or float(s.get("flow_weight", 0.0)) > 0.15:
 			continue
-		if Flora.rim_of(s) <= 0.5 and Flora.meadow_edge(x, z) < 2.0:
-			continue          # (not in a meadow's grass)
+		if which == 0:
+			if float(s.get("forest", 0.0)) < 0.16:
+				continue
+			if Flora.rim_of(s) <= 0.5 and Flora.meadow_edge(x, z) < 2.0:
+				continue          # (no bush in a meadow's grass)
 		if f.cave_near(x, z, 4.0) or Vector2(x, z).distance_to(SwordStone.site(f)) < SwordStone.MEADOW * 0.7:
 			continue
-		var photo := float(int(BerryBushes._rand(seed_value, n, 74) * float(SPRITE_PHOTOS)) % SPRITE_PHOTOS)
+		var kind: Dictionary = SPRITE_SETS[which]
+		var photos := int(kind["photos"])
+		var photo := float(int(BerryBushes._rand(seed_value, n, 74) * float(photos)) % photos)
 		if BerryBushes._rand(seed_value, n, 75) > 0.5:
-			photo += float(SPRITE_PHOTOS)
-		out.append([Vector3(x, float(s["height"]) - 0.06, z), lerpf(1.5, 2.5, BerryBushes._rand(seed_value, n, 76)), photo])
+			photo += SPRITE_MIRROR
+		var tall: Vector2 = kind["tall"]
+		out.append([Vector3(x, float(s["height"]) - 0.06, z), lerpf(tall.x, tall.y, BerryBushes._rand(seed_value, n, 76)), photo, which])
 	return out
 
 
@@ -560,7 +610,7 @@ func _frame_job(_delta: float) -> void:
 		if _blocks.has(b) or _asked.has(b):
 			continue
 		_asked[b] = true
-		_tasks.append(WorkerThreadPool.add_task(_site_block.bind(b, _bush_kinds, _cleared.duplicate(), _bush_kinds if _kinds.size() > _bush_kinds else -1)))
+		_tasks.append(WorkerThreadPool.add_task(_site_block.bind(b, _bush_kinds, _cleared.duplicate(), _kinds.size() - _bush_kinds)))
 	if _tasks.size() > 24:
 		var still: Array[int] = []
 		for task in _tasks:

@@ -79,6 +79,7 @@ func _process(_dt: float) -> bool:
 				["2_deeper", 11.0, at.call(shore + out_dir * 170.0 + along * 40.0, 1.7), at.call(shore + out_dir * 200.0 + along * 90.0, 2.0)],
 				["3_across", 11.0, at.call(shore + out_dir * 140.0 - along * 60.0, 1.7), at.call(shore + out_dir * 150.0 - along * 110.0, 2.0)],
 				["4_from_over_it", 11.0, at.call(shore + out_dir * 100.0, 14.0), at.call(shore + out_dir * 150.0, 0.0)],
+				["5_back_toward_the_shore", 11.0, at.call(shore + out_dir * 150.0, 1.7), at.call(shore + out_dir * 100.0 + along * 30.0, 1.5)],
 			]
 			_step = 0
 			_wait = 2
@@ -95,8 +96,9 @@ func _process(_dt: float) -> bool:
 	root.get_texture().get_image().save_png(_out.path_join("%s.png" % shot[0]))
 	var under := _scene.get_node("Understory")
 	var n := 0
-	for row: Array in [under.get("_kinds")[-1]]:
-		n = (row[0] as MultiMesh).instance_count
+	for c in under.get_children():
+		if String(c.name).begins_with("Sprite"):
+			n += (c as MultiMeshInstance3D).multimesh.instance_count
 	print("bushes: %s: %d sprites listed, %d modelled bushes exist" % [shot[0], n, (under.call(&"bushes") as Array).size()])
 	_look_at = -2
 	_step += 1

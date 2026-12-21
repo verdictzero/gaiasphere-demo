@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""THE WOOD'S SPRITE BUSHES: the eight photographs in textures/source/bush_sprites
-(1.webp .. 8.webp, each a bush cut out on nothing) made into one picture the
-engine reads as a texture array, a bush a layer (SCRIPT_understory.gd draws
+"""THE SPRITE PLANTS: the photographs in textures/source/bush_sprites,
+grass_sprites and fireweed_sprites (1.webp .., each a plant cut out on nothing) made, a set at a
+time, into one picture the engine reads as a texture array, a plant a layer (SCRIPT_understory.gd draws
 them, SHADER_bush_sprite.gdshader).
 
 Each is cut down to the bush itself (the largest piece of it: specks left by
@@ -20,10 +20,15 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "textures" / "source" / "bush_sprites"
-OUT = ROOT / "textures" / "flora" / "bush_sprites.webp"
-COUNT = 8
-WIDE, TALL = 1856, 1312
+SRC = ROOT / "textures" / "source"
+OUT = ROOT / "textures" / "flora"
+# name, how many photographs, the canvas (wide, tall), whether only the largest
+# piece is kept (a bush; a grass's seeds are pieces of their own, and all stay)
+SETS = [
+    ("bush_sprites", 8, 1856, 1312, True),
+    ("grass_sprites", 4, 1024, 960, False),
+    ("fireweed_sprites", 4, 1088, 1856, False),
+]
 
 
 def bleed(rgb: np.ndarray, alpha: np.ndarray) -> np.ndarray:
@@ -42,28 +47,39 @@ def bleed(rgb: np.ndarray, alpha: np.ndarray) -> np.ndarray:
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
-def main() -> None:
-    sheet = np.zeros((TALL * COUNT, WIDE, 4), np.uint8)
-    for i in range(COUNT):
-        a = np.asarray(Image.open(SRC / f"{i + 1}.webp").convert("RGBA")).copy()
-        n, lab, st, _ = cv2.connectedComponentsWithStats((a[..., 3] > 40).astype(np.uint8), 8)
-        big = 1 + int(np.argmax(st[1:, 4]))
-        a[..., 3][lab != big] = 0
-        x, y, w, h = (int(v) for v in st[big][:4])
-        assert w <= WIDE and h <= TALL, (i, w, h)
+def build(name: str, count: int, wide: int, tall: int, one_piece: bool) -> None:
+    sheet = np.zeros((tall * count, wide, 4), np.uint8)
+    for i in range(count):
+        a = np.asarray(Image.open(SRC / name / f"{i + 1}.webp").convert("RGBA")).copy()
+        solid = (a[..., 3] > 40).astype(np.uint8)
+        if one_piece:
+            n, lab, st, _ = cv2.connectedComponentsWithStats(solid, 8)
+            big = 1 + int(np.argmax(st[1:, 4]))
+            a[..., 3][lab != big] = 0
+            x, y, w, h = (int(v) for v in st[big][:4])
+        else:
+            ys, xs = np.nonzero(solid)
+            x, y, w, h = int(xs.min()), int(ys.min()), int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1)
+        assert w <= wide and h <= tall, (name, i, w, h)
         cut = a[y:y + h, x:x + w]
-        layer = np.zeros((TALL, WIDE, 4), np.uint8)
-        # (Its foot, the middle of its bottom row of stems, on the canvas's middle.)
+        layer = np.zeros((tall, wide, 4), np.uint8)
+        # (Its foot, the middle of its bottom rows, on the canvas's middle.)
         foot = np.nonzero(cut[h - 3:, :, 3].max(axis=0) > 127)[0]
         mid = int((foot.min() + foot.max()) / 2) if foot.size else w // 2
-        left = int(np.clip(WIDE // 2 - mid, 0, WIDE - w))
-        layer[TALL - h:, left:left + w] = cut
+        left = int(np.clip(wide // 2 - mid, 0, wide - w))
+        layer[tall - h:, left:left + w] = cut
         layer[..., :3] = bleed(layer[..., :3], layer[..., 3])
-        sheet[i * TALL:(i + 1) * TALL] = layer
-        print(f"{i + 1}: {w} x {h} px, foot at {left + mid}")
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(sheet, "RGBA").save(OUT, "WEBP", quality=92, method=4, exact=True)
-    print(OUT.name, OUT.stat().st_size // 1024, "KB,", WIDE, "x", TALL, "a layer")
+        sheet[i * tall:(i + 1) * tall] = layer
+        print(f"{name} {i + 1}: {w} x {h} px, foot at {left + mid}")
+    OUT.mkdir(parents=True, exist_ok=True)
+    out = OUT / f"{name}.webp"
+    Image.fromarray(sheet, "RGBA").save(out, "WEBP", quality=92, method=4, exact=True)
+    print(out.name, out.stat().st_size // 1024, "KB,", wide, "x", tall, "a layer")
+
+
+def main() -> None:
+    for each in SETS:
+        build(*each)
 
 
 if __name__ == "__main__":
