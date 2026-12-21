@@ -49,7 +49,6 @@ const ROW := [
 	[&"wv_network", "NET"],
 	[&"wv_environment", "ENV"],
 	[&"wv_graphics", "GFX"],
-	[&"wv_crt", "CRT"],
 	[&"wv_light", "LIGHT"],
 	[&"wv_bag", "BAG"],
 	[&"wv_craft", "CRAFT"],

@@ -1,7 +1,7 @@
 class_name CrtMenu
 extends CanvasLayer
 
-# THE CRT, AND ITS PANEL (F8). The whole picture drawn as a tube television
+# THE CRT (its panel, once F8's, is no longer opened by anything). The whole picture drawn as a tube television
 # shows it (shaders/SHADER_crt.gdshader): bowed glass, scanlines, the colour
 # bleeding sideways, a ghost, snow, a hum bar, bloom. It is drawn over the world
 # and UNDER everything else (the HUD and the menus are not behind the glass), on
@@ -122,11 +122,11 @@ func _ready() -> void:
 	_pass.material = _mat
 	under.add_child(_pass)
 	_push()
+	# NO PANEL ANY MORE (the user: "kill the f8 pane"): nothing opens it, no key,
+	# no button, no entry in the title's options. The action is left with no key
+	# on it, so what asks after it finds it and nothing fires it.
 	if not InputMap.has_action(&"wv_crt"):
 		InputMap.add_action(&"wv_crt")
-		var key := InputEventKey.new()
-		key.physical_keycode = KEY_F8
-		InputMap.action_add_event(&"wv_crt", key)
 	_view = Control.new()
 	_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -189,8 +189,8 @@ func _write(key: String, value: Variant) -> void:
 
 
 func set_open(open: bool) -> void:
-	if open == menu_open:
-		return
+	if open or open == menu_open:
+		return          # (it is never opened: see _ready)
 	if open:
 		for other_name in ["GraphicsMenu", "EnvironmentMenu", "OptionsMenu", "Inventory", "MapMenu"]:
 			var other := get_node_or_null("../" + other_name)
