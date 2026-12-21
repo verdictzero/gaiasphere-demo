@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """THE SPRITE PLANTS: the photographs in textures/source/bush_sprites,
-grass_sprites and fireweed_sprites (1.webp .., each a plant cut out on nothing) made, a set at a
+grass_sprites, fireweed_sprites and cottongrass_sprites (1.webp .., each a plant cut out on nothing) made, a set at a
 time, into one picture the engine reads as a texture array, a plant a layer (SCRIPT_understory.gd draws
 them, SHADER_bush_sprite.gdshader).
 
@@ -28,6 +28,7 @@ SETS = [
     ("bush_sprites", 8, 1856, 1312, True),
     ("grass_sprites", 4, 1024, 960, False),
     ("fireweed_sprites", 4, 1088, 1856, False),
+    ("cottongrass_sprites", 4, 1408, 1216, False),
 ]
 
 

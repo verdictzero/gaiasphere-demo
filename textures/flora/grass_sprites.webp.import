@@ -2,9 +2,19 @@
 
 importer="2d_array_texture"
 type="CompressedTexture2DArray"
+uid="uid://b5hdsmnddjsdm"
+path.s3tc="res://.godot/imported/grass_sprites.webp-8d1dac248690d353283a98f3406cb4ed.s3tc.ctexarray"
+path.etc2="res://.godot/imported/grass_sprites.webp-8d1dac248690d353283a98f3406cb4ed.etc2.ctexarray"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
 [deps]
 
 source_file="res://textures/flora/grass_sprites.webp"
+dest_files=["res://.godot/imported/grass_sprites.webp-8d1dac248690d353283a98f3406cb4ed.s3tc.ctexarray", "res://.godot/imported/grass_sprites.webp-8d1dac248690d353283a98f3406cb4ed.etc2.ctexarray"]
+
 [params]
 
 compress/mode=2

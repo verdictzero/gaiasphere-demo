@@ -89,6 +89,10 @@ const SPRITE_SETS := [
 	# turf, where the lot of a wide patch of ground says so.)
 	{"name": "SpriteFireweed", "path": "res://textures/flora/fireweed_sprites.webp", "photos": 4, "aspect": 0.5862,
 		"reach": 130.0, "near": Vector2(6.0, 12.0), "tall": Vector2(1.4, 2.1), "tint": Color(0.84, 0.86, 0.84), "cut": 0.36, "bend": 0.22},
+	# (COTTON GRASS, the user: "mix these grasses in as well": one tussock in
+	# three of the turf's grasses.)
+	{"name": "SpriteCottonGrass", "path": "res://textures/flora/cottongrass_sprites.webp", "photos": 4, "aspect": 1.1579,
+		"reach": 110.0, "near": Vector2(6.0, 12.0), "tall": Vector2(0.85, 1.35), "tint": Color(0.86, 0.88, 0.82), "cut": 0.3, "bend": 0.25},
 ]
 ## Blocks being asked about at once.
 const SITING := 3
@@ -499,6 +503,8 @@ static func sprites_of(f: IslandField, square: Vector2i, spacing_m: float, bush:
 				which = 2
 			elif lot > 0.14 + 0.36:
 				continue
+			elif BerryBushes._rand(seed_value, n, 79) < 0.34:
+				which = 3
 		elif leaves and lot > 0.8:
 			continue
 		if bush != null and Vector2(x, z).distance_to(Vector2((bush[0] as Vector3).x, (bush[0] as Vector3).z)) < float(bush[1]) * 0.5 + (0.7 if which == 0 else 0.3):
@@ -510,7 +516,9 @@ static func sprites_of(f: IslandField, square: Vector2i, spacing_m: float, bush:
 		if surface == "rock" or surface == "sand" or float(s.get("slope", 0.0)) > 0.5 or float(s.get("flatten", 0.0)) > 0.2 \
 				or float(s.get("flow_weight", 0.0)) > 0.15:
 			continue
-		if which == 0:
+		# (A bush on turf only under the trees. On fallen leaves, anywhere: the
+		# open fields of leaf litter were bare ground with nothing to shed it.)
+		if which == 0 and not leaves:
 			if float(s.get("forest", 0.0)) < 0.16:
 				continue
 			if Flora.rim_of(s) <= 0.5 and Flora.meadow_edge(x, z) < 2.0:
