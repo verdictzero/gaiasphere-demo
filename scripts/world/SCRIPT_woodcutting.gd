@@ -652,16 +652,17 @@ var _frond_quad: QuadMesh
 var _frond_flows := {}
 
 
-## FIR FRONDS: sprays of the tree's own branch (assets/fir/textures/
-## fir_branch_basecolor.png, cut out by its alpha) torn off and thrown up, each
+## FIR FRONDS: sprays of the tree's own (assets/fir/textures/
+## fir_sprig_basecolor.png, one of the photographed sprigs its leaves are made
+## of, cut out by its alpha) torn off and thrown up, each
 ## spinning as it goes, falling slowly against the air the way a leafy thing
 ## does, and shrinking away once it is down. `reach` is how far along and across
 ## the crown they start.
 func _fronds(at: Vector3, amount: int, reach: float) -> void:
 	if _frond_mat == null:
 		_frond_mat = StandardMaterial3D.new()
-		_frond_mat.albedo_texture = load("res://assets/fir/textures/fir_branch_basecolor.png")
-		_frond_mat.albedo_color = Color(1.15, 1.3, 1.05)
+		_frond_mat.albedo_texture = load("res://assets/fir/textures/fir_sprig_basecolor.png")
+		_frond_mat.albedo_color = Flora.FIR_TINT
 		_frond_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		_frond_mat.alpha_scissor_threshold = 0.5
 		_frond_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -670,7 +671,7 @@ func _fronds(at: Vector3, amount: int, reach: float) -> void:
 		_frond_mat.backlight_enabled = true
 		_frond_mat.backlight = Color(0.3, 0.42, 0.14)
 		_frond_quad = QuadMesh.new()
-		_frond_quad.size = Vector2(0.9, 0.45)      # the picture is twice as long as it is wide
+		_frond_quad.size = Vector2(0.6, 0.6)       # the picture is square, the sprig across it
 	var key := snappedf(reach, 0.5)
 	var m: ParticleProcessMaterial = _frond_flows.get(key)
 	if m == null:

@@ -1,22 +1,34 @@
 extends SceneTree
 
-# BAKES THE FIRS' FAR BILLBOARDS FROM THEIR OWN MESHES, in the engine, so the
-# billboard is the tree: the same leaves, the same colours, the same outline.
-# (The user: "we need final tier billboard LODs to look and be lit more like
-# real trees ... use 2K or higher textures for tree billboards".)
+# BAKES THE FIRS' FAR CARDS FROM THEIR OWN MESHES, in the engine, so the card is
+# the tree: the same leaves, the same colours, the same outline. (The user: "we
+# need final tier billboard LODs to look and be lit more like real trees ... use
+# 2K or higher textures for tree billboards".)
 #
-# For each fir, its nearest mesh is drawn square on from +Z, with no light at
+# For each fir (the sixteen trees, the four young ones, the four saplings:
+# DATA_firs.gd), its nearest mesh is drawn square on from +Z, with no light at
 # all, twice: once its plain colour (texture x tint x the mesh's own shade),
-# once its normals (x across the card, y up it, z at the eye). Each is drawn at
-# twice the size it is kept at; tools/pack_tree_impostors.py brings them down,
+# once its normals (x across the card, y up it, z at the eye). What is drawn is
+# the rectangle round the fir's card (DATA_firs.gd's CARDS), at twice the size
+# its picture has on the sheet; tools/pack_tree_impostors.py brings them down,
 # bleeds the colour out past the outline (so the mipmaps do not darken it) and
-# writes assets/fir/textures/impostors/<fir>_impostor_{basecolor,normal}.png:
-# ONE VIEW, 1024 x 2048 (the card's whole rectangle, whatever its shape).
+# sets them all on the one sheet, assets/fir/textures/impostors/
+# fir_cards_{basecolor,normal}.png.
 #
 #   xvfb-run -a godot --path . --script res://tools/bake_tree_impostors.gd -- --out=/some/folder
-#   python3 tools/pack_tree_impostors.py /some/folder assets/fir/textures/impostors
+#   python3 tools/pack_tree_impostors.py /some/folder assets/fir
 
-const TALL := 4096       # as drawn: twice what is kept, and as wide as the card is to its height
+const OVER := 2          # drawn this many times the size it is kept at
+## THE LEAVES AS FULL AS THE MESH IS WHERE THE CARD TAKES OVER. SHADER_foliage
+## leans on a leaf's alpha with distance (its `a = t.a * (1 + d / 40)`, to 2.6),
+## so a tree sixty metres off is a good deal fuller than the same tree at arm's
+## length; baked as at arm's length, the card was the thinner tree, and the
+## crown lost a third of its leaves at the hand-over.
+const ALPHA_LEAN := 1.0 + Flora.TREE_MESH_REACH / 40.0
+## The bark's colour on a card. Not the near trees' own (0.5, 0.45, 0.4): a
+## card takes no shadow, and its trunk stood sunlit and red-brown under a crown
+## whose real trunk is in that crown's shade, lit by the sky. Greyer, then.
+const CARD_BARK := Color(0.45, 0.47, 0.47)
 
 const COLOUR := """
 shader_type spatial;
@@ -24,13 +36,14 @@ render_mode unshaded, cull_disabled;
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float alpha_cut = 0.38;
+uniform float alpha_lean = 1.0;
 uniform bool shaded = true;
-// (Drawn by the Compatibility renderer into a see-through viewport, an unlit
-// colour comes out as the texture's own numbers: checked against the needle
-// texture's mean. Nothing is to be turned to the screen's curve here.)
+// (Drawn into a see-through viewport, an unlit colour comes out as the
+// texture's own numbers: checked against the needle texture's mean. Nothing
+// is to be turned to the screen's curve here.)
 void fragment() {
 	vec4 t = texture(albedo_tex, UV);
-	if (t.a < alpha_cut) { discard; }
+	if (t.a * alpha_lean < alpha_cut) { discard; }
 	ALBEDO = t.rgb * tint * (shaded ? COLOR.rgb : vec3(1.0));
 }
 """
@@ -40,8 +53,9 @@ shader_type spatial;
 render_mode unshaded, cull_disabled;
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic;
 uniform float alpha_cut = 0.38;
+uniform float alpha_lean = 1.0;
 void fragment() {
-	if (texture(albedo_tex, UV).a < alpha_cut) { discard; }
+	if (texture(albedo_tex, UV).a * alpha_lean < alpha_cut) { discard; }
 	vec3 n = normalize(FRONT_FACING ? NORMAL : -NORMAL);
 	ALBEDO = n * 0.5 + 0.5;
 }
@@ -51,6 +65,7 @@ var _out := "."
 var _view: SubViewport
 var _cam: Camera3D
 var _tree: MeshInstance3D
+var _firs: Array = []
 var _n := 0
 var _at := 0
 var _pass := 0
@@ -61,8 +76,8 @@ func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			_out = a.trim_prefix("--out=")
+	_firs = Flora.FIRS + Flora.YOUNG_FIRS
 	_view = SubViewport.new()
-	_view.size = Vector2i(TALL / 2, TALL)
 	_view.transparent_bg = true
 	_view.own_world_3d = true
 	_view.msaa_3d = Viewport.MSAA_DISABLED
@@ -74,7 +89,7 @@ func _initialize() -> void:
 	_view.add_child(_cam)
 	_tree = MeshInstance3D.new()
 	_view.add_child(_tree)
-	var needles: Texture2D = load("res://assets/fir/textures/fir_branch_basecolor.png")
+	var needles: Texture2D = load("res://assets/fir/textures/fir_atlas_basecolor.png")
 	var bark: Texture2D = load("res://assets/fir/textures/pine_bark_basecolor.jpg")
 	# (The tints are the ones SCRIPT_flora.gd gives the near trees.)
 	for pass_name: String in ["colour", "normal"]:
@@ -85,43 +100,51 @@ func _initialize() -> void:
 			mat.shader = shader
 			mat.set_shader_parameter("albedo_tex", bark if part == "bark" else needles)
 			if pass_name == "colour":
-				mat.set_shader_parameter("tint", Color(0.5, 0.45, 0.4) if part == "bark" else Color(0.62, 0.74, 0.62))
+				mat.set_shader_parameter("tint", CARD_BARK if part == "bark" else Flora.FIR_TINT)
 				mat.set_shader_parameter("shaded", part != "bark")
 			mat.set_shader_parameter("alpha_cut", 0.0 if part == "bark" else 0.38)
+			mat.set_shader_parameter("alpha_lean", 1.0 if part == "bark" else ALPHA_LEAN)
 			_mats[pass_name + part] = mat
 	_stage()
 
 
 func _stage() -> void:
-	var fir: String = Flora.FIRS[_at]
+	var fir: String = _firs[_at]
 	var mesh := Flora._mesh_of("res://assets/fir/%s/%s_lod0.gltf" % [fir, fir])
-	var card := Flora._mesh_of("res://assets/fir/%s/%s_lod7_billboard.gltf" % [fir, fir])
-	var box := card.get_aabb()
+	var card: Dictionary = Flora.FirData.CARDS[fir]
+	var rows: Array = card["rows"]
+	var rect: Array = card["rect"]
+	var low := float(rows[0])
+	var high := float(rows[8])
 	_tree.mesh = mesh
 	var pass_name := "colour" if _pass == 0 else "normal"
-	_tree.set_surface_override_material(0, _mats[pass_name + "bark"])
-	_tree.set_surface_override_material(1, _mats[pass_name + "needles"])
+	# (A sapling is one surface, its stem drawn with its leaves.)
+	if mesh.get_surface_count() > 1:
+		_tree.set_surface_override_material(0, _mats[pass_name + "bark"])
+		_tree.set_surface_override_material(1, _mats[pass_name + "needles"])
+	else:
+		_tree.set_surface_override_material(0, _mats[pass_name + "needles"])
 	# (The card's own rectangle, exactly: what is drawn is what it will show.)
-	_cam.size = box.size.y
+	_cam.size = high - low
 	_cam.near = 0.1
 	_cam.far = 400.0
-	_cam.position = Vector3(box.get_center().x, box.get_center().y, 200.0)
-	_view.size = Vector2i(roundi(float(TALL) * box.size.x / box.size.y), TALL)
+	_cam.position = Vector3(0.0, (low + high) * 0.5, 200.0)
+	_view.size = Vector2i(int(rect[2]) * OVER, int(rect[3]) * OVER)
 	if _pass == 0:
-		print("bake: %s card %.2f x %.2f m, drawn %d x %d" % [fir, box.size.x, box.size.y, _view.size.x, _view.size.y])
+		print("bake: %s %.2f m tall, drawn %d x %d" % [fir, high - low, _view.size.x, _view.size.y])
 
 
 func _process(_d: float) -> bool:
 	_n += 1
 	if _n % 6 != 5:
 		return false
-	var fir: String = Flora.FIRS[_at]
+	var fir: String = _firs[_at]
 	_view.get_texture().get_image().save_png(_out.path_join("%s_%s.png" % [fir, "colour" if _pass == 0 else "normal"]))
 	_pass += 1
 	if _pass > 1:
 		_pass = 0
 		_at += 1
-		if _at >= Flora.FIRS.size():
+		if _at >= _firs.size():
 			quit(0)
 			return true
 	_stage()

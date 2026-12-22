@@ -68,7 +68,7 @@
    }
   },
   {
-   "name": "fir_foliage",
+   "name": "fir_needles",
    "pbrMetallicRoughness": {
     "baseColorTexture": {
      "index": 3
@@ -77,8 +77,8 @@
     "roughnessFactor": 0.62,
     "baseColorFactor": [
      0.84,
-     0.96,
-     0.86,
+     0.82,
+     0.66,
      1.0
     ]
    },
@@ -130,80 +130,80 @@
    "uri": "../textures/pine_bark_orm.jpg"
   },
   {
-   "uri": "../textures/fir_branch_basecolor.png"
+   "uri": "../textures/fir_atlas_basecolor.png"
   }
  ],
  "buffers": [
   {
    "uri": "fir_giant_b_lod1.bin",
-   "byteLength": 181900
+   "byteLength": 168596
   }
  ],
  "bufferViews": [
   {
    "buffer": 0,
    "byteOffset": 0,
-   "byteLength": 17496,
+   "byteLength": 2016,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 17496,
-   "byteLength": 17496,
+   "byteOffset": 2016,
+   "byteLength": 2016,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 34992,
-   "byteLength": 11664,
+   "byteOffset": 4032,
+   "byteLength": 1344,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 46656,
-   "byteLength": 11664,
+   "byteOffset": 5376,
+   "byteLength": 1344,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 58320,
-   "byteLength": 7020,
+   "byteOffset": 6720,
+   "byteLength": 1008,
    "target": 34963
   },
   {
    "buffer": 0,
-   "byteOffset": 65340,
-   "byteLength": 29760,
+   "byteOffset": 7728,
+   "byteLength": 40116,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 95100,
-   "byteLength": 29760,
+   "byteOffset": 47844,
+   "byteLength": 40116,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 124860,
-   "byteLength": 19840,
+   "byteOffset": 87960,
+   "byteLength": 26744,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 144700,
-   "byteLength": 19840,
+   "byteOffset": 114704,
+   "byteLength": 26744,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 164540,
-   "byteLength": 9920,
+   "byteOffset": 141448,
+   "byteLength": 13372,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 174460,
-   "byteLength": 7440,
+   "byteOffset": 154820,
+   "byteLength": 13776,
    "target": 34963
   }
  ],
@@ -211,88 +211,88 @@
   {
    "bufferView": 0,
    "componentType": 5126,
-   "count": 1458,
+   "count": 168,
    "type": "VEC3",
    "min": [
-    -4.6547722816467285,
-    -0.007391452323645353,
-    -4.608166217803955
+    -1.4434936046600342,
+    -0.602192223072052,
+    -1.2508436441421509
    ],
    "max": [
-    4.203587532043457,
-    44.000091552734375,
-    4.222682952880859
+    1.0759979486465454,
+    44.000083923339844,
+    1.04902184009552
    ]
   },
   {
    "bufferView": 1,
    "componentType": 5126,
-   "count": 1458,
+   "count": 168,
    "type": "VEC3"
   },
   {
    "bufferView": 2,
    "componentType": 5126,
-   "count": 1458,
+   "count": 168,
    "type": "VEC2"
   },
   {
    "bufferView": 3,
    "componentType": 5126,
-   "count": 1458,
+   "count": 168,
    "type": "VEC2"
   },
   {
    "bufferView": 4,
    "componentType": 5123,
-   "count": 3510,
+   "count": 504,
    "type": "SCALAR"
   },
   {
    "bufferView": 5,
    "componentType": 5126,
-   "count": 2480,
+   "count": 3343,
    "type": "VEC3",
    "min": [
-    -7.606794834136963,
-    16.530086517333984,
-    -7.334523677825928
+    -6.080519199371338,
+    17.60326385498047,
+    -6.154280662536621
    ],
    "max": [
-    6.997777462005615,
-    44.5880012512207,
-    6.502748012542725
+    5.59659481048584,
+    44.35771560668945,
+    5.664334297180176
    ]
   },
   {
    "bufferView": 6,
    "componentType": 5126,
-   "count": 2480,
+   "count": 3343,
    "type": "VEC3"
   },
   {
    "bufferView": 7,
    "componentType": 5126,
-   "count": 2480,
+   "count": 3343,
    "type": "VEC2"
   },
   {
    "bufferView": 8,
    "componentType": 5126,
-   "count": 2480,
+   "count": 3343,
    "type": "VEC2"
   },
   {
    "bufferView": 9,
    "componentType": 5121,
-   "count": 2480,
+   "count": 3343,
    "type": "VEC4",
    "normalized": true
   },
   {
    "bufferView": 10,
    "componentType": 5123,
-   "count": 3720,
+   "count": 6888,
    "type": "SCALAR"
   }
  ]

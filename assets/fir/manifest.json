@@ -1,306 +1,1688 @@
-[
- {
-  "name": "fir_small_a",
-  "height": 11.0,
-  "lods": [
-   {
-    "file": "fir_small_a/fir_small_a_lod0.gltf",
-    "triangles": 3212,
-    "vertices": 4138
-   },
-   {
-    "file": "fir_small_a/fir_small_a_lod1.gltf",
-    "triangles": 832,
-    "vertices": 1406
-   },
-   {
-    "file": "fir_small_a/fir_small_a_lod2.gltf",
-    "triangles": 860,
-    "vertices": 1210
-   },
-   {
-    "file": "fir_small_a/fir_small_a_lod3.gltf",
-    "triangles": 326,
-    "vertices": 574
-   },
-   {
-    "file": "fir_small_a/fir_small_a_lod4.gltf",
-    "triangles": 402,
-    "vertices": 768
-   },
-   {
-    "file": "fir_small_a/fir_small_a_lod5.gltf",
-    "triangles": 252,
-    "vertices": 487
+{
+ "card_sheet": [
+  4096,
+  3520
+ ],
+ "firs": [
+  {
+   "name": "fir_sapling_a",
+   "cls": "sapling",
+   "height": 1.2,
+   "trunk": 0.012,
+   "limbs": 10,
+   "lods": [
+    {
+     "file": "fir_sapling_a/fir_sapling_a_lod0.gltf",
+     "triangles": 54,
+     "vertices": 72,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_sapling_a/fir_sapling_a_lod1.gltf",
+     "triangles": 18,
+     "vertices": 32,
+     "surfaces": 1
+    }
+   ],
+   "radius": 0.44899354296264454,
+   "top": 1.3233558456242966,
+   "card": {
+    "y0": -0.1441,
+    "y1": 1.3714,
+    "half": 0.5069,
+    "rows": [
+     [
+      -0.1441,
+      0.1014
+     ],
+     [
+      0.0453,
+      0.1014
+     ],
+     [
+      0.1401,
+      0.4833
+     ],
+     [
+      0.3295,
+      0.5069
+     ],
+     [
+      1.3714,
+      0.1926
+     ]
+    ],
+    "px": [
+     96,
+     144
+    ],
+    "share": 0.657,
+    "rect": [
+     1416,
+     2956,
+     96,
+     144
+    ]
    }
-  ],
-  "radius": 4.381622176040457,
-  "top": 11.575691353100547
- },
- {
-  "name": "fir_small_b",
-  "height": 14.0,
-  "lods": [
-   {
-    "file": "fir_small_b/fir_small_b_lod0.gltf",
-    "triangles": 3842,
-    "vertices": 4986
-   },
-   {
-    "file": "fir_small_b/fir_small_b_lod1.gltf",
-    "triangles": 1110,
-    "vertices": 1866
-   },
-   {
-    "file": "fir_small_b/fir_small_b_lod2.gltf",
-    "triangles": 978,
-    "vertices": 1394
-   },
-   {
-    "file": "fir_small_b/fir_small_b_lod3.gltf",
-    "triangles": 362,
-    "vertices": 646
-   },
-   {
-    "file": "fir_small_b/fir_small_b_lod4.gltf",
-    "triangles": 454,
-    "vertices": 872
-   },
-   {
-    "file": "fir_small_b/fir_small_b_lod5.gltf",
-    "triangles": 284,
-    "vertices": 551
+  },
+  {
+   "name": "fir_sapling_b",
+   "cls": "sapling",
+   "height": 1.8,
+   "trunk": 0.018,
+   "limbs": 19,
+   "lods": [
+    {
+     "file": "fir_sapling_b/fir_sapling_b_lod0.gltf",
+     "triangles": 72,
+     "vertices": 108,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_sapling_b/fir_sapling_b_lod1.gltf",
+     "triangles": 28,
+     "vertices": 52,
+     "surfaces": 1
+    }
+   ],
+   "radius": 0.6761579301795317,
+   "top": 1.9500783242969981,
+   "card": {
+    "y0": -0.2161,
+    "y1": 2.0221,
+    "half": 0.7631,
+    "rows": [
+     [
+      -0.2161,
+      0.2035
+     ],
+     [
+      0.2036,
+      0.7631
+     ],
+     [
+      0.7631,
+      0.7479
+     ],
+     [
+      1.4625,
+      0.3714
+     ],
+     [
+      2.0221,
+      0.2849
+     ]
+    ],
+    "px": [
+     144,
+     212
+    ],
+    "share": 0.703,
+    "rect": [
+     3904,
+     2840,
+     144,
+     212
+    ]
    }
-  ],
-  "radius": 4.928179120696257,
-  "top": 14.401680470025617
- },
- {
-  "name": "fir_medium_a",
-  "height": 20.0,
-  "lods": [
-   {
-    "file": "fir_medium_a/fir_medium_a_lod0.gltf",
-    "triangles": 5170,
-    "vertices": 6772
-   },
-   {
-    "file": "fir_medium_a/fir_medium_a_lod1.gltf",
-    "triangles": 1764,
-    "vertices": 2906
-   },
-   {
-    "file": "fir_medium_a/fir_medium_a_lod2.gltf",
-    "triangles": 1164,
-    "vertices": 1718
-   },
-   {
-    "file": "fir_medium_a/fir_medium_a_lod3.gltf",
-    "triangles": 414,
-    "vertices": 750
-   },
-   {
-    "file": "fir_medium_a/fir_medium_a_lod4.gltf",
-    "triangles": 502,
-    "vertices": 968
-   },
-   {
-    "file": "fir_medium_a/fir_medium_a_lod5.gltf",
-    "triangles": 312,
-    "vertices": 607
+  },
+  {
+   "name": "fir_sapling_c",
+   "cls": "sapling",
+   "height": 2.5,
+   "trunk": 0.024,
+   "limbs": 12,
+   "lods": [
+    {
+     "file": "fir_sapling_c/fir_sapling_c_lod0.gltf",
+     "triangles": 58,
+     "vertices": 80,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_sapling_c/fir_sapling_c_lod1.gltf",
+     "triangles": 20,
+     "vertices": 36,
+     "surfaces": 1
+    }
+   ],
+   "radius": 0.7230385018676925,
+   "top": 2.6783841863651565,
+   "card": {
+    "y0": -0.3019,
+    "y1": 2.7784,
+    "half": 0.8395,
+    "rows": [
+     [
+      -0.3019,
+      0.1511
+     ],
+     [
+      0.2757,
+      0.1511
+     ],
+     [
+      0.4682,
+      0.8395
+     ],
+     [
+      1.4308,
+      0.7723
+     ],
+     [
+      2.7784,
+      0.291
+     ]
+    ],
+    "px": [
+     160,
+     292
+    ],
+    "share": 0.648,
+    "rect": [
+     3904,
+     2524,
+     160,
+     292
+    ]
    }
-  ],
-  "radius": 5.600156655052791,
-  "top": 20.480099989585504
- },
- {
-  "name": "fir_medium_b",
-  "height": 23.0,
-  "lods": [
-   {
-    "file": "fir_medium_b/fir_medium_b_lod0.gltf",
-    "triangles": 4900,
-    "vertices": 6418
-   },
-   {
-    "file": "fir_medium_b/fir_medium_b_lod1.gltf",
-    "triangles": 1628,
-    "vertices": 2694
-   },
-   {
-    "file": "fir_medium_b/fir_medium_b_lod2.gltf",
-    "triangles": 1144,
-    "vertices": 1678
-   },
-   {
-    "file": "fir_medium_b/fir_medium_b_lod3.gltf",
-    "triangles": 400,
-    "vertices": 722
-   },
-   {
-    "file": "fir_medium_b/fir_medium_b_lod4.gltf",
-    "triangles": 502,
-    "vertices": 968
-   },
-   {
-    "file": "fir_medium_b/fir_medium_b_lod5.gltf",
-    "triangles": 312,
-    "vertices": 607
+  },
+  {
+   "name": "fir_sapling_d",
+   "cls": "sapling",
+   "height": 3.2,
+   "trunk": 0.034,
+   "limbs": 33,
+   "lods": [
+    {
+     "file": "fir_sapling_d/fir_sapling_d_lod0.gltf",
+     "triangles": 126,
+     "vertices": 208,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_sapling_d/fir_sapling_d_lod1.gltf",
+     "triangles": 44,
+     "vertices": 80,
+     "surfaces": 1
+    }
+   ],
+   "radius": 1.1257868777124043,
+   "top": 3.4018186685363956,
+   "card": {
+    "y0": -0.3843,
+    "y1": 3.5298,
+    "half": 1.207,
+    "rows": [
+     [
+      -0.3843,
+      0.2334
+     ],
+     [
+      -0.1396,
+      0.1529
+     ],
+     [
+      0.105,
+      1.1426
+     ],
+     [
+      0.5943,
+      1.207
+     ],
+     [
+      3.5298,
+      0.3782
+     ]
+    ],
+    "px": [
+     228,
+     368
+    ],
+    "share": 0.658,
+    "rect": [
+     320,
+     2744,
+     228,
+     368
+    ]
    }
-  ],
-  "radius": 5.368184617949293,
-  "top": 23.514849881033296
- },
- {
-  "name": "fir_tall_a",
-  "height": 30.0,
-  "lods": [
-   {
-    "file": "fir_tall_a/fir_tall_a_lod0.gltf",
-    "triangles": 6404,
-    "vertices": 8558
-   },
-   {
-    "file": "fir_tall_a/fir_tall_a_lod1.gltf",
-    "triangles": 2482,
-    "vertices": 4070
-   },
-   {
-    "file": "fir_tall_a/fir_tall_a_lod2.gltf",
-    "triangles": 1404,
-    "vertices": 2142
-   },
-   {
-    "file": "fir_tall_a/fir_tall_a_lod3.gltf",
-    "triangles": 536,
-    "vertices": 994
-   },
-   {
-    "file": "fir_tall_a/fir_tall_a_lod4.gltf",
-    "triangles": 558,
-    "vertices": 1080
-   },
-   {
-    "file": "fir_tall_a/fir_tall_a_lod5.gltf",
-    "triangles": 344,
-    "vertices": 671
+  },
+  {
+   "name": "fir_young_a",
+   "cls": "young",
+   "height": 4.5,
+   "trunk": 0.05,
+   "limbs": 49,
+   "lods": [
+    {
+     "file": "fir_young_a/fir_young_a_lod0.gltf",
+     "triangles": 656,
+     "vertices": 1082,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_young_a/fir_young_a_lod1.gltf",
+     "triangles": 318,
+     "vertices": 415,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_young_a/fir_young_a_lod2.gltf",
+     "triangles": 98,
+     "vertices": 179,
+     "surfaces": 1
+    }
+   ],
+   "radius": 1.983956023473699,
+   "top": 4.7336870451735065,
+   "card": {
+    "y0": -0.5401,
+    "y1": 4.9137,
+    "half": 1.93,
+    "rows": [
+     [
+      -0.5401,
+      0.9392
+     ],
+     [
+      0.1416,
+      1.93
+     ],
+     [
+      1.1642,
+      1.6083
+     ],
+     [
+      1.5051,
+      1.93
+     ],
+     [
+      4.9137,
+      0.5919
+     ]
+    ],
+    "px": [
+     320,
+     452
+    ],
+    "share": 0.73,
+    "rect": [
+     1072,
+     2956,
+     320,
+     452
+    ]
    }
-  ],
-  "radius": 6.359166163080213,
-  "top": 30.588
- },
- {
-  "name": "fir_tall_b",
-  "height": 33.0,
-  "lods": [
-   {
-    "file": "fir_tall_b/fir_tall_b_lod0.gltf",
-    "triangles": 5924,
-    "vertices": 7864
-   },
-   {
-    "file": "fir_tall_b/fir_tall_b_lod1.gltf",
-    "triangles": 2238,
-    "vertices": 3670
-   },
-   {
-    "file": "fir_tall_b/fir_tall_b_lod2.gltf",
-    "triangles": 1300,
-    "vertices": 1970
-   },
-   {
-    "file": "fir_tall_b/fir_tall_b_lod3.gltf",
-    "triangles": 496,
-    "vertices": 914
-   },
-   {
-    "file": "fir_tall_b/fir_tall_b_lod4.gltf",
-    "triangles": 522,
-    "vertices": 1008
-   },
-   {
-    "file": "fir_tall_b/fir_tall_b_lod5.gltf",
-    "triangles": 324,
-    "vertices": 631
+  },
+  {
+   "name": "fir_young_b",
+   "cls": "young",
+   "height": 5.6,
+   "trunk": 0.06,
+   "limbs": 51,
+   "lods": [
+    {
+     "file": "fir_young_b/fir_young_b_lod0.gltf",
+     "triangles": 630,
+     "vertices": 1026,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_young_b/fir_young_b_lod1.gltf",
+     "triangles": 328,
+     "vertices": 400,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_young_b/fir_young_b_lod2.gltf",
+     "triangles": 100,
+     "vertices": 183,
+     "surfaces": 1
+    }
+   ],
+   "radius": 1.6354622573591735,
+   "top": 5.866981003438738,
+   "card": {
+    "y0": -0.6283,
+    "y1": 6.047,
+    "half": 1.8394,
+    "rows": [
+     [
+      -0.6283,
+      0.2839
+     ],
+     [
+      -0.2111,
+      0.2716
+     ],
+     [
+      0.2061,
+      1.7036
+     ],
+     [
+      1.4578,
+      1.8394
+     ],
+     [
+      6.047,
+      0.7407
+     ]
+    ],
+    "px": [
+     284,
+     512
+    ],
+    "share": 0.706,
+    "rect": [
+     12,
+     2744,
+     284,
+     512
+    ]
    }
-  ],
-  "radius": 6.414307228910415,
-  "top": 33.588
- },
- {
-  "name": "fir_giant_a",
-  "height": 40.0,
-  "lods": [
-   {
-    "file": "fir_giant_a/fir_giant_a_lod0.gltf",
-    "triangles": 6796,
-    "vertices": 9188
-   },
-   {
-    "file": "fir_giant_a/fir_giant_a_lod1.gltf",
-    "triangles": 2756,
-    "vertices": 4526
-   },
-   {
-    "file": "fir_giant_a/fir_giant_a_lod2.gltf",
-    "triangles": 1480,
-    "vertices": 2282
-   },
-   {
-    "file": "fir_giant_a/fir_giant_a_lod3.gltf",
-    "triangles": 586,
-    "vertices": 1094
-   },
-   {
-    "file": "fir_giant_a/fir_giant_a_lod4.gltf",
-    "triangles": 566,
-    "vertices": 1096
-   },
-   {
-    "file": "fir_giant_a/fir_giant_a_lod5.gltf",
-    "triangles": 352,
-    "vertices": 687
+  },
+  {
+   "name": "fir_young_c",
+   "cls": "young",
+   "height": 6.6,
+   "trunk": 0.075,
+   "limbs": 30,
+   "lods": [
+    {
+     "file": "fir_young_c/fir_young_c_lod0.gltf",
+     "triangles": 594,
+     "vertices": 986,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_young_c/fir_young_c_lod1.gltf",
+     "triangles": 244,
+     "vertices": 332,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_young_c/fir_young_c_lod2.gltf",
+     "triangles": 66,
+     "vertices": 115,
+     "surfaces": 1
+    }
+   ],
+   "radius": 2.337262353658446,
+   "top": 6.923412760118016,
+   "card": {
+    "y0": -0.7128,
+    "y1": 7.1034,
+    "half": 2.4636,
+    "rows": [
+     [
+      -0.7128,
+      0.3121
+     ],
+     [
+      0.2643,
+      0.2956
+     ],
+     [
+      0.7528,
+      2.3979
+     ],
+     [
+      3.6838,
+      2.4636
+     ],
+     [
+      7.1034,
+      0.7391
+     ]
+    ],
+    "px": [
+     356,
+     568
+    ],
+    "share": 0.704,
+    "rect": [
+     3040,
+     2700,
+     356,
+     568
+    ]
    }
-  ],
-  "radius": 7.531530646239275,
-  "top": 40.588
- },
- {
-  "name": "fir_giant_b",
-  "height": 44.0,
-  "lods": [
-   {
-    "file": "fir_giant_b/fir_giant_b_lod0.gltf",
-    "triangles": 6122,
-    "vertices": 8188
-   },
-   {
-    "file": "fir_giant_b/fir_giant_b_lod1.gltf",
-    "triangles": 2410,
-    "vertices": 3938
-   },
-   {
-    "file": "fir_giant_b/fir_giant_b_lod2.gltf",
-    "triangles": 1318,
-    "vertices": 2018
-   },
-   {
-    "file": "fir_giant_b/fir_giant_b_lod3.gltf",
-    "triangles": 530,
-    "vertices": 982
-   },
-   {
-    "file": "fir_giant_b/fir_giant_b_lod4.gltf",
-    "triangles": 510,
-    "vertices": 984
-   },
-   {
-    "file": "fir_giant_b/fir_giant_b_lod5.gltf",
-    "triangles": 320,
-    "vertices": 623
+  },
+  {
+   "name": "fir_young_d",
+   "cls": "young",
+   "height": 8.0,
+   "trunk": 0.095,
+   "limbs": 66,
+   "lods": [
+    {
+     "file": "fir_young_d/fir_young_d_lod0.gltf",
+     "triangles": 1482,
+     "vertices": 2598,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_young_d/fir_young_d_lod1.gltf",
+     "triangles": 538,
+     "vertices": 743,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_young_d/fir_young_d_lod2.gltf",
+     "triangles": 124,
+     "vertices": 231,
+     "surfaces": 1
+    }
+   ],
+   "radius": 3.159057089452695,
+   "top": 8.35606573006944,
+   "card": {
+    "y0": -0.8094,
+    "y1": 8.5361,
+    "half": 3.3367,
+    "rows": [
+     [
+      -0.8094,
+      1.4429
+     ],
+     [
+      -0.2253,
+      3.269
+     ],
+     [
+      0.9429,
+      3.3367
+     ],
+     [
+      4.4474,
+      2.5251
+     ],
+     [
+      8.5361,
+      0.5636
+     ]
+    ],
+    "px": [
+     452,
+     632
+    ],
+    "share": 0.7,
+    "rect": [
+     2204,
+     2684,
+     452,
+     632
+    ]
    }
-  ],
-  "radius": 6.9950342735282875,
-  "top": 44.588
- }
-]
+  },
+  {
+   "name": "fir_small_a",
+   "cls": "small",
+   "height": 11.0,
+   "trunk": 0.13,
+   "limbs": 99,
+   "lods": [
+    {
+     "file": "fir_small_a/fir_small_a_lod0.gltf",
+     "triangles": 2440,
+     "vertices": 4104,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_small_a/fir_small_a_lod1.gltf",
+     "triangles": 891,
+     "vertices": 1281,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_small_a/fir_small_a_lod2.gltf",
+     "triangles": 553,
+     "vertices": 912,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_small_a/fir_small_a_lod3.gltf",
+     "triangles": 188,
+     "vertices": 346,
+     "surfaces": 1
+    }
+   ],
+   "radius": 3.4804145944239515,
+   "top": 11.229098938238607,
+   "card": {
+    "y0": -0.7804,
+    "y1": 11.4091,
+    "half": 3.6838,
+    "rows": [
+     [
+      -0.7804,
+      0.1493
+     ],
+     [
+      -0.0186,
+      2.8376
+     ],
+     [
+      3.0288,
+      3.6838
+     ],
+     [
+      8.3617,
+      2.1406
+     ],
+     [
+      11.4091,
+      0.6721
+     ]
+    ],
+    "px": [
+     448,
+     740
+    ],
+    "share": 0.688,
+    "rect": [
+     3432,
+     2524,
+     448,
+     740
+    ]
+   }
+  },
+  {
+   "name": "fir_small_b",
+   "cls": "small",
+   "height": 14.0,
+   "trunk": 0.17,
+   "limbs": 115,
+   "lods": [
+    {
+     "file": "fir_small_b/fir_small_b_lod0.gltf",
+     "triangles": 2888,
+     "vertices": 4793,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_small_b/fir_small_b_lod1.gltf",
+     "triangles": 1043,
+     "vertices": 1504,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_small_b/fir_small_b_lod2.gltf",
+     "triangles": 636,
+     "vertices": 1056,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_small_b/fir_small_b_lod3.gltf",
+     "triangles": 212,
+     "vertices": 394,
+     "surfaces": 1
+    }
+   ],
+   "radius": 3.931014195002757,
+   "top": 14.24968403366388,
+   "card": {
+    "y0": -0.7805,
+    "y1": 14.4297,
+    "half": 4.1653,
+    "rows": [
+     [
+      -0.7805,
+      0.3355
+     ],
+     [
+      2.0714,
+      4.0535
+     ],
+     [
+      3.9727,
+      4.1653
+     ],
+     [
+      10.6271,
+      2.488
+     ],
+     [
+      14.4297,
+      0.5871
+     ]
+    ],
+    "px": [
+     464,
+     848
+    ],
+    "share": 0.664,
+    "rect": [
+     1716,
+     2092,
+     464,
+     848
+    ]
+   }
+  },
+  {
+   "name": "fir_small_c",
+   "cls": "small",
+   "height": 12.5,
+   "trunk": 0.14,
+   "limbs": 107,
+   "lods": [
+    {
+     "file": "fir_small_c/fir_small_c_lod0.gltf",
+     "triangles": 2004,
+     "vertices": 3266,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_small_c/fir_small_c_lod1.gltf",
+     "triangles": 737,
+     "vertices": 1158,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_small_c/fir_small_c_lod2.gltf",
+     "triangles": 567,
+     "vertices": 990,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_small_c/fir_small_c_lod3.gltf",
+     "triangles": 200,
+     "vertices": 370,
+     "surfaces": 1
+    }
+   ],
+   "radius": 2.83888715038482,
+   "top": 12.735929235506468,
+   "card": {
+    "y0": -0.7805,
+    "y1": 12.9159,
+    "half": 2.9021,
+    "rows": [
+     [
+      -0.7805,
+      0.2549
+     ],
+     [
+      1.7876,
+      2.7845
+     ],
+     [
+      3.4996,
+      2.9021
+     ],
+     [
+      9.4918,
+      2.157
+     ],
+     [
+      12.9159,
+      0.8236
+     ]
+    ],
+    "px": [
+     336,
+     792
+    ],
+    "share": 0.73,
+    "rect": [
+     2680,
+     2700,
+     336,
+     792
+    ]
+   }
+  },
+  {
+   "name": "fir_small_d",
+   "cls": "small",
+   "height": 15.0,
+   "trunk": 0.21,
+   "limbs": 133,
+   "lods": [
+    {
+     "file": "fir_small_d/fir_small_d_lod0.gltf",
+     "triangles": 4598,
+     "vertices": 7919,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_small_d/fir_small_d_lod1.gltf",
+     "triangles": 1301,
+     "vertices": 1864,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_small_d/fir_small_d_lod2.gltf",
+     "triangles": 750,
+     "vertices": 1248,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_small_d/fir_small_d_lod3.gltf",
+     "triangles": 242,
+     "vertices": 454,
+     "surfaces": 1
+    }
+   ],
+   "radius": 5.4298391304565845,
+   "top": 15.258447528523682,
+   "card": {
+    "y0": -1.4966,
+    "y1": 15.4384,
+    "half": 5.6839,
+    "rows": [
+     [
+      -1.4966,
+      4.5776
+     ],
+     [
+      0.6203,
+      5.6839
+     ],
+     [
+      3.7956,
+      5.0735
+     ],
+     [
+      10.1462,
+      3.2043
+     ],
+     [
+      15.4384,
+      0.5722
+     ]
+    ],
+    "px": [
+     616,
+     920
+    ],
+    "share": 0.667,
+    "rect": [
+     3432,
+     1580,
+     616,
+     920
+    ]
+   }
+  },
+  {
+   "name": "fir_medium_a",
+   "cls": "medium",
+   "height": 20.0,
+   "trunk": 0.26,
+   "limbs": 204,
+   "lods": [
+    {
+     "file": "fir_medium_a/fir_medium_a_lod0.gltf",
+     "triangles": 4330,
+     "vertices": 7137,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_medium_a/fir_medium_a_lod1.gltf",
+     "triangles": 1967,
+     "vertices": 2858,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_medium_a/fir_medium_a_lod2.gltf",
+     "triangles": 1140,
+     "vertices": 1922,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_medium_a/fir_medium_a_lod3.gltf",
+     "triangles": 354,
+     "vertices": 678,
+     "surfaces": 1
+    }
+   ],
+   "radius": 4.674418610809888,
+   "top": 20.298429500329085,
+   "card": {
+    "y0": -0.7809,
+    "y1": 20.4784,
+    "half": 4.789,
+    "rows": [
+     [
+      -0.7809,
+      0.4854
+     ],
+     [
+      4.534,
+      4.7243
+     ],
+     [
+      8.5201,
+      4.789
+     ],
+     [
+      17.821,
+      1.9415
+     ],
+     [
+      20.4784,
+      0.5177
+     ]
+    ],
+    "px": [
+     472,
+     1044
+    ],
+    "share": 0.662,
+    "rect": [
+     576,
+     1964,
+     472,
+     1044
+    ]
+   }
+  },
+  {
+   "name": "fir_medium_b",
+   "cls": "medium",
+   "height": 23.0,
+   "trunk": 0.3,
+   "limbs": 194,
+   "lods": [
+    {
+     "file": "fir_medium_b/fir_medium_b_lod0.gltf",
+     "triangles": 2892,
+     "vertices": 4480,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_medium_b/fir_medium_b_lod1.gltf",
+     "triangles": 1887,
+     "vertices": 2729,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_medium_b/fir_medium_b_lod2.gltf",
+     "triangles": 1087,
+     "vertices": 1822,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_medium_b/fir_medium_b_lod3.gltf",
+     "triangles": 340,
+     "vertices": 650,
+     "surfaces": 1
+    }
+   ],
+   "radius": 4.730606951435308,
+   "top": 23.32002998557427,
+   "card": {
+    "y0": -0.7805,
+    "y1": 23.5,
+    "half": 4.7151,
+    "rows": [
+     [
+      -0.7805,
+      0.669
+     ],
+     [
+      3.7721,
+      0.7646
+     ],
+     [
+      5.2897,
+      4.6514
+     ],
+     [
+      11.3598,
+      4.7151
+     ],
+     [
+      23.5,
+      0.9558
+     ]
+    ],
+    "px": [
+     440,
+     1136
+    ],
+    "share": 0.613,
+    "rect": [
+     1252,
+     1796,
+     440,
+     1136
+    ]
+   }
+  },
+  {
+   "name": "fir_medium_c",
+   "cls": "medium",
+   "height": 19.0,
+   "trunk": 0.27,
+   "limbs": 175,
+   "lods": [
+    {
+     "file": "fir_medium_c/fir_medium_c_lod0.gltf",
+     "triangles": 2748,
+     "vertices": 4373,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_medium_c/fir_medium_c_lod1.gltf",
+     "triangles": 1318,
+     "vertices": 1941,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_medium_c/fir_medium_c_lod2.gltf",
+     "triangles": 848,
+     "vertices": 1420,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_medium_c/fir_medium_c_lod3.gltf",
+     "triangles": 308,
+     "vertices": 586,
+     "surfaces": 1
+    }
+   ],
+   "radius": 6.153174896642344,
+   "top": 19.29087309661317,
+   "card": {
+    "y0": -0.7967,
+    "y1": 19.4709,
+    "half": 5.3898,
+    "rows": [
+     [
+      -0.7967,
+      0.5788
+     ],
+     [
+      1.7367,
+      1.0852
+     ],
+     [
+      4.2702,
+      5.1727
+     ],
+     [
+      10.6038,
+      5.3898
+     ],
+     [
+      19.4709,
+      2.1342
+     ]
+    ],
+    "px": [
+     540,
+     1012
+    ],
+    "share": 0.703,
+    "rect": [
+     12,
+     1708,
+     540,
+     1012
+    ]
+   }
+  },
+  {
+   "name": "fir_medium_d",
+   "cls": "medium",
+   "height": 24.5,
+   "trunk": 0.32,
+   "limbs": 231,
+   "lods": [
+    {
+     "file": "fir_medium_d/fir_medium_d_lod0.gltf",
+     "triangles": 3560,
+     "vertices": 5522,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_medium_d/fir_medium_d_lod1.gltf",
+     "triangles": 2287,
+     "vertices": 3321,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_medium_d/fir_medium_d_lod2.gltf",
+     "triangles": 1319,
+     "vertices": 2228,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_medium_d/fir_medium_d_lod3.gltf",
+     "triangles": 414,
+     "vertices": 784,
+     "surfaces": 1
+    }
+   ],
+   "radius": 5.0487486885373425,
+   "top": 24.830300929709058,
+   "card": {
+    "y0": -0.7808,
+    "y1": 25.0103,
+    "half": 5.3095,
+    "rows": [
+     [
+      -0.7808,
+      0.7079
+     ],
+     [
+      2.4431,
+      0.5309
+     ],
+     [
+      5.667,
+      5.3095
+     ],
+     [
+      10.5028,
+      5.1679
+     ],
+     [
+      25.0103,
+      2.1946
+     ]
+    ],
+    "px": [
+     488,
+     1180
+    ],
+    "share": 0.658,
+    "rect": [
+     2920,
+     1496,
+     488,
+     1180
+    ]
+   }
+  },
+  {
+   "name": "fir_tall_a",
+   "cls": "tall",
+   "height": 30.0,
+   "trunk": 0.42,
+   "limbs": 230,
+   "lods": [
+    {
+     "file": "fir_tall_a/fir_tall_a_lod0.gltf",
+     "triangles": 3036,
+     "vertices": 4580,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_tall_a/fir_tall_a_lod1.gltf",
+     "triangles": 2470,
+     "vertices": 3529,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_tall_a/fir_tall_a_lod2.gltf",
+     "triangles": 1343,
+     "vertices": 2238,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_tall_a/fir_tall_a_lod3.gltf",
+     "triangles": 396,
+     "vertices": 762,
+     "surfaces": 1
+    }
+   ],
+   "radius": 5.881490244118204,
+   "top": 30.357715789473684,
+   "card": {
+    "y0": -0.7812,
+    "y1": 30.5377,
+    "half": 6.1827,
+    "rows": [
+     [
+      -0.7812,
+      0.8656
+     ],
+     [
+      5.0911,
+      1.0717
+     ],
+     [
+      9.006,
+      6.1827
+     ],
+     [
+      14.8783,
+      6.1003
+     ],
+     [
+      30.5377,
+      1.319
+     ]
+    ],
+    "px": [
+     528,
+     1332
+    ],
+    "share": 0.589,
+    "rect": [
+     2368,
+     1328,
+     528,
+     1332
+    ]
+   }
+  },
+  {
+   "name": "fir_tall_b",
+   "cls": "tall",
+   "height": 33.0,
+   "trunk": 0.46,
+   "limbs": 220,
+   "lods": [
+    {
+     "file": "fir_tall_b/fir_tall_b_lod0.gltf",
+     "triangles": 2858,
+     "vertices": 4288,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_tall_b/fir_tall_b_lod1.gltf",
+     "triangles": 2324,
+     "vertices": 3324,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_tall_b/fir_tall_b_lod2.gltf",
+     "triangles": 1272,
+     "vertices": 2118,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_tall_b/fir_tall_b_lod3.gltf",
+     "triangles": 382,
+     "vertices": 734,
+     "surfaces": 1
+    }
+   ],
+   "radius": 5.752058134545949,
+   "top": 33.35771578947369,
+   "card": {
+    "y0": -0.7811,
+    "y1": 33.5377,
+    "half": 5.8798,
+    "rows": [
+     [
+      -0.7811,
+      0.9016
+     ],
+     [
+      7.7986,
+      0.9016
+     ],
+     [
+      12.0884,
+      5.135
+     ],
+     [
+      16.3783,
+      5.8798
+     ],
+     [
+      33.5377,
+      1.7639
+     ]
+    ],
+    "px": [
+     500,
+     1460
+    ],
+    "share": 0.545,
+    "rect": [
+     3044,
+     12,
+     500,
+     1460
+    ]
+   }
+  },
+  {
+   "name": "fir_tall_c",
+   "cls": "tall",
+   "height": 28.5,
+   "trunk": 0.5,
+   "limbs": 240,
+   "lods": [
+    {
+     "file": "fir_tall_c/fir_tall_c_lod0.gltf",
+     "triangles": 4472,
+     "vertices": 7214,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_tall_c/fir_tall_c_lod1.gltf",
+     "triangles": 2527,
+     "vertices": 3620,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_tall_c/fir_tall_c_lod2.gltf",
+     "triangles": 1385,
+     "vertices": 2312,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_tall_c/fir_tall_c_lod3.gltf",
+     "triangles": 414,
+     "vertices": 798,
+     "surfaces": 1
+    }
+   ],
+   "radius": 7.189782307608702,
+   "top": 28.848658223389098,
+   "card": {
+    "y0": -0.7816,
+    "y1": 29.0287,
+    "half": 7.5172,
+    "rows": [
+     [
+      -0.7816,
+      1.0023
+     ],
+     [
+      4.8078,
+      7.0661
+     ],
+     [
+      8.5341,
+      7.5172
+     ],
+     [
+      15.9867,
+      5.8634
+     ],
+     [
+      29.0287,
+      0.8519
+     ]
+    ],
+    "px": [
+     652,
+     1292
+    ],
+    "share": 0.64,
+    "rect": [
+     2368,
+     12,
+     652,
+     1292
+    ]
+   }
+  },
+  {
+   "name": "fir_tall_d",
+   "cls": "tall",
+   "height": 35.0,
+   "trunk": 0.4,
+   "limbs": 155,
+   "lods": [
+    {
+     "file": "fir_tall_d/fir_tall_d_lod0.gltf",
+     "triangles": 2004,
+     "vertices": 2757,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_tall_d/fir_tall_d_lod1.gltf",
+     "triangles": 1701,
+     "vertices": 2341,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_tall_d/fir_tall_d_lod2.gltf",
+     "triangles": 808,
+     "vertices": 1348,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_tall_d/fir_tall_d_lod3.gltf",
+     "triangles": 250,
+     "vertices": 470,
+     "surfaces": 1
+    }
+   ],
+   "radius": 4.8185482267215285,
+   "top": 35.35771578947369,
+   "card": {
+    "y0": -0.7812,
+    "y1": 35.5377,
+    "half": 4.8527,
+    "rows": [
+     [
+      -0.7812,
+      1.0352
+     ],
+     [
+      12.8384,
+      1.0352
+     ],
+     [
+      17.3782,
+      4.8527
+     ],
+     [
+      24.188,
+      4.5939
+     ],
+     [
+      35.5377,
+      1.0676
+     ]
+    ],
+    "px": [
+     416,
+     1544
+    ],
+    "share": 0.521,
+    "rect": [
+     3568,
+     12,
+     416,
+     1544
+    ]
+   }
+  },
+  {
+   "name": "fir_giant_a",
+   "cls": "giant",
+   "height": 40.0,
+   "trunk": 0.62,
+   "limbs": 241,
+   "lods": [
+    {
+     "file": "fir_giant_a/fir_giant_a_lod0.gltf",
+     "triangles": 3416,
+     "vertices": 5174,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_giant_a/fir_giant_a_lod1.gltf",
+     "triangles": 2668,
+     "vertices": 3800,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_giant_a/fir_giant_a_lod2.gltf",
+     "triangles": 1412,
+     "vertices": 2352,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_giant_a/fir_giant_a_lod3.gltf",
+     "triangles": 416,
+     "vertices": 802,
+     "surfaces": 1
+    }
+   ],
+   "radius": 6.430540447076964,
+   "top": 40.35771578947369,
+   "card": {
+    "y0": -0.7821,
+    "y1": 40.5377,
+    "half": 6.7428,
+    "rows": [
+     [
+      -0.7821,
+      1.4385
+     ],
+     [
+      9.5478,
+      0.8091
+     ],
+     [
+      14.7128,
+      6.2033
+     ],
+     [
+      22.4603,
+      6.7428
+     ],
+     [
+      40.5377,
+      1.4385
+     ]
+    ],
+    "px": [
+     576,
+     1760
+    ],
+    "share": 0.552,
+    "rect": [
+     1252,
+     12,
+     576,
+     1760
+    ]
+   }
+  },
+  {
+   "name": "fir_giant_b",
+   "cls": "giant",
+   "height": 44.0,
+   "trunk": 0.7,
+   "limbs": 223,
+   "lods": [
+    {
+     "file": "fir_giant_b/fir_giant_b_lod0.gltf",
+     "triangles": 3098,
+     "vertices": 4656,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_giant_b/fir_giant_b_lod1.gltf",
+     "triangles": 2464,
+     "vertices": 3511,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_giant_b/fir_giant_b_lod2.gltf",
+     "triangles": 1304,
+     "vertices": 2172,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_giant_b/fir_giant_b_lod3.gltf",
+     "triangles": 386,
+     "vertices": 742,
+     "surfaces": 1
+    }
+   ],
+   "radius": 6.182637150778855,
+   "top": 44.35771578947369,
+   "card": {
+    "y0": -0.7821,
+    "y1": 44.5377,
+    "half": 6.4499,
+    "rows": [
+     [
+      -0.7821,
+      1.376
+     ],
+     [
+      16.2128,
+      1.806
+     ],
+     [
+      19.0453,
+      5.2029
+     ],
+     [
+      24.7103,
+      6.4499
+     ],
+     [
+      44.5377,
+      2.064
+     ]
+    ],
+    "px": [
+     552,
+     1928
+    ],
+    "share": 0.528,
+    "rect": [
+     676,
+     12,
+     552,
+     1928
+    ]
+   }
+  },
+  {
+   "name": "fir_giant_c",
+   "cls": "giant",
+   "height": 38.0,
+   "trunk": 0.72,
+   "limbs": 126,
+   "lods": [
+    {
+     "file": "fir_giant_c/fir_giant_c_lod0.gltf",
+     "triangles": 1942,
+     "vertices": 2719,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_giant_c/fir_giant_c_lod1.gltf",
+     "triangles": 1534,
+     "vertices": 2049,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_giant_c/fir_giant_c_lod2.gltf",
+     "triangles": 676,
+     "vertices": 1088,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_giant_c/fir_giant_c_lod3.gltf",
+     "triangles": 210,
+     "vertices": 381,
+     "surfaces": 1
+    }
+   ],
+   "radius": 7.402631166764455,
+   "top": 38.350586980291375,
+   "card": {
+    "y0": -0.7821,
+    "y1": 38.5306,
+    "half": 7.5211,
+    "rows": [
+     [
+      -0.7821,
+      1.3037
+     ],
+     [
+      6.589,
+      1.1532
+     ],
+     [
+      11.5031,
+      6.5684
+     ],
+     [
+      16.4172,
+      7.5211
+     ],
+     [
+      38.5306,
+      0.9527
+     ]
+    ],
+    "px": [
+     640,
+     1672
+    ],
+    "share": 0.529,
+    "rect": [
+     12,
+     12,
+     640,
+     1672
+    ]
+   }
+  },
+  {
+   "name": "fir_giant_d",
+   "cls": "giant",
+   "height": 47.0,
+   "trunk": 0.66,
+   "limbs": 248,
+   "lods": [
+    {
+     "file": "fir_giant_d/fir_giant_d_lod0.gltf",
+     "triangles": 3368,
+     "vertices": 5176,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_giant_d/fir_giant_d_lod1.gltf",
+     "triangles": 2807,
+     "vertices": 4003,
+     "surfaces": 2
+    },
+    {
+     "file": "fir_giant_d/fir_giant_d_lod2.gltf",
+     "triangles": 1470,
+     "vertices": 2458,
+     "surfaces": 1
+    },
+    {
+     "file": "fir_giant_d/fir_giant_d_lod3.gltf",
+     "triangles": 426,
+     "vertices": 822,
+     "surfaces": 1
+    }
+   ],
+   "radius": 5.52796401814346,
+   "top": 47.35771578947369,
+   "card": {
+    "y0": -0.7817,
+    "y1": 47.5377,
+    "half": 5.7757,
+    "rows": [
+     [
+      -0.7817,
+      1.2706
+     ],
+     [
+      14.3181,
+      1.3862
+     ],
+     [
+      20.358,
+      5.7757
+     ],
+     [
+      32.4379,
+      5.2751
+     ],
+     [
+      47.5377,
+      2.1177
+     ]
+    ],
+    "px": [
+     492,
+     2056
+    ],
+    "share": 0.589,
+    "rect": [
+     1852,
+     12,
+     492,
+     2056
+    ]
+   }
+  }
+ ]
+}

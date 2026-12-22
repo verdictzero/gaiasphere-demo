@@ -47,24 +47,34 @@ func _initialize() -> void:
 	_flora.set_process(false)
 	world.add_child(_flora)
 	_flora._build_layers()
-	var trees: Dictionary = _flora._layers[0]
-	var kind: Dictionary = trees["kinds"][Flora.FIRS.find(_fir)]
+	var trees: Dictionary = {}
+	var ferns: Dictionary = {}
+	for layer in _flora._layers:
+		if String(layer["name"]) == "trees":
+			trees = layer
+		elif String(layer["name"]) == "ferns":
+			ferns = layer
+	var which := Flora.FIRS.find(_fir)
+	var kind: Dictionary = trees["kinds"][which]
 	var meshes: Array = (kind["lods"] as Array).duplicate()
-	meshes.append(kind["cross"])
-	meshes.append(kind["board"])
+	var levels := meshes.size()
+	# (And its far card: the one mesh every fir's is, told which fir it is.)
+	meshes.append(trees["far_cards"][0])
 	for i in meshes.size():
 		# Through a MultiMesh, as the game draws them.
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = i >= levels
 		mm.mesh = meshes[i]
 		mm.instance_count = 1
 		mm.set_instance_transform(0, Transform3D(Basis(Vector3.UP, 0.6), Vector3((i - 2) * 15.0, 0, 0)))
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		if i >= 3:        # impostors do not cast shadows in the game either
+		if i >= levels:        # impostors do not cast shadows in the game either
+			mm.set_instance_custom_data(0, Color(float(which), 1.0, 0.0, 0.0))
+			mmi.custom_aabb = AABB(Vector3((i - 2) * 15.0 - 10.0, -2.0, -10.0), Vector3(20.0, 60.0, 20.0))
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		world.add_child(mmi)
-	var ferns: Dictionary = _flora._layers[1]
 	var fern_meshes: Array = ferns["kinds"][3]["lods"]
 	for i in fern_meshes.size():
 		var mi := MeshInstance3D.new()
