@@ -18,8 +18,8 @@ uniform vec3 tint : source_color = vec3(1.0);
 uniform vec3 backlight : source_color = vec3(0.1, 0.16, 0.04);
 // The card's width over its height.
 uniform float aspect = 1.4146;
-uniform float near_gone = 9.0;
-uniform float near_full = 17.0;
+uniform float near_gone = 4.5;
+uniform float near_full = 8.5;
 uniform float far_full = 120.0;
 uniform float far_gone = 150.0;
 uniform float wind_bend = 0.1;
@@ -48,7 +48,12 @@ void vertex() {
 	float across = (INSTANCE_CUSTOM.z > 0.5 ? 0.5 - UV.x : UV.x - 0.5) * aspect;
 	VERTEX = root + right * (across * size) + vec3(0.0, up * size, 0.0);
 	float phase = fract(root.x * 0.137 + root.z * 0.291);
-	VERTEX += wind_offset(VERTEX, vec2(up * up, phase), wind_bend, 0.0);
+	// THE WIND (the user: "make sure it has vertex wind effects"): the card
+	// bends over from its foot, the taller the further, and since a card that
+	// leans straight toward or away from the eye shows nothing of it, it sways
+	// a little across the view as well.
+	vec3 blown = wind_offset(VERTEX, vec2(up * up, phase), wind_bend, 0.0) * (0.4 + 0.4 * size);
+	VERTEX += blown + right * (length(blown.xz) * 0.6 * sin(enviro_wind.w * 0.9 + phase * 6.2832));
 	// (Lit as the ground it stands on is, leaning a little toward the eye: a
 	// flat card lit by its own face goes black the moment the sun is behind it.)
 	NORMAL = normalize(vec3(to.x * 0.45, 1.0, to.y * 0.45));

@@ -45,8 +45,13 @@ extends Node3D
 ## metres, and how near the eye they give out (wholly there from the second,
 ## gone at the first), so that a card turning to face the eye is never close
 ## enough to be seen doing it.
-@export var sprite_reach := 150.0
-@export var sprite_near := Vector2(9.0, 17.0)
+## (The user: "make 2d bushes have a VASTLY longer render distance, switch
+## normal grass to billboards at the same distance": it was 150, and the
+## grasses' 110.)
+@export var sprite_reach := 600.0
+## (The user: "make bilboard vegetation fade 50% closer to player": it was 9
+## and 17, and the grasses' 6 and 12.)
+@export var sprite_near := Vector2(4.5, 8.5)
 
 const FOLDER := "res://assets/understory/"
 const LOD_BAND := 0.12
@@ -60,6 +65,7 @@ var _flora: Node
 var _explorer: Node3D
 var _kinds: Array = []           # each bush: its MultiMeshes, one to a level (the impostor's last); and last of all the sprites', its one
 var _bush_kinds := 0
+var _range := 0.0                # how far off blocks are kept: the modelled bushes' reach or the sprites', whichever is further
 var _sprite_far := PackedFloat32Array()      # kind -> how far off its sprites are listed (0: not sprites)
 # THE BUSHES ARE KEPT BY THE BLOCK, eight squares a side, and NOTHING OF THEM IS
 # WORKED OUT ON THE MAIN THREAD (the user: "we need to eliminate stuttering from
@@ -82,17 +88,26 @@ const SPRITE_MIRROR := 100.0
 ## and whole from the second, metres from the eye; `tall`: least and most.
 const SPRITE_SETS := [
 	{"name": "SpriteBushes", "path": "res://textures/flora/bush_sprites.webp", "photos": 8, "aspect": 1.4146,
-		"reach": 150.0, "near": Vector2(9.0, 17.0), "tall": Vector2(1.5, 2.5), "tint": Color(0.74, 0.8, 0.7), "cut": 0.42, "bend": 0.1},
+		"reach": 600.0, "near": Vector2(4.5, 8.5), "tall": Vector2(1.5, 2.5), "tint": Color(0.74, 0.8, 0.7), "cut": 0.42, "bend": 0.16},
 	{"name": "SpriteGrasses", "path": "res://textures/flora/grass_sprites.webp", "photos": 4, "aspect": 1.0667,
-		"reach": 110.0, "near": Vector2(6.0, 12.0), "tall": Vector2(1.0, 1.7), "tint": Color(0.86, 0.88, 0.8), "cut": 0.3, "bend": 0.3},
+		"reach": 600.0, "near": Vector2(3.0, 6.0), "tall": Vector2(1.0, 1.7), "tint": Color(0.86, 0.88, 0.8), "cut": 0.3, "bend": 0.3},
 	# (FIREWEED, the user: "mix these fire weeds in as well": stands of it in the
 	# turf, where the lot of a wide patch of ground says so.)
 	{"name": "SpriteFireweed", "path": "res://textures/flora/fireweed_sprites.webp", "photos": 4, "aspect": 0.5862,
-		"reach": 130.0, "near": Vector2(6.0, 12.0), "tall": Vector2(1.4, 2.1), "tint": Color(0.84, 0.86, 0.84), "cut": 0.36, "bend": 0.22},
+		"reach": 600.0, "near": Vector2(3.0, 6.0), "tall": Vector2(1.4, 2.1), "tint": Color(0.84, 0.86, 0.84), "cut": 0.36, "bend": 0.28},
 	# (COTTON GRASS, the user: "mix these grasses in as well": one tussock in
 	# three of the turf's grasses.)
 	{"name": "SpriteCottonGrass", "path": "res://textures/flora/cottongrass_sprites.webp", "photos": 4, "aspect": 1.1579,
-		"reach": 110.0, "near": Vector2(6.0, 12.0), "tall": Vector2(0.85, 1.35), "tint": Color(0.86, 0.88, 0.82), "cut": 0.3, "bend": 0.25},
+		"reach": 600.0, "near": Vector2(3.0, 6.0), "tall": Vector2(0.85, 1.35), "tint": Color(0.86, 0.88, 0.82), "cut": 0.3, "bend": 0.3},
+	# (SHEEP SORREL, the user: "add these sheep sorrel weeds as well": a low
+	# red-flowered weed, one in five of the turf's grasses.)
+	{"name": "SpriteSorrel", "path": "res://textures/flora/sorrel_sprites.webp", "photos": 4, "aspect": 0.7797,
+		"reach": 600.0, "near": Vector2(2.5, 5.0), "tall": Vector2(0.6, 1.0), "tint": Color(0.86, 0.88, 0.84), "cut": 0.25, "bend": 0.28},
+	# (BUNCHBERRY, the user: "add these bunchberries to the mix as low ground
+	# cover, hence the wide aspect": carpets of it on the wood's floor, a card
+	# a clump, wide and under knee height. Too low to be worth drawing far off.)
+	{"name": "SpriteBunchberry", "path": "res://textures/flora/bunchberry_sprites.webp", "photos": 4, "aspect": 1.8387,
+		"reach": 220.0, "near": Vector2(2.0, 4.0), "tall": Vector2(0.3, 0.44), "tint": Color(0.84, 0.88, 0.82), "cut": 0.4, "bend": 0.07},
 ]
 ## Blocks being asked about at once.
 const SITING := 3
@@ -127,8 +142,10 @@ static func material() -> ShaderMaterial:
 	# (Thinning from five bush-widths' worth of metres off, gone at two.)
 	# (ALMOST INSIDE IT before it thins, the user: it was 1.9 and 4.6, and a bush
 	# faded from several steps off.)
-	m.set_shader_parameter("near_gone", 0.45)
-	m.set_shader_parameter("near_full", 1.25)
+	# (And then "fade a bit sooner so theyre fully gone when the player is
+	# standing in them": gone from a bush's own half-width off.)
+	m.set_shader_parameter("near_gone", 1.15)
+	m.set_shader_parameter("near_full", 2.3)
 	return m
 
 
@@ -191,18 +208,20 @@ func _ready() -> void:
 ## with the far ones (every FAR_REFILL metres).
 func _sprites() -> void:
 	_sprite_far = PackedFloat32Array()
+	_range = view_range
 	_sprite_far.resize(_bush_kinds)
 	for each: Dictionary in SPRITE_SETS:
 		var path := String(each["path"])
 		if not ResourceLoader.exists(path):
 			break
-		var reach := float(each["reach"]) * (sprite_reach / 150.0) * (0.75 if OS.has_feature("mobile") else 1.0)
+		var reach := float(each["reach"]) * (sprite_reach / 600.0) * (0.5 if OS.has_feature("mobile") else 1.0)
 		var near: Vector2 = each["near"]
 		if each == SPRITE_SETS[0]:
 			near = sprite_near
 		var quad := QuadMesh.new()
 		quad.size = Vector2(float(each["aspect"]), 1.0)
 		quad.center_offset = Vector3(0.0, 0.5, 0.0)
+		quad.subdivide_depth = 3          # (so the wind bends a card in a curve; four corners only sheared it)
 		var mat := ShaderMaterial.new()
 		mat.shader = load("res://shaders/SHADER_bush_sprite.gdshader")
 		mat.set_shader_parameter("sprites", load(path))
@@ -219,6 +238,7 @@ func _sprites() -> void:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_kinds.append([node.multimesh])
 		_sprite_far.append(reach + FAR_REFILL + REFILL)
+		_range = maxf(_range, reach + FAR_REFILL + REFILL)
 
 
 func _multimesh(mesh: Mesh, mat: Material) -> MultiMeshInstance3D:
@@ -268,12 +288,12 @@ func _fill() -> void:
 	for levels: Array in _kinds:
 		counts.append(levels.size())
 	_dealing = true
-	_tasks.append(WorkerThreadPool.add_task(_deal.bind(rows, here, far, counts, PackedFloat32Array(lod_distances), near_reach, _sprite_far)))
+	_tasks.append(WorkerThreadPool.add_task(_deal.bind(rows, here, far, counts, PackedFloat32Array(lod_distances), near_reach, _sprite_far, view_range)))
 
 
 ## ON A WORKER: each level's MultiMesh buffer (a transform's twelve floats and
 ## the four of its custom data, a bush), for every kind.
-func _deal(rows: Array, here: Vector3, far: bool, counts: PackedInt32Array, dists: PackedFloat32Array, near_reach: float, sprite_far: PackedFloat32Array) -> void:
+func _deal(rows: Array, here: Vector3, far: bool, counts: PackedInt32Array, dists: PackedFloat32Array, near_reach: float, sprite_far: PackedFloat32Array, bush_far: float) -> void:
 	var out: Array = []
 	for kind in counts.size():
 		var per: Array = []
@@ -312,6 +332,8 @@ func _deal(rows: Array, here: Vector3, far: bool, counts: PackedInt32Array, dist
 					one[14] = 1.0 if photo >= SPRITE_MIRROR else 0.0
 					out[kind][0].append_array(one)
 				continue
+			if away > bush_far:
+				continue          # (blocks are kept as far as the sprites reach; a modelled bush's impostor is not)
 			one[13] = 0.0
 			one[14] = 0.0
 			var to_far := far and away >= dists[count - 2] * (1.0 - LOD_BAND) - FAR_REFILL - REFILL
@@ -449,9 +471,15 @@ static func site_of(f: IslandField, square: Vector2i, spacing_m: float, share_of
 	if not bool(s.get("on_land", false)):
 		return null
 	var surface := String(s.get("surface", ""))
+	# THE ISLET'S RING OF WOOD (the user: "the ring of forest on the island has
+	# no understory, populate it"): Flora stands trees there whatever the field
+	# makes of its ground, which it calls levelled, unwooded and a meadow, and
+	# each of those kept every bush out.
+	var islet := on_islet(f, x, z)
 	# In the wood (thicker the deeper in), and on ground a bush would grow in.
-	if float(s.get("forest", 0.0)) < 0.2 + 0.25 * BerryBushes._rand(seed_value, 0, 64) or surface == "rock" or surface == "sand" \
-			or float(s.get("slope", 0.0)) > 0.45 or float(s.get("flatten", 0.0)) > 0.2 or float(s.get("flow_weight", 0.0)) > 0.15:
+	if surface == "rock" or surface == "sand" or float(s.get("slope", 0.0)) > 0.45 or float(s.get("flow_weight", 0.0)) > 0.15:
+		return null
+	if not islet and (float(s.get("forest", 0.0)) < 0.2 + 0.25 * BerryBushes._rand(seed_value, 0, 64) or float(s.get("flatten", 0.0)) > 0.2):
 		return null
 	if f.cave_near(x, z, 4.0):
 		return null          # (not in the cave's mouth)
@@ -460,7 +488,7 @@ static func site_of(f: IslandField, square: Vector2i, spacing_m: float, share_of
 	# (BUT THE WOOD ROUND THE ISLAND'S EDGE, `Flora.rim_of`, is thick with them
 	# under its trees whatever the meadows' noise says of the place.)
 	var edge := Flora.meadow_edge(x, z)
-	if Flora.rim_of(s) <= 0.5 and (edge < 2.0 or BerryBushes._rand(seed_value, 0, 68) < 0.8 * Flora.ring_of(edge)):
+	if not islet and Flora.rim_of(s) <= 0.5 and (edge < 2.0 or BerryBushes._rand(seed_value, 0, 68) < 0.8 * Flora.ring_of(edge)):
 		return null
 	if Vector2(x, z).distance_to(SwordStone.site(f)) < SwordStone.MEADOW * 0.7:
 		return null
@@ -470,6 +498,13 @@ static func site_of(f: IslandField, square: Vector2i, spacing_m: float, share_of
 	var size := lerpf(0.75, 1.3, BerryBushes._rand(seed_value, 0, 66))
 	var kind := int(lot * float(CROWNS.size())) % CROWNS.size()
 	return [Vector3(x, float(s["height"]) - 0.08, z), float(CROWNS[kind]) * size, lot, size, BerryBushes._rand(seed_value, 0, 67) * TAU]
+
+
+## Whether a spot is in the ring of wood on the mere's islet: off the sword
+## stone's meadow and short of the islet's shore (as Flora's trees take it).
+static func on_islet(f: IslandField, x: float, z: float) -> bool:
+	var from_stone := Vector2(x, z).distance_to(SwordStone.site(f))
+	return from_stone >= SwordStone.MEADOW and from_stone < float(f.flow_lagoon_islet) * 0.86
 
 
 ## THE SPRITE PLANTS OF A SQUARE: [[where, how tall in metres, which photograph
@@ -485,26 +520,49 @@ static func site_of(f: IslandField, square: Vector2i, spacing_m: float, share_of
 static func sprites_of(f: IslandField, square: Vector2i, spacing_m: float, bush: Variant) -> Array:
 	var out: Array = []
 	var seed_value := square.x * 73471 + square.y * 39119
-	for n in 3:
+	# (Three candidates of anything; and then THREE MORE THAT ARE ONLY THE
+	# FLOWERING WEEDS, the user: "increase flowering weed density
+	# substantially": fireweed in its stands, sheep sorrel through the turf.)
+	# (And four that are only BUNCHBERRY, under the trees, in carpets.)
+	for n in 10:
 		var x := (float(square.x) + BerryBushes._rand(seed_value, n, 71)) * spacing_m
 		var z := (float(square.y) + BerryBushes._rand(seed_value, n, 72)) * spacing_m
 		var leaves := Flora.turf(x, z) < 0.5
 		var lot := BerryBushes._rand(seed_value, n, 73)
 		# (On turf: a bush now and then, else perhaps a grass.)
 		var which := 0
-		if not leaves and lot > 0.14:
+		# (FIREWEED GROWS IN STANDS: a patch of ground some twenty metres
+		# across either has it, and then thickly, or has none. Nearly half
+		# the patches now: it was little over a quarter.)
+		var patch := Vector2i(int(floor(x / 19.0)), int(floor(z / 19.0)))
+		var stand := BerryBushes._rand(patch.x * 73471 + patch.y * 39119, 0, 77) > 0.55 \
+				and Vector2(fposmod(x, 19.0) - 9.5, fposmod(z, 19.0) - 9.5).length() < 4.5 + 5.0 * BerryBushes._rand(patch.x * 73471 + patch.y * 39119, 0, 78)
+		if n >= 6:
+			var plot := Vector2i(int(floor(x / 13.0)), int(floor(z / 13.0)))
+			var plot_seed := plot.x * 73471 + plot.y * 39119
+			if BerryBushes._rand(plot_seed, 0, 81) < 0.5 or lot > 0.9 \
+					or Vector2(fposmod(x, 13.0) - 6.5, fposmod(z, 13.0) - 6.5).length() > 3.5 + 3.0 * BerryBushes._rand(plot_seed, 0, 82):
+				continue
+			which = 5
+		elif n >= 3:
+			if leaves:
+				continue
+			if stand and lot < 0.85:
+				which = 2
+			elif lot < 0.5:
+				which = 4
+			else:
+				continue
+		elif not leaves and lot > 0.14:
 			which = 1
-			# (FIREWEED GROWS IN STANDS: a patch of ground some twenty metres
-			# across either has it, and then thickly, or has none.)
-			var patch := Vector2i(int(floor(x / 19.0)), int(floor(z / 19.0)))
-			var stand := BerryBushes._rand(patch.x * 73471 + patch.y * 39119, 0, 77) > 0.72 \
-					and Vector2(fposmod(x, 19.0) - 9.5, fposmod(z, 19.0) - 9.5).length() < 4.0 + 5.0 * BerryBushes._rand(patch.x * 73471 + patch.y * 39119, 0, 78)
 			if stand and lot < 0.14 + 0.7:
 				which = 2
 			elif lot > 0.14 + 0.36:
 				continue
 			elif BerryBushes._rand(seed_value, n, 79) < 0.34:
 				which = 3
+			elif BerryBushes._rand(seed_value, n, 79) > 0.78:
+				which = 4
 		elif leaves and lot > 0.8:
 			continue
 		if bush != null and Vector2(x, z).distance_to(Vector2((bush[0] as Vector3).x, (bush[0] as Vector3).z)) < float(bush[1]) * 0.5 + (0.7 if which == 0 else 0.3):
@@ -513,12 +571,15 @@ static func sprites_of(f: IslandField, square: Vector2i, spacing_m: float, bush:
 		if not bool(s.get("on_land", false)):
 			continue
 		var surface := String(s.get("surface", ""))
-		if surface == "rock" or surface == "sand" or float(s.get("slope", 0.0)) > 0.5 or float(s.get("flatten", 0.0)) > 0.2 \
+		var islet := on_islet(f, x, z)
+		if surface == "rock" or surface == "sand" or float(s.get("slope", 0.0)) > 0.5 or (float(s.get("flatten", 0.0)) > 0.2 and not islet) \
 				or float(s.get("flow_weight", 0.0)) > 0.15:
 			continue
 		# (A bush on turf only under the trees. On fallen leaves, anywhere: the
 		# open fields of leaf litter were bare ground with nothing to shed it.)
-		if which == 0 and not leaves:
+		if which == 5 and not islet and float(s.get("forest", 0.0)) < 0.35:
+			continue          # (bunchberry is of the wood's floor)
+		if which == 0 and not leaves and not islet:
 			if float(s.get("forest", 0.0)) < 0.16:
 				continue
 			if Flora.rim_of(s) <= 0.5 and Flora.meadow_edge(x, z) < 2.0:
@@ -574,13 +635,13 @@ func _frame_job(_delta: float) -> void:
 	var block := Vector2i(int(floor(here.x / side)), int(floor(here.z / side)))
 	if block != _at_square:
 		_at_square = block
-		var reach := int(ceil(view_range / side)) + 1
+		var reach := int(ceil(_range / side)) + 1
 		var wanted := {}
 		_todo.clear()
 		for dz in range(-reach, reach + 1):
 			for dx in range(-reach, reach + 1):
 				var b := block + Vector2i(dx, dz)
-				if Vector2((float(b.x) + 0.5) * side - here.x, (float(b.y) + 0.5) * side - here.z).length() > view_range + side * 1.5:
+				if Vector2((float(b.x) + 0.5) * side - here.x, (float(b.y) + 0.5) * side - here.z).length() > _range + side * 1.5:
 					continue
 				wanted[b] = true
 				if not _blocks.has(b) and not _asked.has(b):

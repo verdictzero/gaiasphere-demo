@@ -39,30 +39,44 @@ global uniform vec4 trax_window;
 // along +x. One fetch does what several rounds of worked-out noise did.
 uniform sampler2D ground_noise : filter_linear_mipmap, repeat_enable;
 
-// DETAIL NOISE, close to: the ground's own fine relief, under whatever surface
-// is laid on it, and a grain in its colour. And DISTANCE NOISE, further off,
-// the same picture laid broad: where a surface's own normal has faded out (it
-// is too small to see) the ground still has lumps the light can catch, so a
-// far hillside is not one flat sheet.
-// Gives a tilt for the normal (xz) and, in z, what to multiply colour by.
-vec3 detail_at(vec2 p, vec2 pdx, vec2 pdy, float dist) {
+// DETAIL NOISE: broad lumps in the turf, and a mottling of its colour, so a
+// meadow is not one flat sheet. (The user: "make the scale of the normal noise
+// ... much larger, its too tight right now, also only have it on grass, and
+// resample it at distance so it looks good at a distance": it was 1.7 and 6 m
+// a repeat, under every surface.) DISTANCE RESAMPLING: the same picture laid
+// three times (48, 170 and 600 m a repeat), each
+// handing over to the next as it grows too small to see, so there is relief
+// at every range and never one size repeating to the horizon.
+// `much`: how much of the pixel is grass. Gives a tilt for the normal (xz)
+// and, in z, what to multiply colour by.
+vec3 detail_at(vec2 p, vec2 pdx, vec2 pdy, float dist, float much) {
 	vec3 d = vec3(0.0, 0.0, 1.0);
-	// (Not one of the "Ground effects": the ground has this at every setting.
-	// Two sizes close to, the finer fading first, so it never reads as one
-	// stamp repeated; the broad one from where they leave off.)
-	if (dist < 34.0) {
-		vec4 n = textureGrad(ground_noise, p / 1.7, pdx / 1.7, pdy / 1.7);
-		vec4 m = textureGrad(ground_noise, p.yx / 6.1 + 0.57, pdx.yx / 6.1, pdy.yx / 6.1);
-		float near = 1.0 - smoothstep(7.0, 16.0, dist);
-		float mid = 1.0 - smoothstep(16.0, 34.0, dist);
-		d.xy += (n.rg - 0.5) * 3.2 * near + (m.gr - 0.5) * 2.6 * mid;
-		d.z *= mix(1.0, 0.72 + n.b * 0.58, near) * mix(1.0, 0.8 + m.b * 0.42, mid);
+	if (much < 0.01) {
+		return d;
 	}
-	if (dist > 20.0) {
-		vec4 n = textureGrad(ground_noise, p / 43.0 + 0.31, pdx / 43.0, pdy / 43.0);
-		float far = smoothstep(20.0, 60.0, dist);
-		d.xy += (n.rg - 0.5) * 2.8 * far;
-		d.z *= mix(1.0, 0.8 + n.b * 0.42, far);
+	// (Not one of the "Ground effects": the ground has this at every setting.)
+	// DISTORTED A LITTLE (the user: "more distorted, but not too much"): where
+	// it is read is pushed about by slow waves, a few metres over some tens,
+	// so the lumps are drawn out and swirled, not all one round stamp.
+	p += vec2(sin(p.y / 21.0 + 1.7 * sin(p.x / 34.0)), sin(p.x / 17.0 + 1.7 * sin(p.y / 29.0))) * 2.6
+			+ vec2(sin(p.y / 5.3 + p.x / 9.1), sin(p.x / 4.7 - p.y / 8.3)) * 0.45;
+	if (dist < 70.0) {
+		vec4 n = textureGrad(ground_noise, p / 48.0, pdx / 48.0, pdy / 48.0);
+		float near = (1.0 - smoothstep(28.0, 70.0, dist)) * much;
+		d.xy += (n.rg - 0.5) * 2.6 * near;
+		d.z *= mix(1.0, 0.74 + n.b * 0.54, near);
+	}
+	if (dist > 28.0 && dist < 240.0) {
+		vec4 m = textureGrad(ground_noise, p.yx / 170.0 + 0.57, pdx.yx / 170.0, pdy.yx / 170.0);
+		float mid = smoothstep(28.0, 70.0, dist) * (1.0 - smoothstep(110.0, 240.0, dist)) * much;
+		d.xy += (m.gr - 0.5) * 3.0 * mid;
+		d.z *= mix(1.0, 0.76 + m.b * 0.5, mid);
+	}
+	if (dist > 110.0) {
+		vec4 n = textureGrad(ground_noise, p / 600.0 + 0.31, pdx / 600.0, pdy / 600.0);
+		float far = smoothstep(110.0, 240.0, dist) * much;
+		d.xy += (n.rg - 0.5) * 3.0 * far;
+		d.z *= mix(1.0, 0.78 + n.b * 0.46, far);
 	}
 	return d;
 }
@@ -108,9 +122,11 @@ float wind_streaks(vec2 p, vec2 pdx, vec2 pdy, vec4 wind, vec3 geo_n) {
 	vec2 qdx = vec2(dot(pdx, along), dot(pdx, across));
 	vec2 qdy = vec2(dot(pdy, along), dot(pdy, across));
 	float run = wind.w;
-	float a = textureGrad(ground_noise, vec2(q.x - run * 7.0, q.y) / 13.0, qdx / 13.0, qdy / 13.0).a;
-	float b = textureGrad(ground_noise, vec2(q.x - run * 11.5, q.y + 4.1) / 21.0 + 0.43, qdx / 21.0, qdy / 21.0).a;
-	float gust = textureGrad(ground_noise, vec2(q.x - run * 4.0, q.y) / 67.0, qdx / 67.0, qdy / 67.0).b;
+	// (The user: "terrain wind stripes larger and less opaque and a bit slower":
+	// they were 13 and 21 m a repeat, running at 7 and 11.5.)
+	float a = textureGrad(ground_noise, vec2(q.x - run * 5.0, q.y) / 34.0, qdx / 34.0, qdy / 34.0).a;
+	float b = textureGrad(ground_noise, vec2(q.x - run * 8.0, q.y + 4.1) / 55.0 + 0.43, qdx / 55.0, qdy / 55.0).a;
+	float gust = textureGrad(ground_noise, vec2(q.x - run * 3.0, q.y) / 150.0, qdx / 150.0, qdy / 150.0).b;
 	float lee = 1.0 - smoothstep(0.12, 0.45, dot(geo_n.xz, along));
 	return clamp((a + b * 0.8) * 2.2, 0.0, 1.0) * smoothstep(0.34, 0.58, gust) * lee * smoothstep(0.2, 1.2, wind.z);
 }
