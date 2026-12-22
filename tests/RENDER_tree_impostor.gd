@@ -1,9 +1,9 @@
 extends SceneTree
 
-# A FIR'S FAR BILLBOARD BESIDE ITS MESH, under the same sun (SHADER_impostor's
-# volume_light): left to right the
-# nearest mesh, its farthest mesh, its billboard. Three shots: the sun from the left,
-# from behind the eye, and from behind the trees.
+# A TREE'S FAR BILLBOARD BESIDE ITS MESH, under the same sun (SHADER_pine_billboard):
+# left to right its nearest mesh, its farthest mesh, its billboard, for a wide pine and
+# a tall one. Four shots: the sun from the left, from behind the eye, from behind the
+# trees and from the right.
 #
 #   godot --path . --script res://tests/RENDER_tree_impostor.gd -- --out=/some/folder
 
@@ -31,21 +31,16 @@ func _initialize() -> void:
 	root.add_child(env)
 	var flora := Flora.new()
 	flora._build_layers()
-	var kinds: Array = []
-	for layer in flora._layers:
-		if String(layer["name"]) == "trees":
-			kinds = layer["kinds"]
 	var x := -30.0
-	for which in [4, 6]:
-		var kind: Dictionary = kinds[which]
-		var flat_mesh := (kind["board"] as ArrayMesh).duplicate() as ArrayMesh
-		var flat_mat := (flat_mesh.surface_get_material(0) as ShaderMaterial).duplicate() as ShaderMaterial
-		flat_mat.set_shader_parameter("volume_light", false)
-		flat_mesh.surface_set_material(0, flat_mat)
-		for mesh: ArrayMesh in [kind["lods"][0], kind["lods"][5], kind["board"]]:
+	for which in [7, 1]:
+		var pine: String = Flora.PINES[which]
+		var kind: Dictionary = flora._tree_layer()["kinds"][which]
+		for mesh: ArrayMesh in [kind["lods"][0], kind["lods"][3], load("res://assets/pine/%s/%s_lod4.res" % [pine, pine])]:
 			var mi := MeshInstance3D.new()
 			mi.mesh = mesh
 			mi.position = Vector3(x, 0, 0)
+			if mesh.get_surface_count() == 1:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(mi)
 			x += 12.0
 	flora.free()

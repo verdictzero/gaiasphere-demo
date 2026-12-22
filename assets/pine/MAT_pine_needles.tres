@@ -1,0 +1,29 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/SHADER_pine_needles.gdshader" id="1_cna8o"]
+[ext_resource type="Texture2D" path="res://assets/pine/textures/pine_atlas_basecolor.png" id="2_f5c02"]
+[ext_resource type="Texture2D" path="res://assets/pine/textures/pine_atlas_normal.png" id="3_hgj2n"]
+[ext_resource type="Texture2D" path="res://assets/pine/textures/pine_atlas_orm.jpg" id="4_hlvhp"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_cna8o")
+shader_parameter/albedo_tex = ExtResource("2_f5c02")
+shader_parameter/normal_tex = ExtResource("3_hgj2n")
+shader_parameter/orm_tex = ExtResource("4_hlvhp")
+shader_parameter/tint = null
+shader_parameter/bark_tint = null
+shader_parameter/alpha_cut = null
+shader_parameter/far_fill = null
+shader_parameter/mip_bias = null
+shader_parameter/normal_strength = null
+shader_parameter/crevice = null
+shader_parameter/crown_shade = null
+shader_parameter/backlight = null
+shader_parameter/sss_strength = null
+shader_parameter/wrap = null
+shader_parameter/wind_bend = null
+shader_parameter/limb_bend = null
+shader_parameter/wind_flutter = null
+shader_parameter/lod_band = null
+shader_parameter/lod_timed = true

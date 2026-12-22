@@ -15,7 +15,7 @@ extends Node3D
 #
 # The tree is taken out of Flora's own instance buffers (`Flora.fell`), so it is
 # gone at every level of detail and from the impostors too. The log is a mesh
-# made here: the firs' bark round its side, the sawn end on both caps.
+# made here: the pines' bark round its side, the sawn end on both caps.
 
 @export var flora_path: NodePath = ^"../Flora"
 @export var explorer_path: NodePath = ^"../Explorer"
@@ -27,6 +27,15 @@ extends Node3D
 
 const LOG_LENGTH := 1.5
 const GIRTHS := [0.12, 0.24, 0.48]
+## THE PINES' ATLAS (assets/pine, tools/build_pines.py), across and up it from 0 to 1:
+## the furrowed bark is all that lies to the left of this;
+const FURROWED := 0.196
+## a column of each bark, furrowed and orange, that goes round once without a seam;
+const BARKS := [Vector2(0.00354, 0.19299), Vector2(0.2002, 0.38672)]
+## and one whole spray of needles.
+const SPRAY := Rect2(0.5615, 0.158, 0.2241, 0.368)
+## A log thinner than this (its radius, metres) is off the top of a tree, where the bark is orange.
+const ORANGE_UNDER := 0.2
 ## The band of trunk the axe works in, metres up a tree of the model's own size:
 ## below it is the stump, above it the tree that falls.
 const BAND_LOW := 0.55
@@ -46,7 +55,7 @@ var _stumps: Array = []
 var _fresh: StandardMaterial3D
 var _rings: StandardMaterial3D
 var _meshes := {}            # radius in cm -> ArrayMesh
-var _bark: StandardMaterial3D
+var _bark: StandardMaterial3D        # the furrowed bark of a pine's foot, and the orange above it: two columns of one picture
 var _end: StandardMaterial3D
 var _rng := RandomNumberGenerator.new()
 var _chip_quad: QuadMesh
@@ -63,14 +72,20 @@ func _ready() -> void:
 	_explorer = get_node_or_null(explorer_path)
 	_inventory = get_node_or_null(inventory_path)
 	_rng.randomize()
+	# (The pines' own atlas, assets/pine. Its third picture is red the cracks' shade and
+	# green how rough; its blue is not metal but light through needles, so it is not read.)
+	var orm: Texture2D = load("res://assets/pine/textures/pine_atlas_orm.jpg")
 	_bark = StandardMaterial3D.new()
-	_bark.albedo_texture = load("res://assets/fir/textures/pine_bark_basecolor.jpg")
+	_bark.albedo_texture = load("res://assets/pine/textures/pine_atlas_basecolor.png")
 	_bark.normal_enabled = true
-	_bark.normal_texture = load("res://assets/fir/textures/pine_bark_normal.jpg")
-	_bark.normal_scale = 1.6
-	_bark.orm_texture = load("res://assets/fir/textures/pine_bark_orm.jpg")
+	_bark.normal_texture = load("res://assets/pine/textures/pine_atlas_normal.png")
 	_bark.roughness = 1.0
-	_bark.metallic_specular = 0.2
+	_bark.roughness_texture = orm
+	_bark.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+	_bark.ao_enabled = true
+	_bark.ao_texture = orm
+	_bark.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	_bark.metallic_specular = 0.35
 	_end = StandardMaterial3D.new()
 	_end.albedo_texture = load("res://assets/log/log_end.jpg")
 	_end.roughness = 0.85
@@ -100,7 +115,7 @@ func _ready() -> void:
 ## at the first swing at one.
 func _saw_all() -> void:
 	if _flora != null:
-		for kind in Flora.FIRS.size():
+		for kind in Flora.PINES.size():
 			_pieces(kind)
 
 
@@ -118,12 +133,12 @@ func warm(stage: Node3D) -> void:
 	_chips(at, 4, NEEDLE)
 	_fronds(at, 3, 0.5)
 	if _flora != null:
-		for kind in Flora.FIRS.size():
+		for kind in Flora.PINES.size():
 			var sawn := _pieces(kind)
 			var root := Node3D.new()
 			add_child(root)
 			root.global_transform = Transform3D(Basis.from_scale(Vector3.ONE * 0.12),
-					at + across * (float(kind) - Flora.FIRS.size() * 0.5) * 0.4 - Vector3.UP * 0.3)
+					at + across * (float(kind) - Flora.PINES.size() * 0.5) * 0.4 - Vector3.UP * 0.3)
 			var halves := _carved(sawn, Vector3(1, 0, 0), float(sawn["girth"]) * 0.7, (BAND_HIGH - BAND_LOW) * 0.6)
 			for mesh in [sawn["stump"], sawn["top"], halves[0], halves[1]]:
 				var mi := MeshInstance3D.new()
@@ -133,7 +148,7 @@ func warm(stage: Node3D) -> void:
 
 
 ## How many swings a tree of this girth takes: A BIG TREE IS A LONG JOB (a
-## thin fir three swings, a trunk half a metre through six, the biggest fourteen).
+## thin pine three swings, a trunk half a metre through six, the biggest nine).
 static func bites_for(radius: float) -> int:
 	return clampi(int(round(radius * 18.0)) + 1, 3, 14)
 
@@ -234,70 +249,162 @@ func _pieces(kind: int) -> Dictionary:
 		out["bark"] = mesh.surface_get_material(0)
 		out["format"] = mesh.surface_get_format(0)
 		var unused := PackedVector3Array()
+		var stump: ArrayMesh = out["stump"]
+		var top: ArrayMesh = out["top"]
+		var reach := 0.0                 # how far from the trunk's middle its bark is at most, in the band
 		for surface in mesh.get_surface_count():
 			var arrays := mesh.surface_get_arrays(surface)
 			var format := mesh.surface_get_format(surface)
-			var below := _saw(arrays, Plane(Vector3.DOWN, Vector3(0, BAND_LOW, 0)), unused)
-			var above := _saw(arrays, Plane(Vector3.UP, Vector3(0, BAND_HIGH, 0)), unused)
-			for piece in [["stump", below], ["top", above]]:
-				if not (piece[1] as Array).is_empty():
-					var into: ArrayMesh = out[piece[0]]
-					into.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, piece[1], [], {}, format)
-					into.surface_set_material(into.get_surface_count() - 1, mesh.surface_get_material(surface))
+			var material := mesh.surface_get_material(surface)
+			# (A pine is up to 19,000 triangles and all but a few hundred of them are
+			# above the band: those are not looked at again.)
+			var sorted := _by_height(arrays)
+			var low := _saw(_only(arrays, sorted[0]), Plane(Vector3.DOWN, Vector3(0, BAND_LOW, 0)), unused)
+			if not low.is_empty():
+				_add(stump, low, format, material)
+			var across := arrays.duplicate()
+			across[Mesh.ARRAY_INDEX] = sorted[1]
+			var above := _saw(across, Plane(Vector3.UP, Vector3(0, BAND_HIGH, 0)), unused)
+			if above.is_empty():
+				above = arrays.duplicate()
+				above[Mesh.ARRAY_INDEX] = PackedInt32Array()
+			var over: PackedInt32Array = sorted[2]
+			over.append_array(above[Mesh.ARRAY_INDEX])
+			above[Mesh.ARRAY_INDEX] = over
+			if not over.is_empty():
+				_add(top, above, format, material)
 			# The band between the two levels.
-			var band := _saw(arrays, Plane(Vector3.UP, Vector3(0, BAND_LOW, 0)), unused)
+			var band := _saw(_only(arrays, sorted[1]), Plane(Vector3.UP, Vector3(0, BAND_LOW, 0)), unused)
+			if not band.is_empty():
+				band = _saw(band, Plane(Vector3.DOWN, Vector3(0, BAND_HIGH, 0)), unused)
 			if band.is_empty():
 				continue
-			band = _saw(band, Plane(Vector3.DOWN, Vector3(0, BAND_HIGH, 0)), unused)
-			if band.is_empty():
-				continue
-			if surface != 0:
-				# Needles hanging in the band are not cut either (they used to be left
-				# out altogether, and a low bough lost a slice out of its middle): they
-				# stay whole, with the tree above.
-				var crown: ArrayMesh = out["top"]
-				crown.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, band, [], {}, format)
-				crown.surface_set_material(crown.get_surface_count() - 1, mesh.surface_get_material(surface))
-				continue
-			# The trunk at the middle of the cut: the crossings nearest the axis (a
-			# low branch crosses the level too, far out), their middle, and how far
-			# out the bark stands from it at most.
-			var ring := PackedVector3Array()
-			_saw(band, Plane(Vector3.DOWN, Vector3(0, mid_y, 0)), ring)
-			var mid := Vector3.ZERO
-			var girth := 0.03
-			if ring.size() >= 3:
-				var dists: Array = []
-				for q in ring:
-					dists.append(Vector2(q.x, q.z).length())
-				dists.sort()
-				var near := float(dists[dists.size() / 4]) * 1.8 + 0.02
-				var count := 0
-				for q in ring:
-					if Vector2(q.x, q.z).length() <= near:
-						mid += q
-						count += 1
-				mid /= float(maxi(count, 1))
-				for q in ring:
-					if Vector2(q.x, q.z).length() <= near:
-						girth = maxf(girth, Vector2(q.x - mid.x, q.z - mid.z).length())
-				out["centre"] = Vector3(mid.x, mid_y, mid.z)
-				out["girth"] = girth
+			# THE FURROWED BARK OF A PINE'S FOOT IS A SKIN over the orange trunk, a finger's
+			# width off it. The skin is what is cut into; what is under it is left out, or
+			# the cut would have two rims.
+			var skin := _skin(band) if surface == 0 else []
+			if not skin.is_empty():
+				# The trunk at the middle of the cut: the middle of its crossings (not of the
+				# tree's own axis: a bent one can stand half its width off that), and how
+				# far out the bark stands from it at most.
+				var ring := PackedVector3Array()
+				_saw(skin, Plane(Vector3.DOWN, Vector3(0, mid_y, 0)), ring)
+				if ring.size() >= 3:
+					var xs := PackedFloat32Array()
+					var zs := PackedFloat32Array()
+					for q in ring:
+						xs.append(q.x)
+						zs.append(q.z)
+					xs.sort()
+					zs.sort()
+					var mid := Vector2(xs[xs.size() / 2], zs[zs.size() / 2])
+					# (A low limb crosses the level too, far out: the nearest crossings only.)
+					var dists := PackedFloat32Array()
+					for q in ring:
+						dists.append(Vector2(q.x, q.z).distance_to(mid))
+					dists.sort()
+					var near := dists[dists.size() / 2] * 1.8 + 0.02
+					var lo := Vector2(1e9, 1e9)
+					var hi := -lo
+					for q in ring:
+						if Vector2(q.x, q.z).distance_to(mid) <= near:
+							lo = lo.min(Vector2(q.x, q.z))
+							hi = hi.max(Vector2(q.x, q.z))
+					mid = (lo + hi) * 0.5
+					var girth := 0.03
+					for q in ring:
+						if Vector2(q.x, q.z).distance_to(mid) <= near:
+							girth = maxf(girth, Vector2(q.x, q.z).distance_to(mid))
+					out["centre"] = Vector3(mid.x, mid_y, mid.y)
+					out["girth"] = girth
+			var centre: Vector3 = out["centre"]
+			reach = float(out["girth"]) * 1.3 + 0.03
 			# ONLY THE TRUNK IS CUT INTO. A short tree has boughs as low as the axe
 			# works, and they are bark too: carved with the trunk, a bough was sliced
 			# open in mid air with rings on its end. What of the band is not trunk (any
 			# triangle with a corner further from the trunk's middle than its bark
-			# stands) is left whole and goes with the tree above, to fall with it.
-			var parts := _trunk_and_boughs(band, Vector2(mid.x, mid.z), girth * 1.3 + 0.03)
-			if not (parts[1] as Array).is_empty():
-				var top: ArrayMesh = out["top"]
-				top.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts[1], [], {}, format)
-				top.surface_set_material(top.get_surface_count() - 1, mesh.surface_get_material(surface))
-			var trunk: Array = parts[0]
+			# stands: boughs, and needles hanging in the band) is left whole and goes
+			# with the tree above, to fall with it.
+			var boughs: Array = _trunk_and_boughs(band, Vector2(centre.x, centre.z), reach)[1]
+			if not boughs.is_empty():
+				_add(top, boughs, format, material)
+			var trunk: Array = [] if skin.is_empty() else _trunk_and_boughs(skin, Vector2(centre.x, centre.z), reach)[0]
 			if not trunk.is_empty():
 				out["low"] = _saw(trunk, Plane(Vector3.DOWN, Vector3(0, mid_y, 0)), unused)
 				out["high"] = _saw(trunk, Plane(Vector3.UP, Vector3(0, mid_y, 0)), unused)
 	_sawn[kind] = out
+	return out
+
+
+static func _add(into: ArrayMesh, arrays: Array, format: int, material: Material) -> void:
+	into.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, format)
+	into.surface_set_material(into.get_surface_count() - 1, material)
+
+
+## A surface's triangles by where they are to the band the axe works in: [those with
+## any of them under its top, of those the ones that are not wholly under its foot,
+## and those wholly over it], each a list of corners.
+static func _by_height(arrays: Array) -> Array:
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var under := PackedInt32Array()
+	var across := PackedInt32Array()
+	var over := PackedInt32Array()
+	for t in range(0, index.size(), 3):
+		var a := verts[index[t]].y
+		var b := verts[index[t + 1]].y
+		var c := verts[index[t + 2]].y
+		if minf(a, minf(b, c)) >= BAND_HIGH:
+			over.append(index[t])
+			over.append(index[t + 1])
+			over.append(index[t + 2])
+			continue
+		var three := index.slice(t, t + 3)
+		under.append_array(three)
+		if maxf(a, maxf(b, c)) > BAND_LOW:
+			across.append_array(three)
+	return [under, across, over]
+
+
+## A surface's arrays with only these triangles in them, and only the vertices those use.
+static func _only(arrays: Array, index: PackedInt32Array) -> Array:
+	var slot := {}
+	var from := PackedInt32Array()
+	var to := PackedInt32Array()
+	for i in index:
+		if not slot.has(i):
+			slot[i] = from.size()
+			from.append(i)
+		to.append(slot[i])
+	var out := arrays.duplicate()
+	for sort in Mesh.ARRAY_MAX:
+		if arrays[sort] == null or sort == Mesh.ARRAY_INDEX:
+			continue
+		var each: int = arrays[sort].size() / maxi((arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(), 1)
+		var all: Variant = arrays[sort]
+		var some: Variant = all.duplicate()
+		some.resize(from.size() * each)
+		for i in from.size():
+			for k in each:
+				some[i * each + k] = all[from[i] * each + k]
+		out[sort] = some
+	out[Mesh.ARRAY_INDEX] = to
+	return out
+
+
+## Of a band of a pine's bark, the furrowed skin alone, by which part of the atlas it is
+## drawn from. [] if there is none.
+static func _skin(band: Array) -> Array:
+	var uv: PackedVector2Array = band[Mesh.ARRAY_TEX_UV]
+	var index: PackedInt32Array = band[Mesh.ARRAY_INDEX]
+	var keep := PackedInt32Array()
+	for t in range(0, index.size(), 3):
+		if (uv[index[t]].x + uv[index[t + 1]].x + uv[index[t + 2]].x) / 3.0 < FURROWED:
+			keep.append_array(index.slice(t, t + 3))
+	if keep.is_empty():
+		return []
+	var out := band.duplicate()
+	out[Mesh.ARRAY_INDEX] = keep
 	return out
 
 
@@ -526,7 +633,8 @@ func _begin(tree: Dictionary) -> Dictionary:
 	shape.height = 8.0 / size
 	var cs := CollisionShape3D.new()
 	cs.shape = shape
-	cs.position = Vector3(0, 4.0 / size, 0)
+	var centre: Vector3 = sawn["centre"]          # (a bent trunk is not over its foot)
+	cs.position = Vector3(centre.x, 4.0 / size, centre.z)
 	body.add_child(cs)
 	root.add_child(body)
 	var cut := {"root": root, "top": top, "low": low, "high": high, "shape": cs, "sawn": sawn,
@@ -582,7 +690,7 @@ func _fall(cut: Dictionary) -> void:
 	var cs: CollisionShape3D = cut["shape"]
 	var mid_y := (BAND_LOW + BAND_HIGH) * 0.5
 	(cs.shape as CylinderShape3D).height = mid_y
-	cs.position = Vector3(0, mid_y * 0.5, 0)
+	cs.position.y = mid_y * 0.5
 	var height := float(cut["height"])
 	# A tall tree is a long pendulum and goes over slowly; a sapling snaps down.
 	var pull := clampf(3.0 * 9.8 / (2.0 * height) * 1.7, 0.55, 3.2)
@@ -652,16 +760,17 @@ var _frond_quad: QuadMesh
 var _frond_flows := {}
 
 
-## FIR FRONDS: sprays of the tree's own branch (assets/fir/textures/
-## fir_branch_basecolor.png, cut out by its alpha) torn off and thrown up, each
+## SPRAYS OF NEEDLES: the tree's own (out of assets/pine/textures/
+## pine_atlas_basecolor.png, cut out by its alpha) torn off and thrown up, each
 ## spinning as it goes, falling slowly against the air the way a leafy thing
 ## does, and shrinking away once it is down. `reach` is how far along and across
 ## the crown they start.
 func _fronds(at: Vector3, amount: int, reach: float) -> void:
 	if _frond_mat == null:
 		_frond_mat = StandardMaterial3D.new()
-		_frond_mat.albedo_texture = load("res://assets/fir/textures/fir_branch_basecolor.png")
-		_frond_mat.albedo_color = Color(1.15, 1.3, 1.05)
+		_frond_mat.albedo_texture = load("res://assets/pine/textures/pine_atlas_basecolor.png")
+		_frond_mat.uv1_scale = Vector3(SPRAY.size.x, SPRAY.size.y, 1.0)
+		_frond_mat.uv1_offset = Vector3(SPRAY.position.x, SPRAY.position.y, 0.0)
 		_frond_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		_frond_mat.alpha_scissor_threshold = 0.5
 		_frond_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -670,7 +779,7 @@ func _fronds(at: Vector3, amount: int, reach: float) -> void:
 		_frond_mat.backlight_enabled = true
 		_frond_mat.backlight = Color(0.3, 0.42, 0.14)
 		_frond_quad = QuadMesh.new()
-		_frond_quad.size = Vector2(0.9, 0.45)      # the picture is twice as long as it is wide
+		_frond_quad.size = Vector2(0.55, 0.84)     # (the picture's own shape)
 	var key := snappedf(reach, 0.5)
 	var m: ParticleProcessMaterial = _frond_flows.get(key)
 	if m == null:
@@ -759,15 +868,19 @@ func _log_body(radius: float) -> RigidBody3D:
 
 
 ## A log standing on Y: the bark wrapped round it (tiled to its girth so it is
-## never stretched), the sawn end on each cap.
+## never stretched), the sawn end on each cap. A THICK ONE IS OFF THE TREE'S FOOT AND A
+## THIN ONE OFF ITS TOP, and a pine's bark is two sorts: furrowed and near black below,
+## orange and flaking above. Each is a column of the atlas (`BARKS`), running on for ever
+## up and down, and meeting itself where it is gone round once.
 func _log_mesh(radius: float) -> ArrayMesh:
 	var cm := int(round(radius * 100.0))
 	if _meshes.has(cm):
 		return _meshes[cm]
 	var r := maxf(float(cm) / 100.0, 0.04)
 	var half := LOG_LENGTH * 0.5
-	var sides := 16 if r < 0.2 else 28
-	var wraps := maxf(1.0, round(TAU * r / 1.3))
+	var wraps := int(maxf(1.0, round(TAU * r / 1.3)))
+	var sides := 16 if r < 0.2 else 28 / wraps * wraps         # (a whole number to each time round)
+	var bark: Vector2 = BARKS[0 if r >= ORANGE_UNDER else 1]
 	var mesh := ArrayMesh.new()
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -776,8 +889,10 @@ func _log_mesh(radius: float) -> ArrayMesh:
 		for step in [[i, -1.0], [i + 1, -1.0], [i + 1, 1.0], [i, 1.0]]:
 			var a := TAU * float(step[0]) / float(sides)
 			var n := Vector3(cos(a), 0.0, sin(a))
+			# (How far round this time: a side's far edge ends the column, it does not begin the next.)
+			var u := float(i % (sides / wraps) + int(step[0]) - i) / float(sides / wraps)
 			quad.append([n * r + Vector3.UP * half * float(step[1]), n,
-					Vector2(float(step[0]) / float(sides) * wraps, (1.0 - float(step[1])) * 0.5 * LOG_LENGTH / 1.3)])
+					Vector2(lerpf(bark.x, bark.y, u), 0.35 + (1.0 - float(step[1])) * 0.5 * LOG_LENGTH / 1.3 * (bark.y - bark.x))])
 		for j in [0, 1, 2, 0, 2, 3]:
 			st.set_normal(quad[j][1])
 			st.set_uv(quad[j][2])

@@ -114,13 +114,19 @@ scales cloud steps, god-ray samples and shadow reach.
 
 **Everything that grows** (`scripts/world/SCRIPT_flora.gd`)
 
-Firs, ferns, boulders and grass (`assets/fir`, `fern`, `boulder`, `grass`),
-instanced per tile, with the level of detail stepping down by distance: three
-meshes, then for trees crossed-plane impostors and billboards out to the far
-shore. Grass thins with distance and then dissolves. `quality` and `density`
+Pines, ferns, boulders and grass (`assets/pine`, `fern`, `boulder`, `grass`),
+instanced per tile, with the level of detail stepping down by distance: for
+trees four meshes, then one billboard card each out to the far shore. Grass thins with distance and then dissolves. `quality` and `density`
 scale it. Each asset folder has its own README and is rebuilt by a script in
 `tools/`. The sword in the stone (`assets/sword_in_stone`,
 `SCRIPT_sword_stone.gd`) stands on the islet in the mere.
+
+The trees are sixteen Scots pines: tall and bare-stemmed in close wood, wide and
+low-boughed where it is open, crooked on steep ground and out by the island's edge.
+Each is also a scene to drop in anywhere, with its levels of detail, wind and
+collision; `scenes/SCENE_pine_test.tscn` is a yard to walk among them. They are made
+from a bought pack: read `assets/pine/README.md` before passing them on. (The firs that
+stood here before are still in `assets/fir`, planted nowhere and left out of builds.)
 
 **Water**
 

@@ -1,7 +1,7 @@
 class_name Flora
 extends Node3D
 
-# EVERYTHING THAT GROWS OR LIES ON THE ISLAND: firs, ferns, boulders and grass,
+# EVERYTHING THAT GROWS OR LIES ON THE ISLAND: pines, ferns, boulders and grass,
 # placed from the same IslandField that shapes and paints the ground, and drawn
 # as instanced meshes whose level of detail steps down with distance.
 #
@@ -10,9 +10,9 @@ extends Node3D
 # moves the tile swaps that MultiMesh's mesh for a coarser or finer one: the
 # instances are uploaded once and never re-packed. Near tiles are frustum-culled
 # one by one. Trees are the only layer seen from across the island, so beyond the
-# near tiles they are drawn as impostors merged into two island-wide MultiMeshes
-# per kind (crossed planes, then camera-facing billboards) that are re-packed
-# only when the camera crosses into another tile.
+# near tiles they are drawn as billboards, every kind of them together in one
+# MultiMesh to each big square of the island (FAR_CELL), re-packed only when the
+# camera crosses into another tile.
 #
 # THE ORDER OF PLANTING (the user: "rocks and terrain spawn first. trees avoid
 # them and spawn second. bushes spawn third and avoid trees and rocks and decor
@@ -45,8 +45,17 @@ extends Node3D
 @export_range(0.1, 2.0) var density := 1.0
 @export var world_seed := 152
 
-const FIRS := ["fir_small_a", "fir_small_b", "fir_medium_a", "fir_medium_b",
-		"fir_tall_a", "fir_tall_b", "fir_giant_a", "fir_giant_b"]
+## THE TREES: sixteen Scots pines (assets/pine, tools/build_pines.py), in the order the
+## billboards' sheet has them. Tall ones, bare for most of their height, of close wood;
+## wide ones, of thin wood and open ground; and crooked ones, of wherever it is hard to
+## stand: `_pine_for` says which grows where.
+const PINES := ["pine_tall_a", "pine_tall_b", "pine_tall_c", "pine_tall_d", "pine_tall_e",
+		"pine_wide_a", "pine_wide_b", "pine_wide_c", "pine_wide_d", "pine_wide_e", "pine_wide_f", "pine_wide_g", "pine_wide_h",
+		"pine_crooked_a", "pine_crooked_b", "pine_crooked_c"]
+## Where each of the three sorts begins in that list, and how many it has.
+const TALL := Vector2i(0, 5)
+const WIDE := Vector2i(5, 8)
+const CROOKED := Vector2i(13, 3)
 const FERNS := ["fern_small_a", "fern_medium_a", "fern_medium_b", "fern_large_a"]
 const BOULDERS := ["boulder_a", "boulder_b", "boulder_c", "boulder_d", "boulder_e"]
 ## The first of the boulder layer's fresh-dug kinds (the crash's debris): the same
@@ -65,9 +74,9 @@ const BUSHES := 2
 const SPOT_TILE := [32.0, 32.0, 20.0]
 const SPOT_WIDEST := [4.5, 1.2, 1.6]
 ## A boulder's foot as modelled (they are all some 1.8 m across, then scaled),
-## and each fir's trunk at the ground, metres.
+## and each pine's trunk at the ground, metres (as its lowest capsule has it).
 const BOULDER_FOOT := 0.85
-const TRUNKS := [0.13, 0.17, 0.26, 0.30, 0.42, 0.46, 0.62, 0.70]
+const TRUNKS := [0.24, 0.26, 0.20, 0.16, 0.14, 0.29, 0.52, 0.49, 0.42, 0.60, 0.48, 0.48, 0.36, 0.15, 0.15, 0.21]
 ## How much of a fern's, a wood bush's and a berry bush's spread no grass stands in.
 const FERN_FOOT := 0.3
 const BUSH_FOOT := 0.4
@@ -328,72 +337,45 @@ static func _shader_mat(shader: String, params: Dictionary) -> ShaderMaterial:
 
 
 func _build_layers() -> void:
-	var needles := _shader_mat("res://shaders/SHADER_foliage.gdshader", {
-		"albedo_tex": load("res://assets/fir/textures/fir_branch_basecolor.png"),
-		"tint": Color(0.62, 0.74, 0.62), "wind_bend": 0.55, "wind_flutter": 0.05,
-		"backlight": Color(0.1, 0.14, 0.05)})
-	# The mid LODs carry one picture of a whole bough per limb (tools/build_bough_atlas.py).
-	var boughs := _shader_mat("res://shaders/SHADER_foliage.gdshader", {
-		"albedo_tex": load("res://assets/fir/textures/fir_bough_atlas_basecolor.png"),
-		"tint": Color(0.76, 0.84, 0.77), "wind_bend": 0.55, "wind_flutter": 0.03,
-		"backlight": Color(0.1, 0.14, 0.05)})
-	var bark := _shader_mat("res://shaders/SHADER_bark.gdshader", {
-		"albedo_tex": load("res://assets/fir/textures/pine_bark_basecolor.jpg"),
-		"normal_tex": load("res://assets/fir/textures/pine_bark_normal.jpg"),
-		"orm_tex": load("res://assets/fir/textures/pine_bark_orm.jpg"), "wind_bend": 0.55})
 	var frond := _shader_mat("res://shaders/SHADER_foliage.gdshader", {
 		"albedo_tex": load("res://assets/fern/textures/fern_frond_basecolor.png"),
 		"tint": Color(0.8, 0.9, 0.7), "alpha_cut": 0.4, "roughness": 0.65,
 		"wind_bend": 0.07, "wind_flutter": 0.02, "backlight": Color(0.2, 0.26, 0.06)})
 
+	# --- trees: four meshes near, a billboard far. Everything about a pine is in its own
+	# scene (tools/build_pines.gd): the meshes with their materials on them, the capsules
+	# that follow its trunk, how thick it is, and what of it gives shade.
 	# (A TREE HANDS OVER BY THE CLOCK: see SHADERINC_lod_fade's lod_timed, and `_lod_eye`.)
-	for mat: ShaderMaterial in [needles, boughs, bark]:
-		mat.set_shader_parameter("lod_timed", true)
-
-	# --- trees: three meshes near, crossed planes and billboards far
 	var tree_kinds: Array[Dictionary] = []
-	for fir in FIRS:
+	for pine in PINES:
+		var tree := (load("res://assets/pine/%s/%s.tscn" % [pine, pine]) as PackedScene).instantiate()
 		var lods: Array = []
-		# FOUR MESHES of the six tools/build_fir.py makes: every frond a card at the
-		# first two, one card to a limb at the next two. The last two (a few wide
-		# cards) are not used: see TREE_MESH_REACH.
 		for i in 4:
-			var m := _mesh_of("res://assets/fir/%s/%s_lod%d.gltf" % [fir, fir, i])
-			m.surface_set_material(0, bark)
-			m.surface_set_material(1, needles if i < 2 else boughs)
-			lods.append(m)
-		var atlas := "res://assets/fir/textures/impostors/%s_impostor_" % fir
-		var board := _mesh_of("res://assets/fir/%s/%s_lod7_billboard.gltf" % [fir, fir])
-		board.surface_set_material(0, _shader_mat("res://shaders/SHADER_impostor.gdshader", {
-			"albedo_tex": load(atlas + "basecolor.png"),
-			"tint": Color(1.05, 0.98, 1.3), "billboard": true, "lod_timed": true, "uv_scale_x": 4.0,
-			# (Lit as the round crown it stands for: SHADER_impostor's volume_light.)
-			"volume_light": true, "normal_tex": load(atlas + "normal.png")}))
-		# THE MIDDLE DISTANCE (the user: "make intermediate far trees camera plane Y
-		# axis billboards instead of cross meshes"): the same single card, turned
-		# about the vertical to the camera's plane, not two crossed cards.
-		var cross := board.duplicate() as ArrayMesh
-		cross.surface_set_material(0, _shader_mat("res://shaders/SHADER_impostor.gdshader", {
-			"albedo_tex": load(atlas + "basecolor.png"),
-			"tint": Color(1.05, 0.98, 1.3), "billboard": true, "face_plane": true, "lod_timed": true, "uv_scale_x": 4.0,
-			# (Lit as the round crown it stands for: SHADER_impostor's volume_light.)
-			"volume_light": true, "normal_tex": load(atlas + "normal.png")}))
-		# The trunk, to walk into: a post as thick as this fir's foot.
-		var trunk := CylinderShape3D.new()
-		trunk.radius = TRUNKS[FIRS.find(fir)] * 1.2
-		trunk.height = 8.0
-		tree_kinds.append({"lods": lods, "cross": cross, "board": board, "shape": trunk, "shape_lift": 4.0})
+			lods.append((tree.get_node("LOD%d" % i) as MeshInstance3D).mesh)
+		# WHAT IS WALKED INTO: the capsules someone on foot could reach (`TRUNK_REACH`), of
+		# the trunk, of a second one where it forks, and of low limbs: [shape, where on the tree].
+		var shapes: Array = []
+		for cs: CollisionShape3D in tree.find_children("*", "CollisionShape3D", false):
+			var c := cs.shape as CapsuleShape3D
+			if cs.position.y - (c.height * 0.5 - c.radius) * absf(cs.basis.y.y) < TRUNK_REACH:
+				shapes.append([c, cs.transform])
+		var crown: Array = tree.get_meta(&"crown")
+		tree_kinds.append({"lods": lods, "shapes": shapes, "girth": float(tree.get_meta(&"girth")),
+			"tall": (lods[0] as Mesh).get_aabb().end.y, "crown": crown[0], "crown_half": crown[1], "crown_wide": crown[2]})
+		tree.free()
 	_layers.append({
 		# FIVE LEVELS: the four meshes hand over at these distances, then from
-		# `radius` (TREE_MESH_REACH) the billboard, which is the picture of the
-		# nearest mesh. (`cross_reach` is where a second set of billboards used to
-		# take over from the first: out of reach now, so there is one set, and
-		# half the draws.)
+		# `radius` (TREE_MESH_REACH) the billboard: one card that has a picture of
+		# the tree from each of eight sides, and shows the one taken from nearest
+		# where the eye is.
 		"name": "trees", "tile": 32.0, "radius": TREE_MESH_REACH * _scale, "stride": STRIDE,
-		"dists": [9.0 * _scale, 18.0 * _scale, 32.0 * _scale],
+		"dists": [8.0 * _scale, 16.0 * _scale, 27.0 * _scale],
 		"shadow_lods": 4 if quality > 0 else 3,
 		"kinds": tree_kinds, "place": _place_trees, "prefill": true,
-		"cross_reach": 1.0e5, "height": 50.0, "collide": true,
+		# (ONE CARD FOR ALL SIXTEEN: which kind each tree is goes with it, `_far_tile`.
+		# So the far wood is one draw to a square of the island, not one to a kind.)
+		"far_mesh": load("res://assets/pine/%s/%s_lod4.res" % [PINES[0], PINES[0]]), "far_tiles": {},
+		"height": 50.0, "collide": true,
 		# Each tree picks its own level (see _near_update): not a tile at a time.
 		"near_field": true,
 	})
@@ -476,7 +458,7 @@ func _build_layers() -> void:
 			var copy := m.duplicate() as ArrayMesh
 			copy.surface_set_material(0, dug)
 			fresh.append(copy)
-		boulder_kinds.append({"lods": fresh, "shape": boulder_kinds[i]["shape"], "shape_lift": 0.0})
+		boulder_kinds.append({"lods": fresh, "shape": boulder_kinds[i]["shape"]})
 	var steps: Array = []
 	for d in MeshLods.distances((boulder_kinds[0]["lods"] as Array).size(), 3.0, 2.4):
 		steps.append(float(d) * _scale)
@@ -540,14 +522,15 @@ func _build_layers() -> void:
 		layer["radius0"] = layer["radius"]
 		layer["dists0"] = (layer["dists"] as Array).duplicate()
 		layer["shadow_lods0"] = layer["shadow_lods"]
-		if layer.has("cross_reach"):
-			layer["cross0"] = layer["cross_reach"]
 		var holder := Node3D.new()
 		holder.name = String(layer["name"]).capitalize()
 		add_child(holder)
 		layer["holder"] = holder
-		if layer.has("cross_reach"):
-			layer["far"] = _far_instances(layer, holder)
+		if layer.has("far_mesh"):
+			# Filled by `_repack_far`: one MultiMesh to a FAR_CELL square of the island,
+			# each with that square's bounds, so the far forest is frustum- and
+			# occlusion-culled square by square instead of being one island-wide draw.
+			layer["far"] = {"holder": holder, "mms": {}}
 
 
 var _blades: ShaderMaterial
@@ -574,13 +557,13 @@ func _grass_shown(lots: PackedByteArray, near: float) -> int:
 
 ## THE GRAPHICS MENU'S HAND ON THE PLANTS. Each is a multiple of what the layers
 ## were built with: `veg` how far the plant meshes are drawn, `lod` how far each
-## level of detail is held before the next takes over, `impostor` how far the
-## trees' crossed cards reach before the flat boards, `grass` how far the grass
-## runs. `grass_keep` is the share of grass clumps drawn; `grass_far` the share
+## level of detail is held before the next takes over, `_impostor` nothing now
+## (the trees have one sort of billboard, from where their meshes stop), `grass`
+## how far the grass runs. `grass_keep` is the share of grass clumps drawn; `grass_far` the share
 ## of THOSE still drawn at the far end of it (the grass thins with distance);
 ## `shadows` whether plants cast any. Everything open is closed and reopened to
 ## the new distances.
-func apply_view(veg: float, lod: float, impostor: float, grass: float, grass_keep: float, shadows: bool, grass_far := 0.22,
+func apply_view(veg: float, lod: float, _impostor: float, grass: float, grass_keep: float, shadows: bool, grass_far := 0.22,
 		grass_thick := THIN_FROM) -> void:
 	# (The grass is at its full density out to `grass_thick` of its reach, and
 	# down to its far share half the rest of the way on.)
@@ -609,8 +592,6 @@ func apply_view(veg: float, lod: float, impostor: float, grass: float, grass_kee
 				radius = maxf(radius, float(dists[-1]) * 1.15)
 			layer["dists"] = dists
 			layer["radius"] = radius
-			if layer.has("cross0"):
-				layer["cross_reach"] = maxf(float(layer["cross0"]) * impostor, radius * 1.3)
 		layer["shadow_lods"] = int(layer["shadow_lods0"]) if shadows else 0
 		layer["rebin"] = true
 		layer["levels_due"] = true
@@ -621,12 +602,8 @@ func apply_view(veg: float, lod: float, impostor: float, grass: float, grass_kee
 				_close_level(held[level])
 			held.clear()
 		if layer.has("far"):
-			var mms: Dictionary = layer["far"]["mms"]
-			for slot in mms:
-				var mmi: MultiMeshInstance3D = mms[slot]
-				var cross_reach := float(layer["cross_reach"])
-				mmi.set_instance_shader_parameter(&"lod_in", cross_reach if slot.z % 2 == 1 else float(layer["radius"]))
-				mmi.set_instance_shader_parameter(&"lod_out", 0.0 if slot.z % 2 == 1 else cross_reach)
+			for mmi: MultiMeshInstance3D in (layer["far"]["mms"] as Dictionary).values():
+				mmi.set_instance_shader_parameter(&"lod_in", float(layer["radius"]))
 		layer["cam_tile"] = Vector2i(1 << 30, 0)
 
 
@@ -745,13 +722,6 @@ static func clump_at(x: float, z: float) -> Vector3:
 	return best
 
 
-func _far_instances(_layer: Dictionary, holder: Node3D) -> Dictionary:
-	# Filled by `_repack_far`: one MultiMesh per (kind, impostor, FAR_CELL square of
-	# island), each with that square's bounds, so the far forest is frustum- and
-	# occlusion-culled square by square instead of being one island-wide draw.
-	return {"holder": holder, "mms": {}}
-
-
 # ------------------------------------------------------------------ placement
 # These run on worker threads. `f` is a private clone of the field.
 
@@ -857,15 +827,17 @@ static func ring_of(e: float) -> float:
 
 
 ## How deep the band of ferns is, metres.
-## HOW FAR A TREE IS A MESH, metres (at the vegetation distance's 1x); past it,
-## a billboard. It was 140, with two more meshes of a few wide cards each from 55
-## on: those never looked like the tree either side of them (the user: "one of
-## the tree LODs is visually inconsistent with the others", then "work on even
-## greater consistency with tree LODs", "optimize trees if possible"). The
-## billboard is a picture of the nearest mesh itself, lit as it is, so from here
-## out every tree is the same tree as the one beside the player, for two
-## triangles in place of several hundred and one draw in place of two.
-const TREE_MESH_REACH := 60.0
+## HOW FAR A TREE IS A MESH, metres (at the vegetation distance's 1x); past it, a
+## billboard. The user, of the firs before these: "one of the tree LODs is visually
+## inconsistent with the others", "work on even greater consistency with tree
+## LODs", "optimize trees if possible". The billboard is a set of pictures of the
+## same tree from eight sides, and from about here a texel of them is a pixel on a
+## 1080-line screen: any nearer and it is a blur, any further and a mesh of a
+## thousand triangles and more stands for what two would.
+const TREE_MESH_REACH := 50.0
+## Of the shapes that follow a pine's trunk, those that begin lower than this can be
+## walked into, metres up it.
+const TRUNK_REACH := 3.2
 const FERN_BAND := 22.0
 ## The squares the ferns clump in, metres, and how far in to its clump's middle
 ## a fern is drawn (0 not at all, 1 all on one spot).
@@ -901,11 +873,6 @@ func _place_trees(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 	var bufs := _blank(layer)
 	var grid := 14.0
 	var tile := float(layer["tile"])
-	# A stand is of an age: each tile draws from two kinds, chosen by a slow hash,
-	# so sizes drift across the island instead of being shuffled tree by tree.
-	var stand := _hash(key.x >> 1, key.y >> 1, 11)
-	var first := clampi(int(stand * 4.0), 0, 3) * 2
-	var pair := [first + (key.x & 1), mini(7, first + 2 + (key.y & 1)) if _hash(key.x, key.y, 12) > 0.6 else first + ((key.x + 1) & 1)]
 	var x0 := float(key.x) * tile
 	var z0 := float(key.y) * tile
 	var c0x := int(floor(x0 / grid))
@@ -951,16 +918,45 @@ func _place_trees(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 				continue
 			if _hash(cx, cz, 3) > want:
 				continue
-			var kind: int = pair[0] if _hash(cx, cz, 4) < 0.65 else pair[1]
+			var kind := _pine_for(key, s, _hash(cx, cz, 4), _hash(cx, cz, 10), rim)
 			var size := 0.85 + 0.3 * _hash(cx, cz, 5)
 			# STAGE TWO: not where a rock lies (its trunk clear of the rock's foot).
 			if _hits(ROCKS, f, x, z, float(TRUNKS[kind]) * size + 0.25):
 				continue
 			var basis := Basis(Vector3.UP, _hash(cx, cz, 6) * TAU)
 			basis = Basis(Vector3(1, 0, 0), (_hash(cx, cz, 7) - 0.5) * 0.07) * basis
-			_push(bufs[kind], basis.scaled(Vector3.ONE * size), Vector3(x, float(s["height"]) - 0.25 - float(s.get("slope", 0.0)) * 5.0, z))
-	_place_rim(f, bufs, pair, x0, z0, tile)
+			_push(bufs[kind], basis.scaled(Vector3.ONE * size), Vector3(x, float(s["height"]) - _sunk(kind, s), z))
+	_place_rim(f, bufs, key, x0, z0, tile)
 	return bufs
+
+
+## WHICH PINE STANDS HERE (`one` and `two`, this tree's own two lots, 0 to 1). A Scots
+## pine is the shape of where it grew: in close wood it goes straight up, bare to its
+## top third, after the light; with room round it it is wide, and boughed low; and on
+## steep ground, in the sand and out by the island's edge it is stunted and bent. (In
+## twos, so a stand is of a sort: each square of 64 m has two of the tall ones and two
+## of the wide ones for its own. It keeps the draws down as well.)
+func _pine_for(key: Vector2i, s: Dictionary, one: float, two: float, rim: float) -> int:
+	var sx := key.x >> 1
+	var sz := key.y >> 1
+	var close := smoothstep(0.35, 0.8, float(s.get("forest", 0.0)) + (_hash(sx, sz, 11) - 0.5) * 0.4)
+	var hard := maxf(smoothstep(STEEP * 0.45, STEEP, float(s.get("slope", 0.0))),
+			1.0 - smoothstep(EDGE * 2.0, 0.12, float(s.get("mask", 1.0))))
+	var bent := maxf(lerpf(0.07, 0.6, hard), 0.35 * rim)
+	var sort := CROOKED
+	if one >= bent:
+		# (The wood at the edge of the world is close whatever the field makes of it.)
+		sort = TALL if (one - bent) / (1.0 - bent) < maxf(lerpf(0.22, 0.8, close), 0.9 * rim) else WIDE
+	var first := int(_hash(sx, sz, 12 + sort.x) * sort.y)
+	var next := first + 1 + int(_hash(sx, sz, 40 + sort.x) * (sort.y - 1))
+	return sort.x + (first if two < 0.6 else next) % sort.y
+
+
+## How far into the ground a pine is set, metres: more on a slope, or its downhill
+## side would stand clear of it. (The wide ones have roots that show, and go down a
+## long way under them.)
+static func _sunk(kind: int, s: Dictionary) -> float:
+	return (0.08 if kind >= WIDE.x and kind < WIDE.x + WIDE.y else 0.25) + float(s.get("slope", 0.0)) * 5.0
 
 
 ## How far into the wood at the island's edge a sample is, 0..1 (`RIM_*`).
@@ -976,7 +972,7 @@ static func rim_of(s: Dictionary) -> float:
 ## THE RIM'S OWN TREES, on the closer grid, between the ordinary ones: where
 ## the wood at the edge is (`rim_of`), all but every spot that is not a path,
 ## water, a rock or a trunk already.
-func _place_rim(f: IslandField, bufs: Array, pair: Array, x0: float, z0: float, tile: float) -> void:
+func _place_rim(f: IslandField, bufs: Array, key: Vector2i, x0: float, z0: float, tile: float) -> void:
 	var grid := RIM_GRID
 	for cz in range(int(floor(z0 / grid)), int(floor((z0 + tile) / grid)) + 1):
 		for cx in range(int(floor(x0 / grid)), int(floor((x0 + tile) / grid)) + 1):
@@ -994,13 +990,13 @@ func _place_rim(f: IslandField, bufs: Array, pair: Array, x0: float, z0: float, 
 					or String(s.get("surface", "")) == "sand" or float(s.get("slope", 0.0)) > STEEP * 1.6 \
 					or CliffRocks.covers(x, z, 1.5):
 				continue
-			var kind: int = pair[0] if _hash(cx, cz, 74) < 0.6 else pair[1]
+			var kind := _pine_for(key, s, _hash(cx, cz, 74), _hash(cx, cz, 78), rim)
 			var size := 0.8 + 0.4 * _hash(cx, cz, 75)
 			if _hits(ROCKS, f, x, z, float(TRUNKS[kind]) * size + 0.25):
 				continue
 			var basis := Basis(Vector3.UP, _hash(cx, cz, 76) * TAU)
 			basis = Basis(Vector3(1, 0, 0), (_hash(cx, cz, 77) - 0.5) * 0.07) * basis
-			_push(bufs[kind], basis.scaled(Vector3.ONE * size), Vector3(x, float(s["height"]) - 0.25 - float(s.get("slope", 0.0)) * 5.0, z))
+			_push(bufs[kind], basis.scaled(Vector3.ONE * size), Vector3(x, float(s["height"]) - _sunk(kind, s), z))
 
 
 func _place_ferns(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
@@ -1758,7 +1754,7 @@ func prefill_covered() -> void:
 ## and only places whatever the file does not hold. No file, or one whose
 ## signature no longer matches, and it is all worked out here as before.
 const BAKE_STORE := "flora"
-const BAKE_VERSION := 12
+const BAKE_VERSION := 13
 ## Ground steeper than this (rise over run) is a cliff's face and bare: where the
 ## terrain's shader begins to draw it as rock (`cliff_face` there: 0.55).
 const ROCK_FACE := 0.52
@@ -2063,9 +2059,10 @@ func _rebuild_colliders(layer: Dictionary, cam_tile: Vector2i) -> void:
 		var body := StaticBody3D.new()
 		body.name = "Colliders_%d_%d" % [key.x, key.y]
 		for k in kinds.size():
-			var shape: Shape3D = kinds[k].get("shape")
+			# (A tree has several, each with its place on it; a boulder one.)
+			var shapes: Array = kinds[k].get("shapes", [[kinds[k].get("shape"), Transform3D.IDENTITY]])
 			var buf: PackedFloat32Array = bufs[k]
-			if shape == null:
+			if shapes[0][0] == null:
 				continue
 			for i in range(0, buf.size(), stride):
 				var basis := Basis(Vector3(buf[i], buf[i + 4], buf[i + 8]), Vector3(buf[i + 1], buf[i + 5], buf[i + 9]),
@@ -2073,11 +2070,13 @@ func _rebuild_colliders(layer: Dictionary, cam_tile: Vector2i) -> void:
 				# (The crash's gravel stops nothing: too small to, and too many.)
 				if k >= DEBRIS_KIND and basis.get_scale().x < GRAVEL:
 					continue
-				var cs := CollisionShape3D.new()
-				cs.shape = shape
-				cs.transform = Transform3D(basis, Vector3(buf[i + 3], buf[i + 7], buf[i + 11])
-						+ basis.y * float(kinds[k].get("shape_lift", 0.0)))
-				body.add_child(cs)
+				var foot := Vector3(buf[i + 3], buf[i + 7], buf[i + 11])
+				for part: Array in shapes:
+					var cs := CollisionShape3D.new()
+					cs.shape = part[0]
+					cs.transform = Transform3D(basis, foot) * (part[1] as Transform3D)
+					cs.set_meta(&"foot", foot)          # (whose it is: `_take_out`, `_sweep`)
+					body.add_child(cs)
 		(layer["holder"] as Node3D).add_child(body)
 		held[key] = body
 
@@ -2128,10 +2127,10 @@ func tree_on(from: Vector3, dir: Vector3, reach: float, slack := 0.35) -> Dictio
 					var p := Vector2(buf[i + 3], buf[i + 11])
 					var t := clampf((p - a).dot(d), 0.0, reach)
 					var size := Vector3(buf[i + 1], buf[i + 5], buf[i + 9]).length()
-					var r := float((kinds[k]["shape"] as CylinderShape3D).radius) / 1.2 * size
+					var r := float(kinds[k]["girth"]) * size
 					if (a + d * t).distance_to(p) > r + slack or t >= best_t:
 						continue
-					var h := float((kinds[k]["lods"][0] as Mesh).get_aabb().size.y) * size
+					var h := float(kinds[k]["tall"]) * size
 					if from.y < buf[i + 7] - 1.0 or from.y > buf[i + 7] + h:
 						continue
 					best_t = t
@@ -2143,10 +2142,10 @@ func tree_on(from: Vector3, dir: Vector3, reach: float, slack := 0.35) -> Dictio
 
 
 ## Is a line from `from` along `dir` (toward the sun, say) cut off by a tree's
-## crown within `reach` metres? Each tree round `from` taken as a cone: its point
-## at the tree's top, as wide as the tree at a sixth of the way up, bare trunk
-## below that. By the placed trees themselves, as `tree_on` is; a few hundred
-## multiplications, no physics.
+## crown within `reach` metres? Each tree round `from` taken as an egg: as tall and
+## as wide as its needles go (measured, tools/build_pines.py's `crown`), and bare
+## trunk below that, which shades nothing to speak of. By the placed trees
+## themselves, as `tree_on` is; a few hundred multiplications, no physics.
 func tree_shade(from: Vector3, dir: Vector3, reach := 70.0) -> bool:
 	var layer := _tree_layer()
 	if layer.is_empty() or dir.y <= 0.01:
@@ -2154,48 +2153,44 @@ func tree_shade(from: Vector3, dir: Vector3, reach := 70.0) -> bool:
 	var tile := float(layer["tile"])
 	var cache: Dictionary = layer["cache"]
 	var kinds: Array = layer["kinds"]
-	var wide := PackedFloat32Array()
-	var tall := PackedFloat32Array()
-	for kind: Dictionary in kinds:
-		var box := (kind["lods"][0] as Mesh).get_aabb()
-		wide.append(maxf(box.size.x, box.size.z) * 0.5)
-		tall.append(box.size.y)
-	var a := Vector2(from.x, from.z)
-	var flat := Vector2(dir.x, dir.z)
-	var d := flat.normalized() if flat.length() > 0.001 else Vector2.ZERO
-	var rise := dir.y / maxf(flat.length(), 0.001)        # metres up for a metre along
-	# Only the tiles the line passes over (and those a crown's width to either
-	# side of it), and only as far as a tree could still be tall enough to reach it.
+	dir = dir.normalized()
+	# Only the tiles the line passes over (and those a crown's width round it), and
+	# only as far as a tree could still be tall enough to reach it.
 	var highest := 0.0
-	for h in tall:
-		highest = maxf(highest, h * 1.6)
-	reach = minf(reach, highest / maxf(rise, 0.01))
-	var side := Vector2(-d.y, d.x) * 7.0
+	for kind: Dictionary in kinds:
+		highest = maxf(highest, float(kind["tall"]) * 1.6)
+	var flat := Vector2(dir.x, dir.z)
+	reach = minf(reach, highest * flat.length() / dir.y)
+	var d := flat.normalized()
 	var tiles := {}
 	var along := 0.0
 	while along <= reach + tile * 0.5:
-		var mid := a + d * minf(along, reach)
-		for off: Vector2 in [Vector2.ZERO, side, -side]:
-			tiles[Vector2i(int(floor((mid.x + off.x) / tile)), int(floor((mid.y + off.y) / tile)))] = true
+		var mid := Vector2(from.x, from.z) + d * minf(along, reach)
+		for off: Vector2 in [Vector2(-9, -9), Vector2(9, -9), Vector2(-9, 9), Vector2(9, 9)]:
+			tiles[Vector2i(((mid + off) / tile).floor())] = true
 		along += tile * 0.5
 	for key: Vector2i in tiles:
-		if true:
-			var bufs: Variant = cache.get(key)
-			if bufs == null:
-				continue
-			for k in kinds.size():
-				var buf: PackedFloat32Array = bufs[k]
-				for i in range(0, buf.size(), STRIDE):
-					var p := Vector2(buf[i + 3], buf[i + 11])
-					var t := (p - a).dot(d)
-					if t < 0.0 or t > reach:
-						continue
-					var size := Vector3(buf[i + 1], buf[i + 5], buf[i + 9]).length()
-					var up := (from.y + rise * t - buf[i + 7]) / (tall[k] * size)
-					if up < 0.16 or up > 1.0:
-						continue
-					if (a + d * t).distance_to(p) < wide[k] * size * (1.0 - up) / 0.84:
-						return true
+		var bufs: Variant = cache.get(key)
+		if bufs == null:
+			continue
+		for k in kinds.size():
+			var buf: PackedFloat32Array = bufs[k]
+			var mid: Vector3 = kinds[k]["crown"]
+			var half := float(kinds[k]["crown_half"])
+			var wide := float(kinds[k]["crown_wide"])
+			for i in range(0, buf.size(), STRIDE):
+				# From the crown's middle, where this tree has it (they are not over their feet).
+				var q := from - Vector3(buf[i + 3] + buf[i] * mid.x + buf[i + 1] * mid.y + buf[i + 2] * mid.z,
+						buf[i + 7] + buf[i + 4] * mid.x + buf[i + 5] * mid.y + buf[i + 6] * mid.z,
+						buf[i + 11] + buf[i + 8] * mid.x + buf[i + 9] * mid.y + buf[i + 10] * mid.z)
+				var size := Vector3(buf[i + 1], buf[i + 5], buf[i + 9]).length()
+				# In a space where the egg is a ball one across its middle to its edge: does
+				# the line come within that of it, at or after its start?
+				var into := Vector3(1.0 / wide, 1.0 / half, 1.0 / wide) / size
+				q *= into
+				var v := (dir * into).normalized()
+				if (q + v * maxf(-q.dot(v), 0.0)).length_squared() < 1.0:
+					return true
 	return false
 
 
@@ -2380,6 +2375,7 @@ func _take_out(layer: Dictionary, tree: Dictionary, near: float) -> void:
 	var cut := buf.slice(0, i)
 	cut.append_array(buf.slice(i + STRIDE))
 	bufs[int(tree["kind"])] = cut
+	(layer.get("far_tiles", {}) as Dictionary).erase(key)
 	# The tile's open levels take the shorter buffer as they stand: nothing is
 	# closed, rebuilt or reopened, so a felling costs one buffer upload a level.
 	layer["rebin"] = true
@@ -2400,7 +2396,7 @@ func _take_out(layer: Dictionary, tree: Dictionary, near: float) -> void:
 	var origin: Vector3 = tree["origin"]
 	for body: Node in _col_bodies(layer):
 		for c in body.get_children():
-			var at: Vector3 = (c as Node3D).position
+			var at: Vector3 = c.get_meta(&"foot")
 			if absf(at.x - origin.x) < near and absf(at.z - origin.z) < near:
 				c.queue_free()
 
@@ -2497,6 +2493,7 @@ func _sweep(layer: Dictionary, key: Vector2i, zones: Array) -> void:
 					mmi.multimesh.buffer = kept
 	if not gone:
 		return
+	(layer.get("far_tiles", {}) as Dictionary).erase(key)
 	if layer.has("packed"):
 		(layer["cache"] as Dictionary)[key] = [_pack_grass(bufs[0], key, tile)]
 	if open != null:
@@ -2504,8 +2501,9 @@ func _sweep(layer: Dictionary, key: Vector2i, zones: Array) -> void:
 	layer["rebin"] = true
 	for body: Node in _col_bodies(layer):
 		for c in body.get_children():
+			var foot: Vector3 = c.get_meta(&"foot")
 			for zone in near:
-				var at: Vector3 = (zone[0] as Transform3D) * Vector3((c as Node3D).position.x, (zone[2] as Vector3).y, (c as Node3D).position.z)
+				var at: Vector3 = (zone[0] as Transform3D) * Vector3(foot.x, (zone[2] as Vector3).y, foot.z)
 				if absf(at.x) <= (zone[1] as Vector2).x and absf(at.z) <= (zone[1] as Vector2).y:
 					c.queue_free()
 					break
@@ -2937,10 +2935,9 @@ func _open_level(layer: Dictionary, key: Vector2i, bufs: Array, lod: int, lo: fl
 const FAR_CELL := 512.0
 
 
-## The trees beyond the near tiles, as impostors: the double cross from `radius`
-## out to `cross_reach`, billboards beyond, merged per kind within each FAR_CELL
-## square. A tile in the band round either distance goes into both sides of it,
-## and the shader hands over between them plant by plant.
+## The trees beyond the near tiles, as billboards from `radius` on out, all kinds
+## together within each FAR_CELL square. A tile in the band round that distance is
+## drawn both ways, and the shader hands over between them plant by plant.
 ## THE FAR IMPOSTORS ARE REPACKED A SLICE A FRAME. Repacking walks every tree
 ## tile on the island, and done all at once on each tile crossed it was a 30 to
 ## 40 ms frame every second at truck speed (tests/TIME_drive.gd). So a crossing
@@ -2960,11 +2957,9 @@ func _repack_step(layer: Dictionary) -> void:
 	var job: Dictionary = layer["repack"]
 	var t0 := Time.get_ticks_usec()
 	var tile := float(layer["tile"])
-	var cross_reach := float(layer["cross_reach"])
-	var kinds: Array = layer["kinds"]
 	var cache: Dictionary = layer["cache"]
 	var keys: Array = job["keys"]
-	var packed: Dictionary = job["packed"]   # Vector3i(cell x, cell z, kind * 2 + board) -> buffer
+	var packed: Dictionary = job["packed"]   # Vector2i(cell x, cell z) -> buffer
 	var marks: Dictionary = job["marks"]     # the same -> what went into it, to tell if it changed
 	var at: Vector3 = job["at"]
 	var radius: float = job["radius"]
@@ -2981,50 +2976,67 @@ func _repack_step(layer: Dictionary) -> void:
 		var span := _tile_span(layer, key, at)
 		var cx := int(floor((float(key.x) + 0.5) * tile / FAR_CELL))
 		var cz := int(floor((float(key.y) + 0.5) * tile / FAR_CELL))
-		for board in 2:
-			# A tile's width of slack either way: this is only redone when the camera
-			# crosses into another tile.
-			if board == 0 and (span.y < radius * (1.0 - LOD_BAND) - tile or span.x > cross_reach * (1.0 + LOD_BAND) + tile):
-				continue
-			if board == 1 and span.y < cross_reach * (1.0 - LOD_BAND) - tile:
-				continue
-			for k in kinds.size():
-				var from: PackedFloat32Array = bufs[k]
-				if from.is_empty():
-					continue
-				var slot := Vector3i(cx, cz, k * 2 + board)
-				var into: PackedFloat32Array = packed.get(slot, PackedFloat32Array())
-				into.append_array(from)
-				packed[slot] = into
-				marks[slot] = int(marks.get(slot, 0)) + hash(key) + from.size()
+		# A tile's width of slack: this is only redone when the camera crosses into
+		# another tile.
+		if span.y < radius * (1.0 - LOD_BAND) - tile:
+			continue
+		var from := _far_tile(layer, key)
+		if from.is_empty():
+			continue
+		var slot := Vector2i(cx, cz)
+		var into: PackedFloat32Array = packed.get(slot, PackedFloat32Array())
+		packed[slot] = null                      # (or appending would copy the whole of it)
+		into.append_array(from)
+		packed[slot] = into
+		marks[slot] = int(marks.get(slot, 0)) + hash(key) + from.size()
 	layer.erase("repack")
 	var far: Dictionary = layer["far"]
 	var mms: Dictionary = far["mms"]
 	var had: Dictionary = far.get("marks", {})
-	for slot in mms:
+	for slot: Vector2i in mms:
 		var mmi: MultiMeshInstance3D = mms[slot]
 		if not packed.has(slot):
 			mmi.multimesh.instance_count = 0
-		if slot.z % 2 == 0:
-			mmi.set_instance_shader_parameter(&"lod_in", radius)
-	for slot in packed:
+		mmi.set_instance_shader_parameter(&"lod_in", radius)
+	for slot: Vector2i in packed:
 		var mmi: MultiMeshInstance3D = mms.get(slot)
 		if mmi == null:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = kinds[slot.z / 2]["board" if slot.z % 2 == 1 else "cross"]
+			mm.use_custom_data = true
+			mm.mesh = layer["far_mesh"]
 			mmi = MultiMeshInstance3D.new()
 			mmi.multimesh = mm
-			mmi.custom_aabb = AABB(Vector3(slot.x * FAR_CELL - 30.0, -20.0, slot.y * FAR_CELL - 30.0),
-					Vector3(FAR_CELL + 60.0, 140.0, FAR_CELL + 60.0))
+			# (From under the cloud deck, where the wood at the island's edge goes down.)
+			mmi.custom_aabb = AABB(Vector3(slot.x * FAR_CELL - 30.0, -60.0, slot.y * FAR_CELL - 30.0),
+					Vector3(FAR_CELL + 60.0, 200.0, FAR_CELL + 60.0))
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mmi.set_instance_shader_parameter(&"lod_in", cross_reach if slot.z % 2 == 1 else radius)
-			mmi.set_instance_shader_parameter(&"lod_out", 0.0 if slot.z % 2 == 1 else cross_reach)
+			mmi.set_instance_shader_parameter(&"lod_in", radius)
+			mmi.set_instance_shader_parameter(&"lod_out", 0.0)
 			(far["holder"] as Node3D).add_child(mmi)
 			mms[slot] = mmi
 		elif had.get(slot, -1) == marks[slot] and mmi.multimesh.instance_count > 0:
 			continue          # the same tiles as last time: nothing to upload
 		var buf: PackedFloat32Array = packed[slot]
-		mmi.multimesh.instance_count = buf.size() / STRIDE
+		mmi.multimesh.instance_count = buf.size() / STRIDE_CUSTOM
 		mmi.multimesh.buffer = buf
 	far["marks"] = marks
+
+
+## A tile's trees as the billboards want them: every kind in one list, each with
+## which kind it is (its custom data's x, SHADER_pine_billboard). Made once and
+## kept, until one is taken out of it.
+func _far_tile(layer: Dictionary, key: Vector2i) -> PackedFloat32Array:
+	var held: Dictionary = layer["far_tiles"]
+	var have: Variant = held.get(key)
+	if have != null:
+		return have
+	var out := PackedFloat32Array()
+	var bufs: Array = (layer["cache"] as Dictionary)[key]
+	for k in bufs.size():
+		var buf: PackedFloat32Array = bufs[k]
+		for i in range(0, buf.size(), STRIDE):
+			out.append_array(buf.slice(i, i + STRIDE))
+			out.append_array([float(k), 0.0, 0.0, 0.0])
+	held[key] = out
+	return out

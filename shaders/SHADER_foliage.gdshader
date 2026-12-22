@@ -1,4 +1,4 @@
-// FOLIAGE: fir needles, fern fronds and grass. Lit, alpha-tested cards that sway.
+// FOLIAGE: fern fronds and grass. Lit, alpha-tested cards that sway.
 // DOUBLE-SIDED: every card is drawn from both faces. The engine turns the normal
 // round on a back face, which would shade the underside of a bough black; the
 // fragment shader turns it back, so both faces are lit by the card's one outward

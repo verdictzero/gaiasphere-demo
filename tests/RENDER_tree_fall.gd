@@ -1,6 +1,6 @@
 extends SceneTree
 
-# A FIR FELLED, seen from the side as it comes down: pictures just after the
+# A TREE FELLED, seen from the side as it comes down: pictures just after the
 # crown hits (fronds and needles thrown up) to renders/tree_fall_*.png.
 #
 #   godot --path . --script res://tests/RENDER_tree_fall.gd

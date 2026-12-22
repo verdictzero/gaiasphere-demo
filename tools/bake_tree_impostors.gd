@@ -16,6 +16,10 @@ extends SceneTree
 #   xvfb-run -a godot --path . --script res://tools/bake_tree_impostors.gd -- --out=/some/folder
 #   python3 tools/pack_tree_impostors.py /some/folder assets/fir/textures/impostors
 
+# (The firs stood on the island until the pines of assets/pine took their place.)
+const FIRS := ["fir_small_a", "fir_small_b", "fir_medium_a", "fir_medium_b",
+		"fir_tall_a", "fir_tall_b", "fir_giant_a", "fir_giant_b"]
+
 const TALL := 4096       # as drawn: twice what is kept, and as wide as the card is to its height
 
 const COLOUR := """
@@ -93,7 +97,7 @@ func _initialize() -> void:
 
 
 func _stage() -> void:
-	var fir: String = Flora.FIRS[_at]
+	var fir: String = FIRS[_at]
 	var mesh := Flora._mesh_of("res://assets/fir/%s/%s_lod0.gltf" % [fir, fir])
 	var card := Flora._mesh_of("res://assets/fir/%s/%s_lod7_billboard.gltf" % [fir, fir])
 	var box := card.get_aabb()
@@ -115,13 +119,13 @@ func _process(_d: float) -> bool:
 	_n += 1
 	if _n % 6 != 5:
 		return false
-	var fir: String = Flora.FIRS[_at]
+	var fir: String = FIRS[_at]
 	_view.get_texture().get_image().save_png(_out.path_join("%s_%s.png" % [fir, "colour" if _pass == 0 else "normal"]))
 	_pass += 1
 	if _pass > 1:
 		_pass = 0
 		_at += 1
-		if _at >= Flora.FIRS.size():
+		if _at >= FIRS.size():
 			quit(0)
 			return true
 	_stage()
