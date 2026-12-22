@@ -49,7 +49,9 @@ extends Node3D
 ## normal grass to billboards at the same distance": it was 150, and the
 ## grasses' 110.)
 @export var sprite_reach := 600.0
-@export var sprite_near := Vector2(9.0, 17.0)
+## (The user: "make bilboard vegetation fade 50% closer to player": it was 9
+## and 17, and the grasses' 6 and 12.)
+@export var sprite_near := Vector2(4.5, 8.5)
 
 const FOLDER := "res://assets/understory/"
 const LOD_BAND := 0.12
@@ -86,21 +88,21 @@ const SPRITE_MIRROR := 100.0
 ## and whole from the second, metres from the eye; `tall`: least and most.
 const SPRITE_SETS := [
 	{"name": "SpriteBushes", "path": "res://textures/flora/bush_sprites.webp", "photos": 8, "aspect": 1.4146,
-		"reach": 600.0, "near": Vector2(9.0, 17.0), "tall": Vector2(1.5, 2.5), "tint": Color(0.74, 0.8, 0.7), "cut": 0.42, "bend": 0.1},
+		"reach": 600.0, "near": Vector2(4.5, 8.5), "tall": Vector2(1.5, 2.5), "tint": Color(0.74, 0.8, 0.7), "cut": 0.42, "bend": 0.16},
 	{"name": "SpriteGrasses", "path": "res://textures/flora/grass_sprites.webp", "photos": 4, "aspect": 1.0667,
-		"reach": 600.0, "near": Vector2(6.0, 12.0), "tall": Vector2(1.0, 1.7), "tint": Color(0.86, 0.88, 0.8), "cut": 0.3, "bend": 0.3},
+		"reach": 600.0, "near": Vector2(3.0, 6.0), "tall": Vector2(1.0, 1.7), "tint": Color(0.86, 0.88, 0.8), "cut": 0.3, "bend": 0.3},
 	# (FIREWEED, the user: "mix these fire weeds in as well": stands of it in the
 	# turf, where the lot of a wide patch of ground says so.)
 	{"name": "SpriteFireweed", "path": "res://textures/flora/fireweed_sprites.webp", "photos": 4, "aspect": 0.5862,
-		"reach": 600.0, "near": Vector2(6.0, 12.0), "tall": Vector2(1.4, 2.1), "tint": Color(0.84, 0.86, 0.84), "cut": 0.36, "bend": 0.22},
+		"reach": 600.0, "near": Vector2(3.0, 6.0), "tall": Vector2(1.4, 2.1), "tint": Color(0.84, 0.86, 0.84), "cut": 0.36, "bend": 0.28},
 	# (COTTON GRASS, the user: "mix these grasses in as well": one tussock in
 	# three of the turf's grasses.)
 	{"name": "SpriteCottonGrass", "path": "res://textures/flora/cottongrass_sprites.webp", "photos": 4, "aspect": 1.1579,
-		"reach": 600.0, "near": Vector2(6.0, 12.0), "tall": Vector2(0.85, 1.35), "tint": Color(0.86, 0.88, 0.82), "cut": 0.3, "bend": 0.25},
+		"reach": 600.0, "near": Vector2(3.0, 6.0), "tall": Vector2(0.85, 1.35), "tint": Color(0.86, 0.88, 0.82), "cut": 0.3, "bend": 0.3},
 	# (SHEEP SORREL, the user: "add these sheep sorrel weeds as well": a low
 	# red-flowered weed, one in five of the turf's grasses.)
 	{"name": "SpriteSorrel", "path": "res://textures/flora/sorrel_sprites.webp", "photos": 4, "aspect": 0.7797,
-		"reach": 600.0, "near": Vector2(5.0, 10.0), "tall": Vector2(0.6, 1.0), "tint": Color(0.86, 0.88, 0.84), "cut": 0.25, "bend": 0.2},
+		"reach": 600.0, "near": Vector2(2.5, 5.0), "tall": Vector2(0.6, 1.0), "tint": Color(0.86, 0.88, 0.84), "cut": 0.25, "bend": 0.28},
 ]
 ## Blocks being asked about at once.
 const SITING := 3
@@ -214,6 +216,7 @@ func _sprites() -> void:
 		var quad := QuadMesh.new()
 		quad.size = Vector2(float(each["aspect"]), 1.0)
 		quad.center_offset = Vector3(0.0, 0.5, 0.0)
+		quad.subdivide_depth = 3          # (so the wind bends a card in a curve; four corners only sheared it)
 		var mat := ShaderMaterial.new()
 		mat.shader = load("res://shaders/SHADER_bush_sprite.gdshader")
 		mat.set_shader_parameter("sprites", load(path))
