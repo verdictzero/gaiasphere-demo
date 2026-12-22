@@ -9,8 +9,13 @@ normal-map flag on normal maps.
 Godot only detects "this image is used in 3D" from inside the editor; a texture
 added from the command line imports as a 2D image with no mipmaps, which shimmers
 at any distance. This sets the same values the editor's detection would.
+
+Name a folder or more to leave every other texture's settings as they are:
+
+    python3 tools/set_texture_imports.py assets/pine
 """
 import re
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -23,6 +28,8 @@ GLOBS = ["textures/polyhaven/*.jpg", "assets/*/textures/*.png", "assets/*/textur
 changed = 0
 for g in GLOBS:
     for tex in sorted(ROOT.glob(g)):
+        if sys.argv[1:] and not any(tex.is_relative_to(ROOT / only) for only in sys.argv[1:]):
+            continue
         imp = tex.with_name(tex.name + ".import")
         if not imp.exists():
             print("no .import yet:", tex.relative_to(ROOT))
@@ -31,7 +38,10 @@ for g in GLOBS:
         normal = tex.stem.endswith("_normal")
         # Alpha-tested cut-outs stay lossless: block compression of their colour under a
         # hard alpha edge came out black on a software Vulkan driver, and they are few.
-        cutout = tex.suffix == ".png" and not normal
+        # (But not the pines' atlas, 4096 square, nor their sixteen sets of billboards:
+        # lossless, those come to 170 MB of video memory, compressed to a quarter. They
+        # were looked at on that driver and are not black.)
+        cutout = tex.suffix == ".png" and not normal and "assets/pine/" not in tex.as_posix()
         # The effects' flipbooks are many, big, and loaded only when one is played:
         # kept as lossy pictures (a tenth of the size on disk that block compression
         # for every platform comes to), at the price of more memory while in use.

@@ -122,6 +122,10 @@ scale it. Each asset folder has its own README and is rebuilt by a script in
 `tools/`. The sword in the stone (`assets/sword_in_stone`,
 `SCRIPT_sword_stone.gd`) stands on the islet in the mere.
 
+Sixteen Scots pines (`assets/pine`) are ready to be used but not planted: each is a
+scene to drop in, with its levels of detail, wind and collision.
+`scenes/SCENE_pine_test.tscn` is a yard to walk among them.
+
 **Water**
 
 - `scripts/world/SCRIPT_river_water.gd`: one mesh for the rivers and the mere.
