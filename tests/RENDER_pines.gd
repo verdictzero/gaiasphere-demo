@@ -5,7 +5,7 @@ extends SceneTree
 #
 #   godot --path . --script res://tests/RENDER_pines.gd -- --out=/some/folder [--shots=lods,foot] [--hour=15.5] [--tree=pine_wide_e] [--set=far_fill:0.2,mip_bias:-1]
 #
-#   rows    all sixteen        lods    one tree at its four levels, side by side
+#   rows    all sixteen        lods    one tree at its five levels, side by side
 #   foot    its trunk close by crown   up into its needles
 #   shapes  what can be walked into, drawn over the crooked and the wide
 #   far     the same tree as mesh and as billboard, from eight sides in turn
@@ -53,7 +53,7 @@ func _one(at: Vector3, lod: int, turn := 0.0) -> void:
 	mi.mesh = load("res://assets/pine/%s/%s_lod%d.res" % [_tree, _tree, lod])
 	mi.position = at
 	mi.rotation.y = turn
-	if lod == 3:
+	if lod == 4:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
 	_extra.append(mi)
@@ -71,9 +71,9 @@ func _set_up(shot: String) -> void:
 		"rows":
 			_look(Vector3(0, 15, 118), Vector3(0, 12, 0), 48.0)
 		"lods":
-			for i in 4:
-				_one(Vector3((i - 1.5) * 17.0, 0, 400), i, 0.6)
-			_look(Vector3(0, 12, 480), Vector3(0, 13, 400), 40.0)
+			for i in 5:
+				_one(Vector3((i - 2) * 17.0, 0, 400), i, 0.6)
+			_look(Vector3(0, 12, 490), Vector3(0, 13, 400), 40.0)
 		"foot":
 			_look(p + Vector3(1.6, 1.7, 2.4), p + Vector3(0, 1.3, 0), 55.0)
 		"crown":
@@ -84,7 +84,7 @@ func _set_up(shot: String) -> void:
 		"far":
 			for i in 8:
 				_one(Vector3((i - 3.5) * 16.0, 0, 800), 2, i * TAU / 8.0 + 0.2)
-				_one(Vector3((i - 3.5) * 16.0, 30, 800), 3, i * TAU / 8.0 + 0.2)
+				_one(Vector3((i - 3.5) * 16.0, 30, 800), 4, i * TAU / 8.0 + 0.2)
 			_look(Vector3(0, 28, 980), Vector3(0, 28, 800), 38.0)
 		"wood":
 			_yard.call("hold", -1)

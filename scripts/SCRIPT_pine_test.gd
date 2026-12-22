@@ -105,7 +105,7 @@ func _walker() -> void:
 func hold(lod: int) -> void:
 	_held = lod
 	for tree in trees:
-		for i in 4:
+		for i in 5:
 			var mi := tree.get_node("LOD%d" % i) as MeshInstance3D
 			if not mi.has_meta(&"was"):
 				mi.set_meta(&"was", [mi.get_instance_shader_parameter(&"lod_in"), mi.get_instance_shader_parameter(&"lod_out"),
@@ -183,7 +183,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if not _flying or not Input.is_key_pressed(KEY_CTRL):
 				show_shapes(_shapes == null)
 		KEY_L:
-			hold(_held + 1 if _held < 3 else -1)
+			hold(_held + 1 if _held < 4 else -1)
 		KEY_T:
 			_enviro.hour = fposmod(_enviro.hour + 0.5, 24.0)
 		KEY_G:

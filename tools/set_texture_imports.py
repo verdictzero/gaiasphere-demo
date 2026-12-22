@@ -38,8 +38,8 @@ for g in GLOBS:
         normal = tex.stem.endswith("_normal")
         # Alpha-tested cut-outs stay lossless: block compression of their colour under a
         # hard alpha edge came out black on a software Vulkan driver, and they are few.
-        # (But not the pines' atlas, 4096 square, nor their sixteen sets of billboards:
-        # lossless, those come to 170 MB of video memory, compressed to a quarter. They
+        # (But not the pines' atlas, 4096 square, nor the sheet of their billboards, as big:
+        # lossless, those two come to 170 MB of video memory, compressed to a quarter. They
         # were looked at on that driver and are not black.)
         cutout = tex.suffix == ".png" and not normal and "assets/pine/" not in tex.as_posix()
         # The effects' flipbooks are many, big, and loaded only when one is played:

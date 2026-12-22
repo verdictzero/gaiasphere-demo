@@ -39,6 +39,8 @@ WHAT HAD TO BE PUT RIGHT, each measured, not guessed:
   no bark AO       the atlas's own is blank on the barks and on one of the two needle
                    cards (so one card was drawn darker than the other). The barks' is
                    laid in from the loose TGAs, found to a pixel by matching colours.
+  no cheap mesh    after LOD2 (2,000 to 4,400 triangles) come the billboards. `thinned`
+                   makes one between, of about 900, for the forest's middle distance.
   collision        a ball as big as the crown, to a tree, and a straight post that a
                    crooked trunk leaves by up to 0.8 m. Neither is used: `fit_capsules`
                    follows the trunk as modelled.
@@ -57,6 +59,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter, map_coordinates, maximum_filter, minimum_filter
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 
 Image.MAX_IMAGE_PIXELS = None
 ROOT = Path(__file__).resolve().parent.parent
@@ -88,6 +92,15 @@ CUT_OUTS = [((600, 2190, BARK_END, 3286), (1.31669, 39.39), (1.28399, 1.45)),   
             ((2190, 4096, BARK_END, 4096), (1.03776, 2118.03), (1.03284, 1.06)),         # a bare bough
             ((0, 600, BARK_END, 2860), (3.43184, 28.61), (3.41874, 1891.68))]            # a flake of bark
 ALPHA_CUT = 0.33                                          # the author's, from the Unity files
+# The billboards' own sheet: so many trees across and down, so many pixels each.
+SHEET = 4
+CELL = 1024
+# LOD3 is ours (the author's next one down from LOD2 is the billboards): about how many
+# triangles of LOD2's needles it keeps, and at the least what share of them. Each spray
+# is drawn bigger, to cover for the rest, by this much of the full amount.
+THIN_TO = 640
+THIN_LEAST = 0.3
+THIN_GROW = 0.92
 
 
 # ---------------------------------------------------------------- the pack
@@ -244,12 +257,18 @@ def build_atlas(unity: dict, loose: dict) -> np.ndarray:
             (OUT / "textures/pine_atlas_normal.png", normal, {}),
             (OUT / "textures/pine_atlas_orm.jpg", np.asarray(Image.fromarray(np.clip(orm * 255 + 0.5, 0, 255).astype(np.uint8)).resize((2048, 2048), Image.BOX)),
              {"quality": 93, "subsampling": 0})]
-    for name, src in TREES.items():
-        at = OUT / ("textures/impostors/%s_impostor_" % name)
+    # The sixteen sets of billboards on one sheet, four by four, in the order of TREES: one
+    # picture is one material, and one draw for however many kinds of tree are far off.
+    sheet = np.zeros((SHEET * CELL, SHEET * CELL, 4), np.uint8)
+    bumps = np.zeros((SHEET * CELL, SHEET * CELL, 3), np.uint8)
+    for k, src in enumerate(TREES.values()):
+        at = (slice(k // SHEET * CELL, (k // SHEET + 1) * CELL), slice(k % SHEET * CELL, (k % SHEET + 1) * CELL))
         c = png(unity[src + "_Billboard_Color.png"], "RGBA").copy()
         c[..., 3] = np.clip(clean_alpha(c[..., 3]) * 255 + 0.5, 0, 255).astype(np.uint8)
-        jobs.append((Path(str(at) + "basecolor.png"), c, {}))
-        jobs.append((Path(str(at) + "normal.png"), png(unity[src + "_Billboard_Normal.png"], "RGB"), {}))
+        sheet[at] = c
+        bumps[at] = png(unity[src + "_Billboard_Normal.png"], "RGB")
+    jobs.append((OUT / "textures/pine_impostors_basecolor.png", sheet, {}))
+    jobs.append((OUT / "textures/pine_impostors_normal.png", bumps, {}))
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(lambda j: save(j[0], j[1], **j[2]), jobs))
     return alpha
@@ -285,9 +304,9 @@ def wind(lod: dict, tree: dict, height: float) -> tuple[np.ndarray, np.ndarray, 
     return sway, out, beat
 
 
-def split(lod: dict, alpha: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Its triangles, those with no hole in them and those with: only the second lot pay
-    for an alpha test. (`alpha` is worn back 24 px, so the mipmaps' holes count.)"""
+def whole(lod: dict, alpha: np.ndarray) -> np.ndarray:
+    """Which of its triangles have no hole in them. (`alpha` is worn back 24 px, so the
+    mipmaps' holes count.)"""
     tri = lod["tri"]
     uv = lod["uv"][tri]
     n = 18
@@ -299,8 +318,14 @@ def split(lod: dict, alpha: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     k = alpha.shape[0]
     y = np.floor((p[..., 1] % 1.0) * k).astype(int) % k
     x = np.clip((p[..., 0] * k).astype(int), 0, k - 1)
-    solid = (alpha[y, x] > 0.9).all(1) & (uv[..., 0].max(1) < BARK_END / ATLAS)
-    return tri[solid], tri[~solid]
+    return (alpha[y, x] > 0.9).all(1) & (uv[..., 0].max(1) < BARK_END / ATLAS)
+
+
+def split(lod: dict, alpha: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Its triangles, those with no hole in them and those with: only the second lot pay
+    for an alpha test."""
+    solid = whole(lod, alpha)
+    return lod["tri"][solid], lod["tri"][~solid]
 
 
 def surface(lod: dict, tri: np.ndarray, sway, out, beat) -> dict:
@@ -312,6 +337,63 @@ def surface(lod: dict, tri: np.ndarray, sway, out, beat) -> dict:
             "uv2": np.c_[g(sway), g(beat)].astype("<f4"),
             "col": np.c_[g(lod["shade"]), g(out), g(beat), np.ones(len(used))].astype("<f4"),
             "idx": idx.reshape(-1).astype("<i4")}
+
+
+def pieces(lod: dict) -> np.ndarray:
+    """Which separate piece of the mesh each triangle belongs to (a spray, a limb, a flake)."""
+    e = np.r_[lod["tri"][:, :2], lod["tri"][:, 1:]].astype(np.int64)
+    n = len(lod["pos"])
+    return connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n)), False)[1][lod["tri"][:, 0]]
+
+
+def tri_col(lod: dict) -> np.ndarray:
+    """Which column of the atlas each triangle is drawn from: 0 furrowed bark, 1 orange,
+    2 dead wood, 3 the cut-outs."""
+    return np.digitize(lod["uv"][lod["tri"]][..., 0].mean(1) * ATLAS, [BOTTOM[1], TOP[1], BARK_END])
+
+
+def thinned(lod: dict, alpha: np.ndarray) -> dict:
+    """LOD3, from LOD2: fewer sprays of needles, each bigger, so the crown covers as much
+    sky; no flakes and no small twigs. The trunk and limbs are left as they are here:
+    build_pines.gd brings those down with Godot's own simplifier."""
+    tri, pos, uv = lod["tri"], lod["pos"].copy(), lod["uv"]
+    solid = whole(lod, alpha)
+    piece = pieces(lod)
+    _, first, piece = np.unique(piece, return_index=True, return_inverse=True)
+    piece = piece.reshape(-1)
+    n = len(first)
+    area = np.bincount(piece, 0.5 * np.linalg.norm(np.cross(pos[tri[:, 1]] - pos[tri[:, 0]], pos[tri[:, 2]] - pos[tri[:, 0]]), axis=1), n)
+    corner = tri[first, 0]
+    u, v = uv[corner, 0] * ATLAS, uv[corner, 1] * ATLAS
+    spray = (u > BARK_END) & (v >= NEEDLES_A[0].start)
+    flake = (u > BARK_END) & (v < NEEDLES_A[0].start)
+    keep = ~flake & (spray | (area > 0.3) | (u < BOTTOM[1]))
+    share = min(max(THIN_TO / spray[piece].sum(), THIN_LEAST), 1.0)
+    # The sprays in the order of a walk that never goes far, and one kept out of every so
+    # many: the crown thins evenly, not in patches.
+    ids = np.flatnonzero(spray)
+    mid = np.stack([np.bincount(piece, pos[tri].mean(1)[:, k], n) for k in range(3)], 1) / np.bincount(piece, None, n)[:, None]
+    q = ((mid[ids] - mid[ids].min(0)) / np.ptp(mid[ids], axis=0).max() * 63).astype(np.int64)
+    walk = sum(((q[:, k] >> b) & 1) << (3 * b + k) for b in range(6) for k in range(3))
+    at = np.arange(len(ids)) * share
+    kept = np.zeros(len(ids), bool)
+    kept[np.argsort(walk, kind="stable")] = np.floor(at + share) > np.floor(at)
+    keep[ids] = kept
+    for i in ids[kept]:
+        own = np.unique(tri[piece == i])
+        pos[own] = mid[i] + (pos[own] - mid[i]) * max(THIN_GROW / share ** 0.5, 1.0)
+    left = keep[piece]
+    # The furrowed bark of the foot is a skin, a finger's width over the orange trunk. As
+    # soon as either has fewer sides than the other the trunk comes through it, so where
+    # the skin goes all the way round, what is under it goes.
+    col = tri_col(lod)
+    skin, middle = (col == 0) & solid, lod["pos"][tri].mean(1)
+    side = lambda p: (np.arctan2(p[:, 2], p[:, 0]) / np.pi * 4 + 4).astype(int) % 8
+    tops = np.zeros(8)
+    np.maximum.at(tops, side(middle[skin]), middle[skin][:, 1])
+    wide = np.percentile(np.linalg.norm(middle[skin][:, [0, 2]], axis=1), 90) * 1.3
+    under = (col == 1) & (lod["pos"][tri][..., 1].max(1) < tops.min()) & (np.linalg.norm(middle[:, [0, 2]], axis=1) < wide)
+    return {**lod, "pos": pos, "tri": tri[left & ~under]}
 
 
 # ---------------------------------------------------------------- collision
@@ -448,6 +530,39 @@ def collision(tree: dict) -> dict:
 
 # ---------------------------------------------------------------- all of it
 
+def crown(lod: dict) -> dict:
+    """What of the tree gives shade: the middle of its needles, and how far they go from it
+    up and down and to the side (all but a tenth of them)."""
+    tri = lod["tri"][lod["uv"][lod["tri"]][..., 0].min(1) > BARK_END / ATLAS]
+    p = lod["pos"][tri].mean(1)
+    low, high = np.percentile(p[:, 1], [5, 95])
+    mid = np.array([np.median(p[:, 0]), (low + high) / 2, np.median(p[:, 2])])
+    wide = np.percentile(np.linalg.norm((p - mid)[:, [0, 2]], axis=1), 90)
+    return {"middle": [round(float(x), 2) for x in mid], "half": round(float(high - low) / 2, 2), "radius": round(float(wide), 2)}
+
+
+def views(lod: dict, cell: int) -> list:
+    """The author's eight pictures of the tree, by the side each is taken from (0 is +Z,
+    then every 45 degrees round toward +X): [left and right edge in metres, left and right
+    edge on the sheet], [foot and top in metres, foot and top on the sheet]."""
+    out = [None] * 8
+    for i in range(0, len(lod["tri"]), len(lod["tri"]) // 9):
+        own = np.unique(lod["tri"][i:i + len(lod["tri"]) // 9])
+        n = lod["nrm"][own[0]]
+        if abs(n[1]) > 0.5:
+            continue                                 # (from above: not used)
+        across = lod["pos"][own] @ np.array([n[2], 0.0, -n[0]])
+        up, uv = lod["pos"][own][:, 1], (lod["uv"][own] + [cell % SHEET, cell // SHEET]) / SHEET
+        fit = np.linalg.lstsq(np.c_[across, up, np.ones(len(own))], uv, rcond=None)
+        assert fit[1].max() < 1e-6 and abs(fit[0][1, 0]) < 1e-4 and abs(fit[0][0, 1]) < 1e-4
+        on = lambda x, y: np.array([x, y, 1.0]) @ fit[0]
+        a, b = on(across.min(), up.min()), on(across.max(), up.max())
+        side = round(np.degrees(np.arctan2(n[0], n[2])) / 45.0) % 8
+        out[side] = [[round(float(x), 5) for x in (across.min(), across.max(), a[0], b[0])], [round(float(x), 5) for x in (up.min(), up.max(), a[1], b[1])]]
+    assert all(out)
+    return out
+
+
 def build(name: str, src: bytes, alpha: np.ndarray) -> dict:
     tree = read_tree(src)
     pos = tree["lods"][0]["pos"]
@@ -455,27 +570,24 @@ def build(name: str, src: bytes, alpha: np.ndarray) -> dict:
     info = {"name": name, "source": TREES[name], "height": round(height, 2),
             "radius": round(float(np.linalg.norm(pos[:, [0, 2]], axis=1).max()), 2), "sunk": round(float(-pos[:, 1].min()), 2),
             "lods": [], "collision": collision(tree)}
-    ball = max(tree["pack_capsules"], key=lambda c: c[2])            # the pack's crown: for sight lines, not for walking into
-    info["crown"] = {"a": [round(float(x), 3) for x in ball[0]], "b": [round(float(x), 3) for x in ball[1]], "radius": round(ball[2], 3)}
+    info["crown"] = crown(tree["lods"][0])
     blob = bytearray()
     layout = []
-    for k, lod in enumerate(tree["lods"]):
-        if k < 3:
-            sway, out, beat = wind(lod, tree, height)
-            parts = [surface(lod, t, sway, out, beat) for t in split(lod, alpha)]
-        else:
-            z = np.zeros(len(lod["pos"]))
-            parts = [surface(lod, lod["tri"], z, z, z)]
+    cell = list(TREES).index(name)
+    for k, lod in enumerate(tree["lods"][:3] + [thinned(tree["lods"][2], alpha)]):
+        sway, out, beat = wind(lod, tree, height)
         rows = []
-        for s in parts:
+        for s in [surface(lod, t, sway, out, beat) for t in split(lod, alpha)]:
             row = {}
             for key, arr in s.items():
                 row[key] = [len(blob), len(arr)]
                 blob += arr.tobytes()
             rows.append(row)
         layout.append(rows)
-        info["lods"].append({"triangles": int(sum(len(s["idx"]) for s in parts) // 3), "vertices": int(sum(len(s["pos"]) for s in parts)),
-                             "cut_out_triangles": int(len(parts[-1]["idx"]) // 3)})
+        info["lods"].append({"triangles": sum(r["idx"][1] for r in rows) // 3, "vertices": sum(r["pos"][1] for r in rows),
+                             "cut_out_triangles": rows[-1]["idx"][1] // 3})
+    info["lods"][3] = {}                             # (not yet what it is: build_pines.gd has still to simplify it)
+    info["views"] = views(tree["lods"][3], cell)
     (WORK / (name + ".bin")).write_bytes(blob)
     (WORK / (name + ".json")).write_text(json.dumps(layout))
     return info
@@ -499,7 +611,7 @@ def main() -> None:
     for i in infos:
         c = i["collision"]
         print("%-15s %5.1f m  tris %s  trunk %d capsules, other stems %d, limbs %d, girth %.2f m, worst miss %.3f m" % (
-            i["name"], i["height"], "/".join(str(x["triangles"]) for x in i["lods"]), len(c["trunk"]), sum(map(len, c["stems"])), len(c["limbs"]), c["girth"], c["worst_miss"]))
+            i["name"], i["height"], "/".join(str(x["triangles"]) for x in i["lods"][:3]), len(c["trunk"]), sum(map(len, c["stems"])), len(c["limbs"]), c["girth"], c["worst_miss"]))
 
 
 WORK = ROOT / ".bake/pines"
