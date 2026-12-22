@@ -419,6 +419,16 @@ static func _fir_cards(firs: Array, vanish: float) -> Array:
 	return out
 
 
+## How far off each of these kinds' far cards is drawn at all, metres, the
+## biggest of each (`vanish` heights of it: SHADER_impostor's vanish_heights).
+## `_repack_step` leaves a kind out of the far buffers of tiles beyond it.
+static func _card_reaches(firs: Array, vanish: float, biggest: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for fir: String in firs:
+		out.append(vanish * float((FirData.CARDS[fir]["rows"] as Array)[8]) * biggest)
+	return out
+
+
 func _build_layers() -> void:
 	# THE FIRS' LEAVES, every level of every one: one picture (tools/build_fir_atlas.py:
 	# the photographed sprigs, whole limbs composed of them, and a strip of bark),
@@ -478,6 +488,7 @@ func _build_layers() -> void:
 		"kinds": young_kinds, "place": _place_young, "prefill": true,
 		"cross_reach": 1.0e5, "height": 12.0,
 		"far_cards": _fir_cards(YOUNG_FIRS, YOUNG_VANISH),
+		"far_reach": _card_reaches(YOUNG_FIRS, YOUNG_VANISH, YOUNG_SIZE_MOST),
 		"near_field": true, "timed": true,
 	})
 
@@ -951,10 +962,15 @@ static func ring_of(e: float) -> float:
 ## triangles in place of several hundred and one draw in place of two.
 const TREE_MESH_REACH := 60.0
 ## The same for a sapling or a young fir, and how far off its card is drawn at
-## all, in heights of the tree (a sapling as tall as a man is gone at 150 m, a
-## young tree of eight metres at 700).
+## all, in heights of the tree (a sapling as tall as a man is gone at 110 m, a
+## young tree of eight metres at 500): there it is a dozen pixels of a phone's
+## screen, among trees five times its height. And past that it is not in the
+## far buffers either (`far_reach`): there are three of these to every tree, and
+## a card that has shrunk to nothing still costs its ten corners.
 const YOUNG_MESH_REACH := 44.0
-const YOUNG_VANISH := 85.0
+const YOUNG_VANISH := 60.0
+## The biggest `_place_young` makes one, of its kind's own size.
+const YOUNG_SIZE_MOST := 1.22
 const FERN_BAND := 22.0
 ## The squares the ferns clump in, metres, and how far in to its clump's middle
 ## a fern is drawn (0 not at all, 1 all on one spot).
@@ -1131,7 +1147,7 @@ func _place_young(f: IslandField, layer: Dictionary, key: Vector2i) -> Array:
 				kind = saplings[0] if pick < 0.4 else saplings[1]
 			else:
 				kind = young[0] if pick < 0.86 else young[1]
-			var size := 0.72 + 0.5 * _hash(cx, cz, 89)
+			var size := 0.72 + (YOUNG_SIZE_MOST - 0.72) * _hash(cx, cz, 89)
 			var trunk := float(FirData.YOUNG_TRUNKS[kind]) * size
 			# (Clear of a rock, and of a tree's trunk by a stride.)
 			if _hits(ROCKS, f, x, z, trunk + 0.3) or _hits(TREES, f, x, z, trunk + 0.7):
@@ -3148,6 +3164,7 @@ func _repack_step(layer: Dictionary) -> void:
 	var marks: Dictionary = job["marks"]     # the same -> what went into it, to tell if it changed
 	var at: Vector3 = job["at"]
 	var radius: float = job["radius"]
+	var reaches: PackedFloat32Array = layer.get("far_reach", PackedFloat32Array())
 	var i: int = job["i"]
 	while i < keys.size():
 		if (i & 31) == 0 and Time.get_ticks_usec() - t0 > REPACK_BUDGET_USEC:
@@ -3171,6 +3188,18 @@ func _repack_step(layer: Dictionary) -> void:
 			# EVERY KIND IN THE ONE BUFFER (`_far_tile`): a square of the island is one
 			# draw, however many kinds of tree stand in it.
 			var from := _far_tile(layer, key, bufs)
+			# ...LESS THE KINDS TOO SMALL TO BE SEEN FROM HERE (`far_reach`; the
+			# shader has shrunk their cards to nothing by then). The kinds are in
+			# the buffer in their order, the smallest first, so it is the front of
+			# it that goes. (A tile's width of slack, as above.)
+			if not reaches.is_empty():
+				var skip := 0
+				for k in mini((bufs as Array).size(), reaches.size()):
+					if reaches[k] + tile >= span.x:
+						break
+					skip += ((bufs as Array)[k] as PackedFloat32Array).size() / STRIDE * STRIDE_CUSTOM
+				if skip > 0:
+					from = from.slice(skip)
 			if from.is_empty():
 				continue
 			var slot := Vector3i(cx, cz, board)
