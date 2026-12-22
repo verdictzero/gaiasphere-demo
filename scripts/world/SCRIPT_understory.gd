@@ -515,20 +515,33 @@ static func on_islet(f: IslandField, x: float, z: float) -> bool:
 static func sprites_of(f: IslandField, square: Vector2i, spacing_m: float, bush: Variant) -> Array:
 	var out: Array = []
 	var seed_value := square.x * 73471 + square.y * 39119
-	for n in 3:
+	# (Three candidates of anything; and then THREE MORE THAT ARE ONLY THE
+	# FLOWERING WEEDS, the user: "increase flowering weed density
+	# substantially": fireweed in its stands, sheep sorrel through the turf.)
+	for n in 6:
 		var x := (float(square.x) + BerryBushes._rand(seed_value, n, 71)) * spacing_m
 		var z := (float(square.y) + BerryBushes._rand(seed_value, n, 72)) * spacing_m
 		var leaves := Flora.turf(x, z) < 0.5
 		var lot := BerryBushes._rand(seed_value, n, 73)
 		# (On turf: a bush now and then, else perhaps a grass.)
 		var which := 0
-		if not leaves and lot > 0.14:
+		# (FIREWEED GROWS IN STANDS: a patch of ground some twenty metres
+		# across either has it, and then thickly, or has none. Nearly half
+		# the patches now: it was little over a quarter.)
+		var patch := Vector2i(int(floor(x / 19.0)), int(floor(z / 19.0)))
+		var stand := BerryBushes._rand(patch.x * 73471 + patch.y * 39119, 0, 77) > 0.55 \
+				and Vector2(fposmod(x, 19.0) - 9.5, fposmod(z, 19.0) - 9.5).length() < 4.5 + 5.0 * BerryBushes._rand(patch.x * 73471 + patch.y * 39119, 0, 78)
+		if n >= 3:
+			if leaves:
+				continue
+			if stand and lot < 0.85:
+				which = 2
+			elif lot < 0.5:
+				which = 4
+			else:
+				continue
+		elif not leaves and lot > 0.14:
 			which = 1
-			# (FIREWEED GROWS IN STANDS: a patch of ground some twenty metres
-			# across either has it, and then thickly, or has none.)
-			var patch := Vector2i(int(floor(x / 19.0)), int(floor(z / 19.0)))
-			var stand := BerryBushes._rand(patch.x * 73471 + patch.y * 39119, 0, 77) > 0.72 \
-					and Vector2(fposmod(x, 19.0) - 9.5, fposmod(z, 19.0) - 9.5).length() < 4.0 + 5.0 * BerryBushes._rand(patch.x * 73471 + patch.y * 39119, 0, 78)
 			if stand and lot < 0.14 + 0.7:
 				which = 2
 			elif lot > 0.14 + 0.36:
