@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """THE SPRITE PLANTS: the photographs in textures/source/bush_sprites,
-grass_sprites, fireweed_sprites and cottongrass_sprites (1.webp .., each a plant cut out on nothing) made, a set at a
+grass_sprites, fireweed_sprites, cottongrass_sprites and sorrel_sprites (1.webp .., each a plant cut out on nothing) made, a set at a
 time, into one picture the engine reads as a texture array, a plant a layer (SCRIPT_understory.gd draws
 them, SHADER_bush_sprite.gdshader).
 
@@ -23,12 +23,14 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "textures" / "source"
 OUT = ROOT / "textures" / "flora"
 # name, how many photographs, the canvas (wide, tall), whether only the largest
-# piece is kept (a bush; a grass's seeds are pieces of their own, and all stay)
+# piece is kept (a bush; a grass's seeds are pieces of their own, and all stay),
+# and what the photographs are scaled by (a small weed needs no two thousand pixels)
 SETS = [
-    ("bush_sprites", 8, 1856, 1312, True),
-    ("grass_sprites", 4, 1024, 960, False),
-    ("fireweed_sprites", 4, 1088, 1856, False),
-    ("cottongrass_sprites", 4, 1408, 1216, False),
+    ("bush_sprites", 8, 1856, 1312, True, 1.0),
+    ("grass_sprites", 4, 1024, 960, False, 1.0),
+    ("fireweed_sprites", 4, 1088, 1856, False, 1.0),
+    ("cottongrass_sprites", 4, 1408, 1216, False, 1.0),
+    ("sorrel_sprites", 4, 736, 944, False, 0.5),
 ]
 
 
@@ -48,10 +50,13 @@ def bleed(rgb: np.ndarray, alpha: np.ndarray) -> np.ndarray:
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
-def build(name: str, count: int, wide: int, tall: int, one_piece: bool) -> None:
+def build(name: str, count: int, wide: int, tall: int, one_piece: bool, scale: float) -> None:
     sheet = np.zeros((tall * count, wide, 4), np.uint8)
     for i in range(count):
-        a = np.asarray(Image.open(SRC / name / f"{i + 1}.webp").convert("RGBA")).copy()
+        photo = Image.open(SRC / name / f"{i + 1}.webp").convert("RGBA")
+        if scale != 1.0:
+            photo = photo.resize((round(photo.width * scale), round(photo.height * scale)), Image.LANCZOS)
+        a = np.asarray(photo).copy()
         solid = (a[..., 3] > 40).astype(np.uint8)
         if one_piece:
             n, lab, st, _ = cv2.connectedComponentsWithStats(solid, 8)
@@ -79,8 +84,10 @@ def build(name: str, count: int, wide: int, tall: int, one_piece: bool) -> None:
 
 
 def main() -> None:
+    import sys
     for each in SETS:
-        build(*each)
+        if len(sys.argv) < 2 or each[0] in sys.argv[1:]:
+            build(*each)
 
 
 if __name__ == "__main__":

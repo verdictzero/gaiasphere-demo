@@ -97,6 +97,10 @@ const SPRITE_SETS := [
 	# three of the turf's grasses.)
 	{"name": "SpriteCottonGrass", "path": "res://textures/flora/cottongrass_sprites.webp", "photos": 4, "aspect": 1.1579,
 		"reach": 600.0, "near": Vector2(6.0, 12.0), "tall": Vector2(0.85, 1.35), "tint": Color(0.86, 0.88, 0.82), "cut": 0.3, "bend": 0.25},
+	# (SHEEP SORREL, the user: "add these sheep sorrel weeds as well": a low
+	# red-flowered weed, one in five of the turf's grasses.)
+	{"name": "SpriteSorrel", "path": "res://textures/flora/sorrel_sprites.webp", "photos": 4, "aspect": 0.7797,
+		"reach": 600.0, "near": Vector2(5.0, 10.0), "tall": Vector2(0.6, 1.0), "tint": Color(0.86, 0.88, 0.84), "cut": 0.25, "bend": 0.2},
 ]
 ## Blocks being asked about at once.
 const SITING := 3
@@ -528,6 +532,8 @@ static func sprites_of(f: IslandField, square: Vector2i, spacing_m: float, bush:
 				continue
 			elif BerryBushes._rand(seed_value, n, 79) < 0.34:
 				which = 3
+			elif BerryBushes._rand(seed_value, n, 79) > 0.78:
+				which = 4
 		elif leaves and lot > 0.8:
 			continue
 		if bush != null and Vector2(x, z).distance_to(Vector2((bush[0] as Vector3).x, (bush[0] as Vector3).z)) < float(bush[1]) * 0.5 + (0.7 if which == 0 else 0.3):
