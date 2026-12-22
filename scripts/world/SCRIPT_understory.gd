@@ -103,6 +103,11 @@ const SPRITE_SETS := [
 	# red-flowered weed, one in five of the turf's grasses.)
 	{"name": "SpriteSorrel", "path": "res://textures/flora/sorrel_sprites.webp", "photos": 4, "aspect": 0.7797,
 		"reach": 600.0, "near": Vector2(2.5, 5.0), "tall": Vector2(0.6, 1.0), "tint": Color(0.86, 0.88, 0.84), "cut": 0.25, "bend": 0.28},
+	# (BUNCHBERRY, the user: "add these bunchberries to the mix as low ground
+	# cover, hence the wide aspect": carpets of it on the wood's floor, a card
+	# a clump, wide and under knee height. Too low to be worth drawing far off.)
+	{"name": "SpriteBunchberry", "path": "res://textures/flora/bunchberry_sprites.webp", "photos": 4, "aspect": 1.8387,
+		"reach": 220.0, "near": Vector2(2.0, 4.0), "tall": Vector2(0.3, 0.44), "tint": Color(0.84, 0.88, 0.82), "cut": 0.4, "bend": 0.07},
 ]
 ## Blocks being asked about at once.
 const SITING := 3
@@ -518,7 +523,8 @@ static func sprites_of(f: IslandField, square: Vector2i, spacing_m: float, bush:
 	# (Three candidates of anything; and then THREE MORE THAT ARE ONLY THE
 	# FLOWERING WEEDS, the user: "increase flowering weed density
 	# substantially": fireweed in its stands, sheep sorrel through the turf.)
-	for n in 6:
+	# (And four that are only BUNCHBERRY, under the trees, in carpets.)
+	for n in 10:
 		var x := (float(square.x) + BerryBushes._rand(seed_value, n, 71)) * spacing_m
 		var z := (float(square.y) + BerryBushes._rand(seed_value, n, 72)) * spacing_m
 		var leaves := Flora.turf(x, z) < 0.5
@@ -531,7 +537,14 @@ static func sprites_of(f: IslandField, square: Vector2i, spacing_m: float, bush:
 		var patch := Vector2i(int(floor(x / 19.0)), int(floor(z / 19.0)))
 		var stand := BerryBushes._rand(patch.x * 73471 + patch.y * 39119, 0, 77) > 0.55 \
 				and Vector2(fposmod(x, 19.0) - 9.5, fposmod(z, 19.0) - 9.5).length() < 4.5 + 5.0 * BerryBushes._rand(patch.x * 73471 + patch.y * 39119, 0, 78)
-		if n >= 3:
+		if n >= 6:
+			var plot := Vector2i(int(floor(x / 13.0)), int(floor(z / 13.0)))
+			var plot_seed := plot.x * 73471 + plot.y * 39119
+			if BerryBushes._rand(plot_seed, 0, 81) < 0.5 or lot > 0.9 \
+					or Vector2(fposmod(x, 13.0) - 6.5, fposmod(z, 13.0) - 6.5).length() > 3.5 + 3.0 * BerryBushes._rand(plot_seed, 0, 82):
+				continue
+			which = 5
+		elif n >= 3:
 			if leaves:
 				continue
 			if stand and lot < 0.85:
@@ -564,6 +577,8 @@ static func sprites_of(f: IslandField, square: Vector2i, spacing_m: float, bush:
 			continue
 		# (A bush on turf only under the trees. On fallen leaves, anywhere: the
 		# open fields of leaf litter were bare ground with nothing to shed it.)
+		if which == 5 and not islet and float(s.get("forest", 0.0)) < 0.35:
+			continue          # (bunchberry is of the wood's floor)
 		if which == 0 and not leaves and not islet:
 			if float(s.get("forest", 0.0)) < 0.16:
 				continue
