@@ -1,0 +1,110 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://assets/pine/pine_wide_g/pine_wide_g_lod0.res" id="1_ge1tx"]
+[ext_resource type="ArrayMesh" path="res://assets/pine/pine_wide_g/pine_wide_g_lod1.res" id="2_mdwbl"]
+[ext_resource type="ArrayMesh" path="res://assets/pine/pine_wide_g/pine_wide_g_lod2.res" id="3_l4471"]
+[ext_resource type="ArrayMesh" path="res://assets/pine/pine_wide_g/pine_wide_g_lod3.res" id="4_ajgit"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_qplim"]
+radius = 0.4836
+height = 1.769237
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_vwbbn"]
+radius = 0.4134
+height = 1.0350287
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_ue578"]
+radius = 0.3214
+height = 2.443161
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_8d7sl"]
+radius = 0.2609
+height = 5.1211
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_kvi54"]
+radius = 0.2099
+height = 5.017437
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_ircuv"]
+radius = 0.1497
+height = 3.8981056
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_l52tu"]
+radius = 0.1019
+height = 1.8037709
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_mia6i"]
+radius = 0.0475
+height = 0.895365
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_twh2j"]
+radius = 0.0371
+height = 0.47465602
+
+[node name="PineWideG" type="StaticBody3D" unique_id=519728187]
+metadata/girth = 0.301
+
+[node name="LOD0" type="MeshInstance3D" parent="." unique_id=1184894913]
+instance_shader_parameters/lod_out = 23.12
+extra_cull_margin = 1.0
+visibility_range_end = 39.7664
+mesh = ExtResource("1_ge1tx")
+
+[node name="LOD1" type="MeshInstance3D" parent="." unique_id=1358316831]
+instance_shader_parameters/lod_in = 23.12
+instance_shader_parameters/lod_out = 50.864000000000004
+extra_cull_margin = 1.0
+visibility_range_begin = 6.4736
+visibility_range_end = 70.83968
+mesh = ExtResource("2_mdwbl")
+
+[node name="LOD2" type="MeshInstance3D" parent="." unique_id=2147405941]
+instance_shader_parameters/lod_in = 50.864000000000004
+instance_shader_parameters/lod_out = 104.04
+extra_cull_margin = 1.0
+visibility_range_begin = 30.88832
+visibility_range_end = 130.3968
+mesh = ExtResource("3_l4471")
+
+[node name="LOD3" type="MeshInstance3D" parent="." unique_id=517257653]
+instance_shader_parameters/lod_in = 104.04
+cast_shadow = 0
+extra_cull_margin = 1.0
+visibility_range_begin = 77.6832
+mesh = ExtResource("4_ajgit")
+
+[node name="Trunk0" type="CollisionShape3D" parent="." unique_id=1795817551]
+transform = Transform3D(0.99443454, 0.10523204, -0.0051170676, -0.10523204, 0.98972976, -0.096753635, -0.0051170676, 0.096753635, 0.9952952, -0.0466, -0.0969, -0.030900002)
+shape = SubResource("CapsuleShape3D_qplim")
+
+[node name="Trunk1" type="CollisionShape3D" parent="." unique_id=1346243221]
+transform = Transform3D(0.9864141, -0.163282, -0.018061252, 0.163282, 0.96240324, 0.21706901, -0.018061252, -0.21706901, 0.97598916, -0.0214, 0.4002, -0.014700001)
+shape = SubResource("CapsuleShape3D_vwbbn")
+
+[node name="Trunk2" type="CollisionShape3D" parent="." unique_id=1760207420]
+transform = Transform3D(0.99778575, -0.06648665, -0.0017795572, 0.06648665, 0.99635553, 0.053433713, -0.0017795572, -0.053433713, 0.9985698, -0.09825, 1.3973, -0.0854)
+shape = SubResource("CapsuleShape3D_ue578")
+
+[node name="Trunk3" type="CollisionShape3D" parent="." unique_id=588730116]
+transform = Transform3D(0.99965096, -0.026417065, -0.0002605483, 0.026417065, 0.99945647, 0.019720392, -0.0002605483, -0.019720392, 0.9998055, -0.21884999, 4.5926, -0.17885)
+shape = SubResource("CapsuleShape3D_8d7sl")
+
+[node name="Trunk4" type="CollisionShape3D" parent="." unique_id=1312077601]
+transform = Transform3D(0.9987972, 0.049003445, -0.0016736594, -0.049003445, 0.99646837, -0.068187214, -0.0016736594, 0.068187214, 0.9976711, -0.16695, 9.1817, -0.06745)
+shape = SubResource("CapsuleShape3D_kvi54")
+
+[node name="Trunk5" type="CollisionShape3D" parent="." unique_id=529123385]
+transform = Transform3D(0.99680746, 0.07980648, -0.002404397, -0.07980648, 0.99499667, -0.06010494, -0.002404397, 0.06010494, 0.99818915, 0.0893, 13.26275, 0.19745)
+shape = SubResource("CapsuleShape3D_ircuv")
+
+[node name="Trunk6" type="CollisionShape3D" parent="." unique_id=2139242886]
+transform = Transform3D(0.9981368, 0.06100112, 0.0013172008, -0.06100112, 0.9972056, 0.04312578, 0.0013172008, -0.04312578, 0.9990688, 0.28170002, 15.850849, 0.27109998)
+shape = SubResource("CapsuleShape3D_l52tu")
+
+[node name="Limb0" type="CollisionShape3D" parent="." unique_id=734649602]
+transform = Transform3D(0.92708015, 0.31723025, 0.19971833, -0.31723025, 0.3800769, 0.86885357, 0.19971833, -0.86885357, 0.45299673, 0.11005, 2.3608, -0.83000004)
+shape = SubResource("CapsuleShape3D_mia6i")
+
+[node name="Limb1" type="CollisionShape3D" parent="." unique_id=1019500421]
+transform = Transform3D(0.61730313, -0.7209282, -0.31495944, 0.7209282, 0.3580916, 0.5933237, -0.31495944, -0.5933237, 0.74078846, -0.59325004, 2.2633, -0.4952)
+shape = SubResource("CapsuleShape3D_twh2j")

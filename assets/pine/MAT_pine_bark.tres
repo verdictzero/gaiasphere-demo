@@ -1,0 +1,22 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/SHADER_pine_bark.gdshader" id="1_srp1v"]
+[ext_resource type="Texture2D" path="res://assets/pine/textures/pine_atlas_basecolor.png" id="2_omody"]
+[ext_resource type="Texture2D" path="res://assets/pine/textures/pine_atlas_normal.png" id="3_nlx7l"]
+[ext_resource type="Texture2D" path="res://assets/pine/textures/pine_atlas_orm.jpg" id="4_g0awv"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_srp1v")
+shader_parameter/albedo_tex = ExtResource("2_omody")
+shader_parameter/normal_tex = ExtResource("3_nlx7l")
+shader_parameter/orm_tex = ExtResource("4_g0awv")
+shader_parameter/tint = null
+shader_parameter/normal_strength = null
+shader_parameter/crevice = null
+shader_parameter/crown_shade = null
+shader_parameter/wind_bend = null
+shader_parameter/limb_bend = null
+shader_parameter/wind_flutter = null
+shader_parameter/lod_band = null
+shader_parameter/lod_timed = true
