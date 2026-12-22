@@ -1,7 +1,7 @@
 extends SceneTree
 
 # THE TITLE SCREEN'S PHOTOGRAPH: the forest from among its trees, looking toward
-# a low sun so its light comes through the firs in shafts, at the highest
+# a low sun so its light comes through the pines in shafts, at the highest
 # settings, with nothing of the game's own drawn over it. Several places and
 # hours, to renders/title_bg_<n>.png: the best is made branding/title_bg.jpg.
 #
@@ -83,8 +83,6 @@ func _process(_d: float) -> bool:
 					dists.append(far + float(k))
 				layer["dists"] = dists
 				layer["radius"] = far + float(dists.size()) + 20.0
-				if layer.has("cross_reach"):
-					layer["cross_reach"] = float(layer["radius"]) * 1.3
 			layer["rebin"] = true
 		# (The banks of fog that catch the low sun are most of this picture. In the
 		# game none is drawn near the eye, where its flat sheets would show as you

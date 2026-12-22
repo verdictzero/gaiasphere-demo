@@ -14,14 +14,14 @@ func _initialize() -> void:
 	root.add_child(cam)
 	cam.position = Vector3(0, 0, 6)
 	var i := 0
-	for name in ["foliage", "bark", "impostor", "berry_bush", "terrain", "part_impostor", "fog_patch"]:
+	for name in ["foliage", "bark", "impostor", "pine_bark", "pine_needles", "pine_billboard", "berry_bush", "terrain", "part_impostor", "fog_patch"]:
 		var mat := ShaderMaterial.new()
 		mat.shader = load("res://shaders/SHADER_%s.gdshader" % name)
 		var quad := MeshInstance3D.new()
 		quad.mesh = QuadMesh.new()
 		quad.material_override = mat
 		root.add_child(quad)
-		quad.position = Vector3(float(i) - 3.0, 0, 0)
+		quad.position = Vector3(float(i) - 4.5, 0, 0)
 		i += 1
 
 

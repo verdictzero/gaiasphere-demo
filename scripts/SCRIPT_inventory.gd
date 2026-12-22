@@ -35,7 +35,7 @@ const HOTBAR := 9
 const BAG := 36          # the hotbar's nine and twenty-seven more
 
 const ITEMS := {
-	"log": {"name": "Fir Log", "icon": "res://assets/ui/item_log.png"},
+	"log": {"name": "Pine Log", "icon": "res://assets/ui/item_log.png"},
 	"multitool": {"name": "Multitool", "icon": "res://assets/ui/item_multitool.png"},
 	"stone": {"name": "Stone", "icon": "res://assets/ui/item_stone.png"},
 	"gazebotanium": {"name": "Gazebotanium", "icon": "res://assets/ui/item_gazebotanium.png"},
@@ -100,7 +100,7 @@ const RECIPES := [
 	{"makes": "stairs", "tab": 0, "needs": {"log": 5}},
 	{"makes": "foundation", "tab": 0, "needs": {"log": 2, "stone": 8}},
 	{"makes": "steps", "tab": 0, "needs": {"log": 2, "stone": 5}},
-	# Something to sleep on (SCRIPT_sleep.gd): fir boughs, rolled.
+	# Something to sleep on (SCRIPT_sleep.gd): pine boughs, rolled.
 	{"makes": "bedroll", "tab": 0, "needs": {"log": 4}},
 	# The stealth game's (SCRIPT_stealth.gd): something for the Watcher to
 	# look at instead, something to hide work behind, something to find it by.

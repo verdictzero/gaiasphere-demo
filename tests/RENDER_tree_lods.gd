@@ -1,15 +1,15 @@
 extends SceneTree
 
-# EVERY LEVEL OF A FIR IN A ROW, nearest mesh on the left to the far billboard on
-# the right, under the same sun: to see that they are the same tree. Two firs
-# (--kinds=4,6), a row each; the sun from the left, behind the eye, behind the trees.
+# EVERY LEVEL OF A TREE IN A ROW, as the island's wood has them, nearest mesh on the
+# left to the far billboard on the right, under the same sun: to see that they are the
+# same tree. Two kinds of them (--kinds=1,9: Flora.PINES), a row each; the sun from the left, behind the eye, behind the trees.
 #
 #   godot --path . --script res://tests/RENDER_tree_lods.gd -- --out=/some/folder
 
 var _out := "."
 var _n := 0
 var _sun: DirectionalLight3D
-var _which := [4, 6]
+var _which := [1, 9]
 const SUNS := [Vector3(-35, 80, 0), Vector3(-35, 0, 0), Vector3(-25, 180, 0)]
 
 
@@ -35,23 +35,32 @@ func _initialize() -> void:
 	root.add_child(env)
 	var flora := Flora.new()
 	flora._build_layers()
-	var kinds: Array = []
-	for layer in flora._layers:
-		if String(layer["name"]) == "trees":
-			kinds = layer["kinds"]
+	var layer := flora._tree_layer()
+	var kinds: Array = layer["kinds"]
 	var row := 0
 	for which: int in _which:
 		var kind: Dictionary = kinds[which]
 		var meshes: Array = (kind["lods"] as Array).duplicate()
-		meshes.append(kind["cross"])
-		meshes.append(kind["board"])
-		var x := -float(meshes.size() - 1) * 6.5
-		for mesh: ArrayMesh in meshes:
-			var mi := MeshInstance3D.new()
-			mi.mesh = mesh
-			mi.position = Vector3(x, float(row) * 34.0, 0)
+		meshes.append(layer["far_mesh"])
+		var x := -float(meshes.size() - 1) * 9.0
+		for i in meshes.size():
+			# (Through MultiMeshes, as the wood draws them: the billboard is told there
+			# which kind of tree it is.)
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_custom_data = i == meshes.size() - 1
+			mm.mesh = meshes[i]
+			mm.instance_count = 1
+			mm.set_instance_transform(0, Transform3D(Basis(Vector3.UP, 0.3), Vector3(x, float(row) * 34.0, 0)))
+			if mm.use_custom_data:
+				mm.set_instance_custom_data(0, Color(which, 0, 0, 0))
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = mm
+			mi.custom_aabb = AABB(Vector3(x - 20.0, float(row) * 34.0 - 2.0, -20.0), Vector3(40, 40, 40))
+			if mm.use_custom_data:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(mi)
-			x += 13.0
+			x += 18.0
 		row += 1
 	flora.free()
 	var cam := Camera3D.new()

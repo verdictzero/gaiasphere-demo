@@ -1,7 +1,10 @@
 {
-	"res://scripts/world/SCRIPT_chunk_mesher.gd": "e5d6ffb426e911c2724e0d9971f9d5e2a5bb85a97e25f7d980dfedb33cf4a757",
-	"res://scripts/world/SCRIPT_flora.gd": "403e21b4dac064918afe942e72abc987591bfd52b6def934488080349f4cc2c6",
-	"res://scripts/world/SCRIPT_flow_terrain.gd": "e482392153db8beddb090892fca06a3d9dfbe8b3fcf2bc8ed80f38845d2c3eab",
-	"res://scripts/world/SCRIPT_island_field.gd": "8845b954cd0a2b92315ab9041cd238e2355ba13410e2b513159a2a40cc4ab60f",
-	"res://scripts/world/SCRIPT_sword_stone.gd": "61b7ac08210ea36d4c99a011108b8433b91e2f5eba4c1d0bb5f56a23a9b63e73"
+	"res://scripts/world/SCRIPT_berry_bushes.gd": "5dc476d7c2de29bb6cc482fc6dac2f132245a5904fb5a864c85306859b2a8025",
+	"res://scripts/world/SCRIPT_chunk_mesher.gd": "5707fa360a5cbda47530e4f8d47f1ecab631adcdbd298edde35b29f434bdbd66",
+	"res://scripts/world/SCRIPT_crashed_shuttle.gd": "dde365076f1b0a6f9ef689cda083fb477d357ec3805a364bc468717800b5a57c",
+	"res://scripts/world/SCRIPT_flora.gd": "23919fbda8d606109497d84b085da384a0950fdedc3a326dd2acafec2e6d8d6e",
+	"res://scripts/world/SCRIPT_flow_terrain.gd": "9c48997b03ca083cf0ceeff4888eaae16b731144d5cdb3d68cede2399839616a",
+	"res://scripts/world/SCRIPT_island_field.gd": "ca6ffb6ceb75ba1f744d99a34b275fc4f30e5891d33899b43f661da898867fa6",
+	"res://scripts/world/SCRIPT_sword_stone.gd": "61b7ac08210ea36d4c99a011108b8433b91e2f5eba4c1d0bb5f56a23a9b63e73",
+	"res://scripts/world/SCRIPT_understory.gd": "1b8fa17b395a757a89ff20ed606d837af0114e23bfaf3885b131ff3bda42981a"
 }
