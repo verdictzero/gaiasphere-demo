@@ -42,6 +42,12 @@ for g in GLOBS:
         # lossless, those two come to 170 MB of video memory, compressed to a quarter. They
         # were looked at on that driver and are not black.)
         cutout = tex.suffix == ".png" and not normal and "assets/pine/" not in tex.as_posix()
+        # (Nor the firs' one atlas, which is 2048 square, nor the sheet of
+        # their far cards, 4096 by 3520: kept as they are they would be 22 MB
+        # and 77 MB on the card, and compressed they are a quarter of that.
+        # They render right on the software driver too: tests/RENDER_fir.gd.)
+        if tex.name in ("fir_atlas_basecolor.png", "fir_cards_basecolor.png"):
+            cutout = False
         # The effects' flipbooks are many, big, and loaded only when one is played:
         # kept as lossy pictures (a tenth of the size on disk that block compression
         # for every platform comes to), at the price of more memory while in use.

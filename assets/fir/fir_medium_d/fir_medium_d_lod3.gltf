@@ -1,0 +1,172 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "tools/build_fir.py"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "name": "fir_medium_d_LOD3",
+   "mesh": 0
+  }
+ ],
+ "meshes": [
+  {
+   "name": "fir_medium_d_LOD3",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 2,
+      "TEXCOORD_1": 3,
+      "COLOR_0": 4
+     },
+     "indices": 5,
+     "material": 0,
+     "mode": 4
+    }
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "name": "fir_needles",
+   "pbrMetallicRoughness": {
+    "baseColorTexture": {
+     "index": 0
+    },
+    "metallicFactor": 0.0,
+    "roughnessFactor": 0.62,
+    "baseColorFactor": [
+     0.84,
+     0.82,
+     0.66,
+     1.0
+    ]
+   },
+   "alphaMode": "MASK",
+   "alphaCutoff": 0.38,
+   "doubleSided": true
+  }
+ ],
+ "textures": [
+  {
+   "sampler": 0,
+   "source": 0
+  }
+ ],
+ "samplers": [
+  {
+   "magFilter": 9729,
+   "minFilter": 9987,
+   "wrapS": 33071,
+   "wrapT": 33071
+  }
+ ],
+ "images": [
+  {
+   "uri": "../textures/fir_atlas_basecolor.png"
+  }
+ ],
+ "buffers": [
+  {
+   "uri": "fir_medium_d_lod3.bin",
+   "byteLength": 36980
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 9408,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 9408,
+   "byteLength": 9408,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 18816,
+   "byteLength": 6272,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 25088,
+   "byteLength": 6272,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 31360,
+   "byteLength": 3136,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 34496,
+   "byteLength": 2484,
+   "target": 34963
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 784,
+   "type": "VEC3",
+   "min": [
+    -4.7777910232543945,
+    -0.6025465130805969,
+    -4.465351581573486
+   ],
+   "max": [
+    4.639211177825928,
+    24.83030128479004,
+    4.932690620422363
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 784,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 784,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5126,
+   "count": 784,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 4,
+   "componentType": 5121,
+   "count": 784,
+   "type": "VEC4",
+   "normalized": true
+  },
+  {
+   "bufferView": 5,
+   "componentType": 5123,
+   "count": 1242,
+   "type": "SCALAR"
+  }
+ ]
+}

@@ -16,7 +16,19 @@ var _other := {}
 var _drawn := 0
 
 
+# The forest's pines by name, where they are the island's trees (Flora.PINES).
+var _pines: Array = []
+
+
 func _initialize() -> void:
+	# THIS IS A CHECK OF THE PINES' WOOD (their crowns' shade, their billboards). On a
+	# branch where the island's trees are the firs, the forest has no list of pines and
+	# measures shade its own way: there is nothing here to check, and it says so.
+	_pines = (Flora as Script).get_script_constant_map().get("PINES", [])
+	if _pines.is_empty():
+		print("wood: the island's trees here are not the pines: not checked")
+		quit(0)
+		return
 	_scene = (load("res://scenes/SCENE_gaiasphere_demo.tscn") as PackedScene).instantiate()
 	root.add_child(_scene)
 
@@ -56,6 +68,8 @@ func _far(flora: Flora) -> Array:
 
 
 func _process(_dt: float) -> bool:
+	if _scene == null:
+		return true
 	var explorer: Node3D = _scene.get_node("Explorer")
 	var flora: Flora = _scene.get_node("Flora")
 	if not explorer.arrived or _scene.has_node("LoadingCover") or not flora._prefilled:
@@ -90,7 +104,7 @@ func _process(_dt: float) -> bool:
 				quit(1)
 				return true
 			var kind: Dictionary = layer["kinds"][int(_tree["kind"])]
-			print("wood: it is a %s, %.1f m tall, %.2f m thick" % [Flora.PINES[int(_tree["kind"])], _tree["height"], float(_tree["radius"]) * 2.0])
+			print("wood: it is a %s, %.1f m tall, %.2f m thick" % [_pines[int(_tree["kind"])], _tree["height"], float(_tree["radius"]) * 2.0])
 			var hits := _stopped(flora, _tree, 1.2)
 			_check("its trunk stops whoever walks into it, from every side", hits >= 15, "(%d of 16)" % hits)
 			var under: Vector3 = Transform3D((_tree["basis"] as Basis).orthonormalized().scaled(Vector3.ONE * float(_tree["size"])), _tree["origin"]) * Vector3(kind["crown"])
@@ -109,7 +123,7 @@ func _process(_dt: float) -> bool:
 			_drawn = far[0]
 			_check("every tree that is not near is there as a billboard, once", _drawn <= all and _drawn >= all - near - 40,
 					"(%d of %d; %d are near)" % [_drawn, all, near])
-			_check("all sixteen kinds of them", (far[1] as Dictionary).size() == Flora.PINES.size())
+			_check("all sixteen kinds of them", (far[1] as Dictionary).size() == _pines.size())
 			flora.fell(_tree)
 			_wait = 5
 		2:

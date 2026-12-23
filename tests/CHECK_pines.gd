@@ -28,7 +28,10 @@ var _frames := 0
 
 func _initialize() -> void:
 	_infos = JSON.parse_string(FileAccess.get_file_as_string("res://assets/pine/manifest.json"))
-	if Flora.PINES != _infos.map(func(info: Dictionary) -> String: return info["name"]) or Flora.TRUNKS.size() != Flora.PINES.size():
+	# (Only where the pines are the island's trees. Where the firs stand there, as on
+	# this branch, the forest has no list of pines, and the rest of this still holds.)
+	var forest: Dictionary = (Flora as Script).get_script_constant_map()
+	if forest.has("PINES") and (forest["PINES"] != _infos.map(func(info: Dictionary) -> String: return info["name"]) or (forest["TRUNKS"] as Array).size() != (forest["PINES"] as Array).size()):
 		_fail("the forest's trees (Flora.PINES) are not the manifest's, in its order")
 	for i in _infos.size():
 		var tree := String(_infos[i]["name"])

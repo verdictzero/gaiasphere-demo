@@ -114,19 +114,22 @@ scales cloud steps, god-ray samples and shadow reach.
 
 **Everything that grows** (`scripts/world/SCRIPT_flora.gd`)
 
-Pines, ferns, boulders and grass (`assets/pine`, `fern`, `boulder`, `grass`),
+Firs, ferns, boulders and grass (`assets/fir`, `fern`, `boulder`, `grass`),
 instanced per tile, with the level of detail stepping down by distance: for
-trees four meshes, then one billboard card each out to the far shore. Grass thins with distance and then dissolves. `quality` and `density`
+trees four meshes, then one card each out to the far shore. Grass thins with distance and then dissolves. `quality` and `density`
 scale it. Each asset folder has its own README and is rebuilt by a script in
 `tools/`. The sword in the stone (`assets/sword_in_stone`,
 `SCRIPT_sword_stone.gd`) stands on the islet in the mere.
 
-The trees are sixteen Scots pines: tall and bare-stemmed in close wood, wide and
-low-boughed where it is open, crooked on steep ground and out by the island's edge.
-Each is also a scene to drop in anywhere, with its levels of detail, wind and
-collision; `scenes/SCENE_pine_test.tscn` is a yard to walk among them. They are made
-from a bought pack: read `assets/pine/README.md` before passing them on. (The firs that
-stood here before are still in `assets/fir`, planted nowhere and left out of builds.)
+The trees are sixteen firs, small to giant, made from photographed sprigs
+(spires, broad open-grown ones, leaners, a fork, a snag), with saplings and young
+firs in thickets under and beside them: `assets/fir/README.md`.
+
+On this branch the sixteen Scots pines of `assets/pine` are kept as well, planted
+nowhere and left out of builds: each is a scene to drop in anywhere, with its
+levels of detail, wind and collision, and `scenes/SCENE_pine_test.tscn` is a yard
+to walk among them. They are made from a bought pack: read `assets/pine/README.md`
+before passing them on. (On the `new-trees` branch they are the island's trees.)
 
 **Water**
 

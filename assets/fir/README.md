@@ -1,62 +1,92 @@
 # Fir trees
 
-Eight firs (four sizes, two variants each), glTF 2.0, Y-up, metres, origin at the
-trunk base. Every tree has three mesh LODs and two impostor LODs.
+24 firs made by `tools/build_fir.py` from photographed sprigs: saplings and
+young firs (no trunk to cut, nothing to walk into) and four sizes of tree, four of
+each, each its own structure (spire, broad open-grown, wind-flagged leaner, forked,
+bare-trunked with dead limbs, broken-topped snag). glTF 2.0, Y-up, metres, origin at
+the trunk base.
 
-Triangle counts per LOD:
+Triangle counts per level:
 
-| Tree | Height | Max width | LOD0 | LOD1 | LOD2 | LOD3 cross | LOD4 billboard |
-|---|---|---|---|---|---|---|---|
-| `fir_small_a` | 11 m | 7.8 m | 6,370 | 2,260 | 526 | 16 | 2 |
-| `fir_small_b` | 14 m | 8.7 m | 7,568 | 2,830 | 622 | 16 | 2 |
-| `fir_medium_a` | 20 m | 10.3 m | 9,518 | 3,996 | 798 | 16 | 2 |
-| `fir_medium_b` | 23 m | 10.0 m | 9,170 | 3,808 | 776 | 16 | 2 |
-| `fir_tall_a` | 30 m | 11.9 m | 11,590 | 5,174 | 988 | 16 | 2 |
-| `fir_tall_b` | 33 m | 11.7 m | 10,612 | 4,706 | 914 | 16 | 2 |
-| `fir_giant_a` | 40 m | 13.9 m | 12,204 | 5,524 | 1,068 | 16 | 2 |
-| `fir_giant_b` | 44 m | 12.8 m | 10,950 | 4,884 | 944 | 16 | 2 |
+| Fir | Class | Height | Width | LOD0 | LOD1 | LOD2 | LOD3 | Far card |
+|---|---|---|---|---|---|---|---|---|
+| `fir_sapling_a` | sapling | 1.2 m | 0.9 m | 54 | 18 | – | – | 8 |
+| `fir_sapling_b` | sapling | 1.8 m | 1.4 m | 72 | 28 | – | – | 8 |
+| `fir_sapling_c` | sapling | 2.5 m | 1.4 m | 58 | 20 | – | – | 8 |
+| `fir_sapling_d` | sapling | 3.2 m | 2.3 m | 126 | 44 | – | – | 8 |
+| `fir_young_a` | young | 4.5 m | 4.0 m | 656 | 318 | 98 | – | 8 |
+| `fir_young_b` | young | 5.6 m | 3.3 m | 630 | 328 | 100 | – | 8 |
+| `fir_young_c` | young | 6.6 m | 4.7 m | 594 | 244 | 66 | – | 8 |
+| `fir_young_d` | young | 8.0 m | 6.3 m | 1,482 | 538 | 124 | – | 8 |
+| `fir_small_a` | small | 11.0 m | 7.0 m | 2,440 | 891 | 553 | 188 | 8 |
+| `fir_small_b` | small | 14.0 m | 7.9 m | 2,888 | 1,043 | 636 | 212 | 8 |
+| `fir_small_c` | small | 12.5 m | 5.7 m | 2,004 | 737 | 567 | 200 | 8 |
+| `fir_small_d` | small | 15.0 m | 10.9 m | 4,598 | 1,301 | 750 | 242 | 8 |
+| `fir_medium_a` | medium | 20.0 m | 9.3 m | 4,330 | 1,967 | 1,140 | 354 | 8 |
+| `fir_medium_b` | medium | 23.0 m | 9.5 m | 2,892 | 1,887 | 1,087 | 340 | 8 |
+| `fir_medium_c` | medium | 19.0 m | 12.3 m | 2,748 | 1,318 | 848 | 308 | 8 |
+| `fir_medium_d` | medium | 24.5 m | 10.1 m | 3,560 | 2,287 | 1,319 | 414 | 8 |
+| `fir_tall_a` | tall | 30.0 m | 11.8 m | 3,036 | 2,470 | 1,343 | 396 | 8 |
+| `fir_tall_b` | tall | 33.0 m | 11.5 m | 2,858 | 2,324 | 1,272 | 382 | 8 |
+| `fir_tall_c` | tall | 28.5 m | 14.4 m | 4,472 | 2,527 | 1,385 | 414 | 8 |
+| `fir_tall_d` | tall | 35.0 m | 9.6 m | 2,004 | 1,701 | 808 | 250 | 8 |
+| `fir_giant_a` | giant | 40.0 m | 12.9 m | 3,416 | 2,668 | 1,412 | 416 | 8 |
+| `fir_giant_b` | giant | 44.0 m | 12.4 m | 3,098 | 2,464 | 1,304 | 386 | 8 |
+| `fir_giant_c` | giant | 38.0 m | 14.8 m | 1,942 | 1,534 | 676 | 210 | 8 |
+| `fir_giant_d` | giant | 47.0 m | 11.1 m | 3,368 | 2,807 | 1,470 | 426 | 8 |
 
-Files per tree, in `<tree>/`:
+## Levels
 
-- `<tree>_lod0.gltf`, `_lod1.gltf`, `_lod2.gltf` – meshes. All three are cut from the
-  same branch layout (LOD1 keeps half the side twigs, LOD2 a quarter, enlarged to hold
-  the silhouette; LOD2 drops the limb geometry).
-- `<tree>_lod3_cross.gltf` – a double cross: four planes 45° apart, textured with renders of LOD0
-  from +Z, +X and the two diagonals.
-- `<tree>_lod4_billboard.gltf` – one quad facing +Z with the +Z render. Rotate it about Y
-  toward the camera in the engine; it is single-sided.
+- `<fir>/<fir>_lod0.gltf` – at hand. Bark trunk and limbs; every spray of every limb a
+  card cut to its sprig's outline (six corners, not a rectangle of mostly nothing).
+- `_lod1.gltf` – the same limbs, each one card: a picture of the whole bough, composed
+  from the same sprigs by the same layout, folded along its spine.
+- `_lod2.gltf` – one surface (the trunk is drawn from the leaf atlas's bark strip):
+  one draw a tree.
+- `_lod3.gltf` – the same, limbs as two-triangle diamonds, four in five kept and widened.
+- Young firs have three levels and saplings two, ending in the same way.
+- The far card is not a file: every far fir of every kind is one five-row mesh
+  (`Flora._fir_card_mesh`), told which fir it is per instance, cut to that fir's outline
+  and reading its picture from one sheet. One draw for all the far firs of a map square.
 
-`manifest.json` lists every file with its counts and the impostor plane size.
+`manifest.json` lists every file with its counts, and each fir's far card: its outline
+(`rows`), its rectangle in the sheet and how much of that rectangle is tree.
+`scripts/world/DATA_firs.gd` is the same table for the game, written by the same run.
 
-## Materials and textures (`textures/`)
+## Textures (`textures/`)
 
-- `fir_bark` – opaque, tiling. Base colour / normal (OpenGL) / ORM, 1024².
+- `fir_atlas_basecolor.png` – 2048², alpha-cut (0.38). The 27 sprigs, six composed
+  boughs and a strip of bark. `fir_atlas.json` says where each is, its size in metres,
+  its outline and every bough's sprays.
+- `fir_sprig_basecolor.png` – one sprig alone, for the fronds a felled tree throws up.
+- `pine_bark_*` – the trunk, tiling. Base colour / normal (OpenGL) / ORM.
   Source: [Poly Haven "Pine Bark"](https://polyhaven.com/a/pine_bark), CC0.
-- `fir_foliage` – alpha-masked cards (cutoff 0.38), 1024×512, keyed from
-  `source/fir_branch_magenta.jpg`. Single-sided on purpose: back faces are extra indices
-  on the same vertices so both sides share one outward "volume" normal. Leave two-sided
-  rendering off.
-- `<tree>_impostor` – alpha-masked (cutoff 0.33), single-sided. `impostors/<tree>_impostor_basecolor.png`
-  and `_normal.png` are 1024×1024 atlases: four views side by side (from +Z, +X and the two diagonals).
-  The base colour has soft overhead lighting and self-shadowing baked in. Impostor quads
-  carry up-leaning vertex normals so both planes of the cross light evenly; do not let
-  the cross shadow itself.
-
-The mesh LODs of all eight trees share the bark and foliage textures (two draw calls
-per tree, batchable across trees).
+- `impostors/fir_cards_basecolor.png` (4096 × 3520) and `fir_cards_normal.png`
+  (half that) – every fir's far card, packed. Rendered in the engine from the nearest
+  mesh with the game's own leaf and bark shaders, unlit; lit in the game by
+  `SHADER_impostor.gdshader` as the round crown it stands for.
+- `source/sprigs/sheet_*.webp` – the photographs: three sheets of nine sprigs.
 
 Vertex data: `TEXCOORD_1` = wind (x: sway weight, 0 at the trunk base rising toward
-branch tips; y: per-limb phase 0..1). `COLOR_0` on foliage = baked interior darkening.
-Tangents are not stored; let the importer generate MikkTSpace.
+branch tips; y: per-limb phase 0..1). `COLOR_0` on leaves = baked shade (darker
+inside the crown and under it). Leaf cards are single-sided on purpose with an
+outward "volume" normal; the material draws both faces.
 
 ## Rebuild
 
-    pip install numpy pillow scipy
-    python3 tools/key_magenta.py card assets/fir/source/fir_branch_magenta.jpg assets/fir/textures/fir_branch_basecolor.png --base 150,862 --tip 1870,240 --edge 0
+    pip install numpy pillow opencv-python
+    python3 tools/build_fir_atlas.py assets/fir          # only if the sprigs change
     python3 tools/build_fir.py assets/fir
-    (cd tools/impostor && npm install && node bake.js ../../assets/fir)   # needs Playwright + Chromium
-    python3 tools/build_impostors.py assets/fir
+    godot --headless --path . --import
+    godot --path . --script res://tools/bake_tree_impostors.gd -- --out=/tmp/fir_cards
+    python3 tools/pack_tree_impostors.py /tmp/fir_cards assets/fir
+    python3 tools/set_texture_imports.py
+    godot --headless --path . --import
     python3 tools/write_readme.py assets/fir
 
-Sizes and variants are the `TREES` table at the top of `tools/build_fir.py`
-(seed, height, trunk radius, crown start, limb length); add a row to get another tree.
+New `.gltf.import` files must have `meshes/generate_lods=false` and
+`meshes/create_shadow_meshes=false` (copy the parameters of an existing fir's).
+
+Sizes and structures are the `FIRS` table at the top of `tools/build_fir.py`; add a
+row to get another fir. `tests/RENDER_fir.gd` draws them all, every level side by
+side, and the last mesh beside its far card under the sun from four sides.
