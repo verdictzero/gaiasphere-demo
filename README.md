@@ -115,12 +115,15 @@ scales cloud steps, god-ray samples and shadow reach.
 **Everything that grows** (`scripts/world/SCRIPT_flora.gd`)
 
 Firs, ferns, boulders and grass (`assets/fir`, `fern`, `boulder`, `grass`),
-instanced per tile, with the level of detail stepping down by distance: three
-meshes, then for trees crossed-plane impostors and billboards out to the far
-shore. Grass thins with distance and then dissolves. `quality` and `density`
+instanced per tile, with the level of detail stepping down by distance: for
+trees four meshes, then one card each out to the far shore. Grass thins with distance and then dissolves. `quality` and `density`
 scale it. Each asset folder has its own README and is rebuilt by a script in
 `tools/`. The sword in the stone (`assets/sword_in_stone`,
 `SCRIPT_sword_stone.gd`) stands on the islet in the mere.
+
+The trees are sixteen firs, small to giant, made from photographed sprigs
+(spires, broad open-grown ones, leaners, a fork, a snag), with saplings and young
+firs in thickets under and beside them: `assets/fir/README.md`.
 
 **Water**
 
