@@ -8,6 +8,9 @@ extends SceneTree
 # sky) shows as magenta where there should be rock. The share of the picture's
 # LOWER HALF that is magenta is printed for each (above the horizon it is sky).
 #
+# (--ways=2,5: the further ways in, one after another; the first alone if not
+# said. --quick: the magenta pictures only, and less of a wait at each view.)
+#
 #   godot --path . --script res://tests/RENDER_cave_mouth.gd -- --out=/some/folder
 
 var _scene: Node
@@ -15,6 +18,8 @@ var _out := "user://"
 var _step := -1
 var _wait := 0
 var _path: Dictionary
+var _ways: Array = [0]
+var _quick := false
 var _off := Vector3.ZERO
 var _views: Array = []       # [name, from, to]
 var _pink := false
@@ -35,6 +40,10 @@ func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			_out = a.trim_prefix("--out=")
+		elif a.begins_with("--ways="):
+			_ways = Array(a.trim_prefix("--ways=").split(",")).map(func(w: String) -> int: return int(w) - 1)
+		elif a == "--quick":
+			_quick = true
 		elif a.begins_with("--what="):
 			_what = a.trim_prefix("--what=")
 		elif a.begins_with("--only="):
@@ -163,11 +172,16 @@ func _process(_dt: float) -> bool:
 			enviro.hour = 11.0
 			enviro.set_weather("clear", 0.0)
 			var field: IslandField = _scene.get_node("GaiaSphere").call(&"get_field")
-			_path = field.cave_path()
 			_off = (_scene.get_node("Cave") as Cave).position
 			_env = root.get_camera_3d().get_world_3d().environment
 			_sky_mode = _env.background_mode if _env != null else 0
-			_lay_views()
+			for k: int in _ways:
+				_path = field.cave_ways()[k]
+				var from := _views.size()
+				_lay_views()
+				for i in range(from, _views.size()):
+					if k > 0:
+						_views[i][0] = "way%d_%s" % [k + 1, _views[i][0]]
 			if _what != "":
 				_views = _views.filter(func(v: Array) -> bool: return String(v[0]).begins_with(_what))
 			if not _just.is_empty():
@@ -227,12 +241,13 @@ func _process(_dt: float) -> bool:
 		_probe_i = -1
 		_what_done = true
 	if not _pink:
-		root.get_texture().get_image().save_png(_out.path_join("mouth_%s.png" % name))
+		if not _quick:
+			root.get_texture().get_image().save_png(_out.path_join("mouth_%s.png" % name))
 		_pink = true
 		if _env != null:
 			_env.background_mode = Environment.BG_COLOR
 			_env.background_color = Color(1, 0, 1)
-		_wait = 8
+		_wait = 4 if _quick else 8
 		return false
 	var img := root.get_texture().get_image()
 	img.save_png(_out.path_join("mouth_%s_pink.png" % name))
@@ -257,4 +272,7 @@ func _process(_dt: float) -> bool:
 		return true
 	_view(_views[_step][1], _views[_step][2])
 	_wait = 45
+	if _quick:
+		# (A new mouth: a while for its ground to come in as the fine one.)
+		_wait = 12 if String(_views[_step][0]).get_slice("_", 0) == name.get_slice("_", 0) or not name.begins_with("way") else 120
 	return false

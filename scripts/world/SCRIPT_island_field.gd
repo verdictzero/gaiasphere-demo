@@ -2757,12 +2757,16 @@ var _golf_config: GolfConfig = null
 ## Its course, in the cave's own frame: along (m, into it), aside (m, to the
 ## right), and how far its floor is below the ground at the mouth. A Catmull-Rom
 ## curve is run through the first two; the drop between them is straight.
+## (TWO CORNERS ON THE WAY DOWN, one to the right and one back to the left, as
+## the further ways in have: the user, "make sure the cave entrance isnt visible
+## and his hidden around corners the player cant see". It bore off only a third
+## of a right angle before, and most of its length was seen from the grass.)
 const CAVE_COURSE := [Vector3(-3, 0, 0.5), Vector3(0, 0, 0.5), Vector3(8, 0, 2.8), Vector3(16, 0, 5.8),
-	Vector3(24, 1.2, 8.3), Vector3(32, 4.5, 9.8), Vector3(40, 9.5, 10.4), Vector3(48, 15.0, 10.6),
-	Vector3(56, 19.0, 10.6), Vector3(60, 20.5, 10.6)]
+	Vector3(24, 1.2, 8.3), Vector3(29, 5.5, 8.9), Vector3(31.5, 12, 9.4), Vector3(32, 19, 9.8), Vector3(33, 26, 10.1),
+	Vector3(37.5, 31.5, 10.3), Vector3(44, 32, 10.4), Vector3(49.5, 28, 10.5), Vector3(53, 22, 10.6), Vector3(55.5, 16, 10.6), Vector3(57, 11, 10.6)]
 ## Half its width and its height, by how far in: [along, half width, height].
-const CAVE_BORE := [Vector2(-5, 3.0), Vector2(0, 3.0), Vector2(6, 2.7), Vector2(30, 2.8), Vector2(38, 4.5), Vector2(46, 7.0)]
-const CAVE_TALL := [Vector2(-5, 5.0), Vector2(0, 5.0), Vector2(8, 4.2), Vector2(30, 4.2), Vector2(38, 5.5), Vector2(46, 7.5)]
+const CAVE_BORE := [Vector2(-5, 3.0), Vector2(0, 3.0), Vector2(6, 2.7), Vector2(30, 2.8), Vector2(68, 2.8), Vector2(75, 4.5), Vector2(82, 7.0)]
+const CAVE_TALL := [Vector2(-5, 5.0), Vector2(0, 5.0), Vector2(8, 4.2), Vector2(30, 4.2), Vector2(68, 4.2), Vector2(75, 5.5), Vector2(82, 7.5)]
 ## How much of its half width the hole in the ground takes (the rest of the
 ## ground runs on over the tunnel's wall: no gap, under the rocks).
 const CAVE_HOLE_SHARE := 0.8

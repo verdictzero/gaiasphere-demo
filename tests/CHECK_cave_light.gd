@@ -60,6 +60,9 @@ func _process(_d: float) -> bool:
 			if float(p[0]) >= want:
 				_spots.append(p)
 				want = float(p[0]) + 15.0
+		# (An eye put about, not a body: who is stood between a way in's gates is
+		# put back at one of them.)
+		explorer.flying = true
 		_k = 0
 		_frames = 0
 		var lamps := []

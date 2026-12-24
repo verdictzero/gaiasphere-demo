@@ -131,10 +131,11 @@ func _ready() -> void:
 	var ways := _field.cave_ways()
 	for k in ways.size():
 		_dress(ways[k], k)
-		_gate(ways[k])
+		_gate(k)
 	_lamps()
 	_world_setup()
 	add_to_group(&"usable")
+	process_physics_priority = 50        # (after the player has moved: `_hold`)
 	var layer := CanvasLayer.new()
 	layer.layer = 6
 	add_child(layer)
@@ -530,10 +531,24 @@ func _frame_job(dt: float) -> void:
 		# (All the dark there is, whatever the ground overhead: the island is not there.)
 		_buried_to = 1.0
 		_gloom_to = 1.0             # (wholly unlit: nothing of the sky's, at any depth)
-		# Out of it some other way (a death, the console): the island comes back.
-		_astray = _astray + 1 if not _field.cave_inside(p.x, p.y, p.z, 8.0) else 0
+	# IN THE OTHER WORLD THAN WHERE THEY ARE STOOD (a death, a save loaded, the
+	# console): it is changed over to that one. (Flown out of the cave, through its
+	# rock, too; but not flown into it: that is only looking.)
+	var who := get_node_or_null(^"../Explorer")
+	if who != null and (in_cave or not bool(who.get(&"flying"))):
+		_astray = _astray + 1 if _in_the_cave(p) != in_cave else 0
 		if _astray > 12 and _going < 0:
-			_set_world(false)
+			_set_world(not in_cave)
+
+
+## Whether `p` (the cave's own frame) is in the cave itself, past a way in's gates.
+func _in_the_cave(p: Vector3) -> bool:
+	if not _field.cave_inside(p.x, p.y, p.z, 8.0 if in_cave else 0.5):
+		return false
+	for gate: Dictionary in _gates:
+		if _step_in(gate, p, 0, int(gate["stop"]) + 3, 2.5) >= 0:
+			return false
+	return true
 
 
 # ------------------------------------------------------------------ a world of its own
@@ -544,33 +559,49 @@ func _frame_job(dt: float) -> void:
 ## a ways away from the entrance which will always be around a corner, this will
 ## also help with other island system not interfering with the cave etc").
 ##
-## The tunnels are still where they were, under the island. But a few metres in
-## from each mouth, past where the roof closes, the way is shut by a black wall
-## (`_gate`): from outside the mouth is a dark hole and nothing of the inside is
-## seen or lit. Walking up to it asks ENTER CAVE SYSTEM?; yes fades to black and
-## puts the player down further in, past the first bend, with a second black wall
-## behind them (round that bend) that asks LEAVE CAVE SYSTEM? and puts them back
-## outside the mouth. WHILE IN THE CAVE THE ISLAND IS OFF (`_set_world`): its
-## ground, plants, rocks, clouds, beasts and watchers are neither drawn nor run,
-## and the cave's lamps are lit only then.
+## The tunnels are still where they were, under the island. But some way in from
+## each mouth the way is shut by a black wall (`_gate`), and further on by
+## another for who is inside. WHILE IN THE CAVE THE ISLAND IS OFF (`_set_world`):
+## its ground, plants, rocks, clouds, beasts and watchers are neither drawn nor run.
+##
+## NEITHER WALL IS EVER SEEN, AND THE QUESTION COMES AT THE MOUTH (the user: "make
+## sure the cave entrance isnt visible and his hidden around corners the player
+## cant see, they should be prompted to enter the cave system much sooner"). It
+## stood just past the first corner and was walked up to, and only there did it
+## ask. Now ENTER CAVE SYSTEM? is asked from ASK_OUT before the roof closes over
+## and all the way in from there; the passage can be walked down as far as its
+## first corner (the STOP: `_hold`), from where it is seen going on round it; and
+## the wall is a corner or more past that, where nothing the player can stand on
+## has it in sight. The same coming out: the cave is walked back up to its own
+## stop, asking LEAVE CAVE SYSTEM? the last ASK_IN of it, with its wall out of
+## sight round the bends beyond. Yes fades to black and puts the player down past
+## the other stop. (tests/CHECK_cave_gates.gd holds every way in to all of this.)
 static var in_cave := false
-## How far past where the roof closes the outer wall stands at the least.
-## Metres along the passage, as all of these are.
-const GATE_IN := 7.0
-## The outer wall: how far the passage must have turned from the way it went in
-## (the cosine of it), how far past that turn the wall stands, and how far in at
-## the most. Then the inner wall EXIT_BACK past the outer, and the player put
-## down ARRIVE_ON past that.
-const GATE_TURN := 0.5
-const GATE_PAST := 5.0
-const GATE_MAX := 38.0
-const EXIT_BACK := 6.0
-const ARRIVE_ON := 8.0
+## Each way in's gates, metres along its passage (`passage_in`): how far in the
+## player walks from the island, where the black wall is that shuts it then;
+## where the wall is that shuts it for who is in the cave, how far back up they
+## walk, and where they are put down, coming in.
+const GATES := [
+	[21.0, 68.0, 18.0, 46.0, 55.0],
+	[19.0, 62.0, 20.0, 60.0, 69.0],
+	[18.0, 70.0, 20.0, 60.0, 69.0],
+	[18.0, 66.0, 20.0, 60.0, 69.0],
+	[18.0, 62.0, 20.0, 60.0, 69.0],
+]
+## How far before where the roof closes over the question is asked from, going
+## in; and how far before the cave's own stop, coming out.
+const ASK_OUT := 6.0
+const ASK_IN := 6.0
 ## What of the island is put away while the player is in the cave: not drawn,
 ## and (but for the ground, which is still stood under) not run.
 const ISLAND := ["GaiaSphere", "Flora", "CliffRocks", "Understory", "BerryBushes", "CloudSea", "FogPatches",
 		"Causeway", "Obelisks", "Watchers", "CowHerds", "ForestMotes", "Wildfire", "CrashedShuttle", "LandingSpot"]
-var _gates: Array = []       # {outer, inner: Vector3 (the walls' middles), arrive, arrive_yaw, leave, leave_yaw}
+## One a way in: "at" and "ahead" (its passage, a step a metre), "wide", "tall";
+## the steps "asks" (from where it asks), "stop", "out" (the outer wall's), "in"
+## (the inner wall's), "back" (the cave's own stop); "box" round all between the
+## stops; "shut_out" and "shut_in", the walls; and the places "mouth", "by" (an
+## eye at the stop), "outer", "inner" (the walls' middles), "arrive", "leave".
+var _gates: Array = []
 var _ask: Label
 var _shade: ColorRect
 var _aimed := -1
@@ -579,60 +610,145 @@ var _astray := 0
 var _put_away := {}          # node -> [was visible, its process mode]
 
 
-## One mouth's two black walls and the two places the player is put.
-func _gate(way: Dictionary) -> void:
+## THE WHOLE PASSAGE from way in `k`'s mouth to its room (the first's is one
+## course; a further one's course is cut short of its closed-off end and the run
+## to its room follows): "at", "ahead", "wide", "tall", "along", "under".
+static func passage_in(field: IslandField, k: int) -> Dictionary:
+	var way: Dictionary = field.cave_ways()[k]
+	var at := (way["at"] as PackedVector3Array).duplicate()
+	var wide := (way["wide"] as PackedFloat32Array).duplicate()
+	var tall := (way["tall"] as PackedFloat32Array).duplicate()
+	var along := (way["along"] as PackedFloat32Array).duplicate()
+	for pas: Dictionary in field.cave_system():
+		if not String(pas["name"]).begins_with("way in %d - " % (k + 1)):
+			continue
+		var n0 := at.size() - 4
+		for list: Variant in [at, wide, tall, along]:
+			list.resize(n0)
+		var on: PackedVector3Array = pas["at"]
+		for i in on.size():
+			along.append(along[along.size() - 1] + on[i].distance_to(at[at.size() - 1]))
+			at.append(on[i])
+			wide.append((pas["wide"] as PackedFloat32Array)[i])
+			tall.append((pas["tall"] as PackedFloat32Array)[i])
+	var ahead := PackedVector2Array()
+	for i in at.size():
+		var d := at[mini(i + 1, at.size() - 1)] - at[maxi(i - 1, 0)]
+		ahead.append(Vector2(d.x, d.z).normalized())
+	return {"at": at, "ahead": ahead, "wide": wide, "tall": tall, "along": along, "under": way["under"]}
+
+
+## Way in `k`'s two black walls, how far the player walks to either side of
+## them, and the two places they are put.
+func _gate(k: int) -> void:
+	var way := passage_in(_field, k)
 	var at: PackedVector3Array = way["at"]
 	var ahead: PackedVector2Array = way["ahead"]
 	var along: PackedFloat32Array = way["along"]
-	var n := at.size()
-	if n < 24:
+	var wide: PackedFloat32Array = way["wide"]
+	var tall: PackedFloat32Array = way["tall"]
+	var set_at: Array = GATES[mini(k, GATES.size() - 1)]
+	if along[along.size() - 1] < float(set_at[1]) + 2.0:
+		push_warning("cave: way in %d is too short for its gates" % (k + 1))
 		return
-	# THE OUTER WALL IS ROUND THE FIRST CORNER (the user: "show more of the cave
-	# interior from the surface entrance, have it go down and out of sight around
-	# a corner and then stop"): from the mouth the passage is open and seen going
-	# down, as far as where it has turned a good sixty degrees from the way it
-	# went in, and the wall stands a few metres past that, out of sight. (Or at
-	# GATE_MAX in, where a passage never turns that far.)
-	var im := clampi(IslandField.cave_step(along, float(way["under"])), 1, n - 20)
-	var total := along[n - 1]
-	var wall_at := along[im] + GATE_MAX
-	for i in range(im, n):
-		var gone := along[i] - along[im]
-		if gone >= GATE_MAX:
-			break
-		# (Out of sight: turned a good sixty degrees, or the straight line to it
-		# from an eye at the mouth leaves the passage, as it does where it dips.)
-		if gone >= GATE_IN and (ahead[i].dot(ahead[im]) < GATE_TURN or not _sees(at[im] + Vector3.UP * 1.6, at[i] + Vector3.UP * 1.5)):
-			wall_at = along[i] + GATE_PAST
-			break
-	wall_at = minf(wall_at, total - EXIT_BACK - ARRIVE_ON - 1.0)
-	var i0 := clampi(IslandField.cave_step(along, wall_at), im + 2, n - 8)
-	# The inner wall a little further on, and the player put down past that.
-	var i1 := clampi(IslandField.cave_step(along, along[i0] + EXIT_BACK), i0 + 2, n - 5)
-	var ia := clampi(IslandField.cave_step(along, along[i1] + ARRIVE_ON), i1 + 2, n - 2)
-	var il := clampi(IslandField.cave_step(along, maxf(float(way["under"]) - 5.0, 1.0)), 0, i0 - 1)
-	for i: int in [i0, i1]:
-		_wall(at[i], ahead[i], float((way["wide"] as PackedFloat32Array)[i]), float((way["tall"] as PackedFloat32Array)[i]))
+	var step := func(d: float) -> int:
+		return clampi(IslandField.cave_step(along, d), 1, at.size() - 2)
+	var under := float(way["under"])
+	var im: int = step.call(under)
+	var stop: int = step.call(float(set_at[0]))
+	var i0: int = step.call(float(set_at[1]))
+	var i1: int = step.call(float(set_at[2]))
+	var back: int = step.call(float(set_at[3]))
+	var ia: int = step.call(float(set_at[4]))
+	var il: int = step.call(maxf(under - 5.0, 1.0))
+	var box := AABB(at[stop], Vector3.ZERO)
+	for i in range(stop, back + 1):
+		box = box.expand(at[i])
 	_gates.append({
-		"mouth": at[im], "by": at[maxi(IslandField.cave_step(along, along[i0] - 3.5), im)] + Vector3.UP * 1.5, "outer": at[i0] + Vector3.UP * 1.5, "inner": at[i1] + Vector3.UP * 1.5,
+		"at": at, "ahead": ahead, "wide": wide, "tall": tall,
+		"asks": step.call(maxf(under - ASK_OUT, 0.0)), "stop": stop, "out": i0, "in": i1, "back": back,
+		"asks_in": step.call(along[back] + ASK_IN), "box": box.grow(7.0),
+		"shut_out": _wall(at[i0], ahead[i0], wide[i0], tall[i0]), "shut_in": _wall(at[i1], ahead[i1], wide[i1], tall[i1]),
+		"mouth": at[im], "by": at[stop] + Vector3.UP * 1.6, "outer": at[i0] + Vector3.UP * 1.5, "inner": at[i1] + Vector3.UP * 1.5,
 		"arrive": at[ia] + Vector3.UP * 0.3, "arrive_yaw": atan2(-ahead[ia].x, -ahead[ia].y),
 		"leave": at[il] + Vector3.UP * 0.4, "leave_yaw": atan2(ahead[il].x, ahead[il].y),
 	})
 
 
-## Whether the straight line from `a` to `b` stays in the cave's passages.
-func _sees(a: Vector3, b: Vector3) -> bool:
-	var steps := maxi(int(a.distance_to(b) / 0.6), 1)
-	for s in range(1, steps):
-		var p := a.lerp(b, float(s) / float(steps))
-		if not _field.cave_inside(p.x, p.y, p.z, -0.2):
-			return false
-	return true
+## The step of `gate`'s passage, of those from `from` to `to`, that `p` (the
+## cave's own frame) is at, or -1 if it is not in the passage there. `spare`: how
+## far past its walls' line counts.
+static func _step_in(gate: Dictionary, p: Vector3, from: int, to: int, spare := 1.5) -> int:
+	var at: PackedVector3Array = gate["at"]
+	var best := 1e9
+	var found := -1
+	for i in range(maxi(from, 0), mini(to, at.size() - 1) + 1):
+		var d := Vector2(p.x - at[i].x, p.z - at[i].z).length_squared()
+		if d < best:
+			best = d
+			found = i
+	if found < 0:
+		return -1
+	var reach := (gate["wide"] as PackedFloat32Array)[found] + spare
+	var up := p.y - at[found].y
+	return found if best < reach * reach and up > -2.0 and up < (gate["tall"] as PackedFloat32Array)[found] + 0.5 else -1
+
+
+func _physics_process(_dt: float) -> void:
+	_hold()
+
+
+## AS FAR AS THE STOP AND NO FURTHER: who walks past it is stood back at it, and
+## the wall beyond is never come in sight of. (No body across the way: a sword's
+## stroke, a wall being built and a watcher's eye would all find one there with
+## nothing to be seen. Flying, which goes through the rock, is let alone.)
+func _hold() -> void:
+	if _gates.is_empty() or _going >= 0:
+		return
+	var who := get_node_or_null(^"../Explorer") as CharacterBody3D
+	if who == null or bool(who.get(&"flying")):
+		return
+	# (Driven in, it is the truck's nose that is stopped, and the truck.)
+	var truck: RigidBody3D = null
+	var nose := Vector3.ZERO
+	if who.get(&"driving") != null:
+		truck = (who.get(&"driving") as Object).get(&"body") as RigidBody3D
+		if truck != null:
+			nose = truck.linear_velocity.normalized() * 2.5 + truck.global_position - who.global_position
+	var p := who.global_position + nose - global_position
+	for gate: Dictionary in _gates:
+		if not (gate["box"] as AABB).has_point(p):
+			continue
+		var stop: int = gate["stop"]
+		var back: int = gate["back"]
+		var i := _step_in(gate, p, stop - 2, back + 2)
+		if i < 0:
+			continue
+		var mine := back if in_cave else stop
+		var ahead := (gate["ahead"] as PackedVector2Array)[mine] * (-1.0 if in_cave else 1.0)
+		var way := Vector3(ahead.x, 0.0, ahead.y)
+		var foot := (gate["at"] as PackedVector3Array)[mine]
+		var past := (p - foot).dot(way)
+		var steps := (mine - i) if in_cave else (i - mine)
+		if steps < 0 or (steps < 4 and past <= 0.0):
+			continue
+		var body: Node3D = truck if truck != null else who
+		if steps < 4 and past < 3.0:
+			body.global_position -= way * past
+		else:
+			# (Well past it, by whatever way: put back on the floor at it.)
+			body.global_position = foot + global_position + Vector3.UP * (0.3 if truck == null else 1.5)
+		var speed: StringName = &"linear_velocity" if truck != null else &"velocity"
+		var v: Vector3 = body.get(speed)
+		body.set(speed, v - way * maxf(v.dot(way), 0.0))
+		return
 
 
 ## A black wall across the passage: nothing is seen past it, and nothing walks through.
-func _wall(foot: Vector3, way: Vector2, wide: float, tall: float) -> void:
-	var size := Vector3(wide * 2.0 + 6.0, tall + 6.0, 0.5)
+func _wall(foot: Vector3, way: Vector2, wide: float, tall: float) -> StaticBody3D:
+	# (Into the rock all round, but no further than it need: a passage doubling
+	# back under itself had the edge of a bigger one stood out in it.)
+	var size := Vector3(wide * 2.0 + 3.0, tall + 3.0, 0.5)
 	var black := StandardMaterial3D.new()
 	black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	black.albedo_color = Color.BLACK
@@ -653,18 +769,32 @@ func _wall(foot: Vector3, way: Vector2, wide: float, tall: float) -> void:
 	cs.shape = shape
 	body.add_child(cs)
 	add_child(body)
+	return body
 
 
-## THE CAVE'S ROCK IS DRAWN ONLY IN THE CAVE, but for what stands within this of
-## a mouth's outer wall: from the island the rest was a hundred to two hundred
+## THE CAVE'S ROCK IS DRAWN ONLY IN THE CAVE, but for each way in from its mouth
+## to its outer wall: from the island the rest was a hundred to two hundred
 ## thousand triangles a frame (tests/TIME_draws.gd) of rock under the ground.
-const MOUTH_REACH := 48.0
+func _by_mouth(box: AABB) -> bool:
+	for gate: Dictionary in _gates:
+		var at: PackedVector3Array = gate["at"]
+		for i in int(gate["out"]) + 2:
+			if box.grow((gate["wide"] as PackedFloat32Array)[i] + 1.5).has_point(at[i] + Vector3.UP * (gate["tall"] as PackedFloat32Array)[i] * 0.5):
+				return true
+	return false
 
 
+## The walls and the rock that are there in this world, and not the other's.
 func _walls_shown() -> void:
 	for piece in get_children():
 		if piece.has_meta(&"by_mouth"):
 			(piece as Node3D).visible = in_cave or bool(piece.get_meta(&"by_mouth"))
+	for gate: Dictionary in _gates:
+		for end: String in ["shut_out", "shut_in"]:
+			var there := in_cave == (end == "shut_in")
+			var wall: StaticBody3D = gate[end]
+			wall.visible = there
+			wall.process_mode = Node.PROCESS_MODE_INHERIT if there else Node.PROCESS_MODE_DISABLED
 
 
 func _world_setup() -> void:
@@ -672,6 +802,7 @@ func _world_setup() -> void:
 	for lamp in get_children():
 		if lamp is OmniLight3D:
 			(lamp as OmniLight3D).visible = false
+	_walls_shown()
 
 
 ## The island put away and the cave lit (`cave`), or the other way about.
@@ -708,18 +839,40 @@ func _set_world(cave: bool) -> void:
 		_gloom_to = 0.0
 
 
-## The wall looked at from near enough: the outer ones from outside, the inner in the cave.
+## The way in (or, in the cave, out) that is being gone along at `from`: in its
+## hollow or its passage, from where it asks to its stop, and looking the way it goes.
 func _gate_at(from: Vector3, dir: Vector3) -> int:
 	var p := from - global_position
-	for i in _gates.size():
-		var to: Vector3 = (_gates[i]["inner" if in_cave else "outer"] as Vector3) - p
-		if to.length() < 6.5 and dir.dot(to.normalized()) > 0.35:
-			return i
+	var look := Vector2(dir.x, dir.z).normalized()
+	for g in _gates.size():
+		var gate: Dictionary = _gates[g]
+		if p.distance_squared_to(gate["inner" if in_cave else "by"]) > 60.0 * 60.0:
+			continue
+		var i := _step_in(gate, p, int(gate["back"]) - 2, int(gate["asks_in"])) if in_cave \
+				else _step_in(gate, p, int(gate["asks"]), int(gate["stop"]) + 2, 2.5)
+		if i < 0:
+			continue
+		var at: PackedVector3Array = gate["at"]
+		# (Not out past the end of the stretch, whose last step is the nearest from there.)
+		var last: int = gate["asks_in"] if in_cave else gate["asks"]
+		if i == last and Vector2(p.x - at[i].x, p.z - at[i].z).dot((gate["ahead"] as PackedVector2Array)[i]) * (1.0 if in_cave else -1.0) > 0.5:
+			continue
+		var to := at[i - 4] if in_cave else at[i + 4]
+		if look.dot(Vector2(to.x - p.x, to.z - p.z).normalized()) > 0.45:
+			return g
 	return -1
 
 
+## Whether something else is to be used here (a box, a door): it comes first.
+func _other_use(from: Vector3, dir: Vector3) -> bool:
+	for thing in get_tree().get_nodes_in_group(&"usable"):
+		if thing != self and bool(thing.call(&"can_use", from, dir)):
+			return true
+	return false
+
+
 func can_use(from: Vector3, dir: Vector3) -> bool:
-	return _going < 0 and _gate_at(from, dir) >= 0
+	return _going < 0 and not UniTruck.driving and _gate_at(from, dir) >= 0
 
 
 func use_label() -> String:
@@ -730,7 +883,7 @@ func try_use(from: Vector3, dir: Vector3) -> bool:
 	if _going >= 0 or Inventory.menu_open or TitleMenu.menu_open:
 		return false
 	var i := _gate_at(from, dir)
-	if i < 0:
+	if i < 0 or UniTruck.driving or _other_use(from, dir):
 		return false
 	_going = i
 	var tween := create_tween()
@@ -757,13 +910,13 @@ func _cross() -> void:
 	Enviro.buried = 1.0 if entering else 0.0
 
 
-## The question, while a wall is looked at.
+## The question, all the way from where it is first asked to the stop.
 func _ask_frame() -> void:
 	if _ask == null:
 		return
 	var cam := get_viewport().get_camera_3d()
-	var shown := cam != null and _going < 0 and not Inventory.menu_open and not TitleMenu.menu_open \
-			and _gate_at(cam.global_position, -cam.global_basis.z) >= 0
+	var shown := cam != null and not Inventory.menu_open and not TitleMenu.menu_open \
+			and can_use(cam.global_position, -cam.global_basis.z) and not _other_use(cam.global_position, -cam.global_basis.z)
 	_ask.visible = shown
 	if shown:
 		_ask.text = "%s   ·   %s: YES" % [use_label(),
@@ -846,10 +999,9 @@ func _walls_in(made: Array, pieces: Array, origin: Vector3, took: int) -> void:
 			mmi.visibility_range_end_margin = LOD_MARGIN
 			mmi.set_meta(&"cave_level", level)
 			# (From the island only the rock by a mouth is ever seen: `_walls_shown`.)
-			var middle := mmi.position + mesh.get_aabb().get_center()
-			var by_mouth := false
-			for gate: Dictionary in _gates:
-				by_mouth = by_mouth or middle.distance_to(gate["outer"]) < MOUTH_REACH or middle.distance_to(gate["mouth"]) < MOUTH_REACH
+			var bounds := mesh.get_aabb()
+			bounds.position += mmi.position
+			var by_mouth := _by_mouth(bounds)
 			mmi.set_meta(&"by_mouth", by_mouth)
 			mmi.visible = in_cave or by_mouth
 			# (And what is seen from the island casts no shadow: the sun does not

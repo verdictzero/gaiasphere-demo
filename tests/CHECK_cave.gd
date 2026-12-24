@@ -36,6 +36,39 @@ func _covered(top: Array, pivot: Vector3, x: float, z: float) -> bool:
 	return false
 
 
+func _mouth(field: IslandField, isl: IslandField.Island, k: int, bx: float, bz: float, pivot: Vector3) -> void:
+	var way: Dictionary = field.cave_ways()[k]
+	var at: PackedVector3Array = way["at"]
+	var uncut: PackedFloat32Array = way["ground"]
+	var n := at.size()
+	var covered := IslandField.cave_step(way["along"], float(way["under"]))
+	var name := "way in %d" % (k + 1)
+	var ramp := maxi(covered - 4, 3)
+	var on_ramp := field.height_at(at[ramp].x, at[ramp].z)
+	_check("%s: on the ramp the ground is down at the cave's floor" % name, absf(on_ramp - at[ramp].y) < 0.15 and uncut[ramp] - on_ramp > 0.5,
+			"(%.2f off it; %.1f m under the uncut ground)" % [on_ramp - at[ramp].y, uncut[ramp] - on_ramp])
+	var trench := at[maxi(covered - 1, 3)]
+	var under := at[mini(covered + 10, n - 1)]
+	var right := Vector3(-(way["ahead"] as PackedVector2Array)[3].y, 0, (way["ahead"] as PackedVector2Array)[3].x)
+	var beside := trench + right * 9.0
+	var made := {}
+	for cells in [256, 64, 32]:
+		var over := func(p: Vector3) -> bool:
+			var ci := int(floor((p.x - bx) / 128.0))
+			var cj := int(floor((p.z - bz) / 128.0))
+			var key := Vector3i(ci, cj, cells)
+			if not made.has(key):
+				made[key] = ChunkMesher.build(field, isl, bx, bz, ci, cj, 128.0, cells, pivot)
+			return _covered(made[key]["top"], pivot, p.x, p.z)
+		# (At 4 m a cell the mouth is smaller than a cell or two: only ever seen
+		# from far off, and never the collision. Not held to it.)
+		if cells >= 64:
+			_check("%s, %d cells: no ground at the mouth" % [name, cells], not over.call(trench))
+		_check("%s, %d cells: ground on the ramp" % [name, cells], over.call(at[ramp]))
+		_check("%s, %d cells: ground beside it" % [name, cells], over.call(beside))
+		_check("%s, %d cells: ground over the tunnel past where it goes under" % [name, cells], over.call(under))
+
+
 func _initialize() -> void:
 	var field: IslandField = (load("res://data/ISLANDFIELD_forest_003_r2.tres") as IslandField).duplicate(true)
 	field.prepare()
@@ -68,32 +101,13 @@ func _initialize() -> void:
 	var bz := isl.center.y - extent
 	var pivot := Vector3(isl.center.x, isl.base_y, isl.center.y)
 	_check("the course knows where it goes under", is_equal_approx(float(path["under"]), along[maxi(covered, 0)]))
-	# THE HOLLOW: on the ramp the ground is down at the cave's floor, well under
-	# the uncut ground; 30 m off to the side it is as it was.
-	var ramp := maxi(covered - 4, 3)
-	var on_ramp := field.height_at(at[ramp].x, at[ramp].z)
-	_check("on the ramp the ground is down at the cave's floor", absf(on_ramp - at[ramp].y) < 0.15 and uncut[ramp] - on_ramp > 1.0,
-			"(%.2f off it; %.1f m under the uncut ground)" % [on_ramp - at[ramp].y, uncut[ramp] - on_ramp])
-	var trench := at[maxi(covered - 1, 3)]
-	var under := at[mini(covered + 10, n - 1)]
-	var right := Vector3(-(path["ahead"] as PackedVector2Array)[3].y, 0, (path["ahead"] as PackedVector2Array)[3].x)
-	var beside := trench + right * 9.0
-	var ramp_at := at[ramp]
-	var ci := int(floor((trench.x - bx) / 128.0))
-	var cj := int(floor((trench.z - bz) / 128.0))
-	for cells in [256, 64, 32]:
-		var res: Dictionary = ChunkMesher.build(field, isl, bx, bz, ci, cj, 128.0, cells, pivot)
-		var top: Array = res["top"]
-		# (At 4 m a cell the mouth is smaller than a cell or two: only ever seen
-		# from far off, and never the collision. Not held to it.)
-		if cells >= 64:
-			_check("%d cells: no ground at the mouth" % cells, not _covered(top, pivot, trench.x, trench.z))
-		_check("%d cells: ground on the ramp" % cells, _covered(top, pivot, ramp_at.x, ramp_at.z))
-		_check("%d cells: ground beside it" % cells, _covered(top, pivot, beside.x, beside.z))
-		var ui := int(floor((under.x - bx) / 128.0))
-		var uj := int(floor((under.z - bz) / 128.0))
-		var res_u: Dictionary = res if ui == ci and uj == cj else ChunkMesher.build(field, isl, bx, bz, ui, uj, 128.0, cells, pivot)
-		_check("%d cells: ground over the tunnel past where it goes under" % cells, _covered(res_u["top"], pivot, under.x, under.z))
+	# EVERY WAY IN's hollow and hole. (Only the first's was looked at once, and the
+	# other four were shut by the ground.) On the ramp the ground is down at the
+	# cave's floor, under the uncut ground (by less where the hollow is
+	# short); at the mouth there is none, and
+	# there is again to the side and over the tunnel further in.
+	for k in field.cave_ways().size():
+		_mouth(field, isl, k, bx, bz, pivot)
 	# THE SYSTEM past the way in: every passage's roof well under the ground,
 	# every one of them met by another (no room nothing leads to), and its walls
 	# meshed as one closed surface with faces enough.

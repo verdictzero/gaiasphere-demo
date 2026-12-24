@@ -577,9 +577,12 @@ static func build(field: IslandField, isl: IslandField.Island, base_x: float,
 
 	# THE CAVE'S HOLE (IslandField.cave_hole): a cell whose middle is over the
 	# cave's trench is left out, of the mesh and so of the collision built from it.
-	var cave: Dictionary = field.cave_path()
-	var caved := not cave.is_empty() and (cave["box"] as Rect2).intersects(
-			Rect2(base_x + float(ci) * size, base_z + float(cj) * size, size, size))
+	# (At EVERY way in. Only the first's was looked at, and the other four were
+	# shut by the ground: a frame of rocks round a bank of earth.)
+	var caved := false
+	for way: Dictionary in field.cave_ways():
+		caved = caved or (way["box"] as Rect2).intersects(
+				Rect2(base_x + float(ci) * size, base_z + float(cj) * size, size, size))
 
 	for lj in range(n):
 		for li in range(n):
