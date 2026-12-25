@@ -253,6 +253,18 @@ func _look(by: Vector2) -> void:
 	_cam.rotation.x = _pitch
 
 
+## The head dragged round toward a place in the world, `share` of the way there:
+## by what has hold of them (SCRIPT_angler_bass.gd).
+func look_toward(at: Vector3, share: float) -> void:
+	var way := at - _cam.global_position
+	if way.length_squared() < 1e-4:
+		return
+	if Vector2(way.x, way.z).length() > 0.05:
+		rotation.y = lerp_angle(rotation.y, atan2(-way.x, -way.z), share)
+	_pitch = lerpf(_pitch, clampf(atan2(way.y, Vector2(way.x, way.z).length()), -1.55, 1.55), share)
+	_cam.rotation.x = _pitch
+
+
 func _physics_process(delta: float) -> void:
 	var stick := Input.get_vector(&"wv_look_left", &"wv_look_right", &"wv_look_up", &"wv_look_down")
 	# (Under a menu the sticks and A are the menu's: PadNav.)

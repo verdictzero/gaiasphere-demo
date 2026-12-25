@@ -38,6 +38,7 @@ const COMMANDS := [
 	["set", "set <health | hunger | hydration | stamina | oxygen | fatigue | psychosis> <0-100>", "set a meter"],
 	["spawn", "spawn <decoy | screen | bedroll | heap | phantom | cabin>", "put one where you stand"],
 	["watcher", "watcher <here | where | begin | scare>", "bring its round to you, ask where it is, start its night again, drive it off"],
+	["bass", "bass <hunt | away>", "in the water: set the angler bass on yourself, or send it off"],
 	["heat", "heat <amount> | heat clear", "mark the ground where you stand, or wipe all heat"],
 	["grudge", "grudge <amount>", "set its grudge"],
 	["concern", "concern <amount>", "set its concern for the nearest site"],
@@ -55,6 +56,7 @@ const PALETTE := {
 	"weather": [["clear", "cloudy", "overcast", "foggy", "rain", "storm", "snow", "golden_fog"]],
 	"tp": [["ring", "home", "heap", "watcher"]],
 	"watcher": [["here", "where", "begin", "scare"]],
+	"bass": [["hunt", "away"]],
 	"heat": [["3", "10", "30", "clear"]],
 	"concern": [["0", "2", "4", "6"]],
 	"grudge": [["0", "1", "3", "6"]],
@@ -64,7 +66,7 @@ const PALETTE := {
 	"daylength": [["5", "15", "36", "60"]],
 }
 ## The commands, in the order the palette shows them.
-const ORDER := ["give", "spawn", "time", "weather", "tp", "watcher", "heat", "concern", "grudge", "set", "heal", "god", "fly", "kill", "status", "pos", "clock", "timescale", "daylength", "help", "clear"]
+const ORDER := ["give", "spawn", "time", "weather", "tp", "watcher", "bass", "heat", "concern", "grudge", "set", "heal", "god", "fly", "kill", "status", "pos", "clock", "timescale", "daylength", "help", "clear"]
 
 static var open := false
 
@@ -551,6 +553,18 @@ func _do(cmd: String, a: PackedStringArray) -> String:
 					for w in line.watchers:
 						w.scare()
 					return "driven off"
+			return _usage(cmd)
+		"bass":
+			var bass := get_node_or_null(^"../AnglerBass") as AnglerBass
+			if a.is_empty() or bass == null:
+				return _usage(cmd)
+			match a[0].to_lower():
+				"hunt":
+					bass.hunt()
+					return "it has noticed you" if explorer != null and float(explorer.get("deep")) > bass.depth else "it will come when you are out of your depth"
+				"away":
+					bass.call_off()
+					return "it goes"
 			return _usage(cmd)
 		"heat":
 			if a.is_empty() or line == null:
