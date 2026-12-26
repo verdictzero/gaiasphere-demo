@@ -38,7 +38,6 @@
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_landing_spot.gd" id="landing"]
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_river_water.gd" id="water"]
 [ext_resource type="Script" path="res://scripts/world/SCRIPT_underwater_view.gd" id="uw_view"]
-[ext_resource type="Script" path="res://scripts/world/SCRIPT_angler_bass.gd" id="anglerbass"]
 [ext_resource type="Resource" path="res://data/ISLANDFIELD_forest_003_r2.tres" id="field"]
 [ext_resource type="Material" path="res://materials/MAT_terrain.tres" id="terrain_mat"]
 [ext_resource type="Material" path="res://materials/MAT_cliff_wall.tres" id="cliff_mat"]
@@ -188,9 +187,6 @@ script = ExtResource("explorer")
 landing_spot_path = NodePath("../CrashedShuttle")
 river_water_path = NodePath("../RiverWater")
 cloud_sea_path = NodePath("../CloudSea")
-
-[node name="AnglerBass" type="Node3D" parent="."]
-script = ExtResource("anglerbass")
 
 [node name="TouchLayer" type="CanvasLayer" parent="."]
 layer = 50

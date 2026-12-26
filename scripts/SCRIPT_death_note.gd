@@ -41,8 +41,3 @@ static func of(what: Variant) -> DeathNote:
 ## there was to be dying in one's sleep: not now, a sleeper is not seen).
 static func undefended() -> DeathNote:
 	return DeathNote.new("YOU DIED", "DEFEND YOUR BASE BETTER")
-
-
-## Too long in the water (SCRIPT_angler_bass.gd).
-static func eaten() -> DeathNote:
-	return DeathNote.new("YOU WERE EATEN", "GET OUT OF THE WATER SOONER")

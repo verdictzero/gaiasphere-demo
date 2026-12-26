@@ -70,13 +70,8 @@ forward under power and back under braking, and lands level. When nobody is in
 it, it rolls to a stop and stays put (`scripts/world/SCRIPT_uni_truck.gd`,
 `assets/truck/`).
 
-Walk into the water and you wade, then swim; hold down to go under. Do not stay
-in it: out of your depth for more than 70 seconds and the angler bass has you. It
-shows itself for the last 18 of them, a light standing out of the water and going
-round you; get to the shallows and it leaves. The first swim, out of the wreck, is
-spared (`scripts/world/SCRIPT_angler_bass.gd`, `assets/angler_bass/`; `bass hunt`
-in the console sets it on you). Flying has no collision and its speed runs from a
-crawl to crossing the island in seconds.
+Walk into the water and you wade, then swim; hold down to go under. Flying has
+no collision and its speed runs from a crawl to crossing the island in seconds.
 
 ## What is in it
 

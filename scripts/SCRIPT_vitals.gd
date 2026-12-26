@@ -437,19 +437,18 @@ func hurt(amount: float, how: Variant = "YOU DIED") -> void:
 		_lost(how, true)
 
 
-## Killed outright, whatever health there was (`how` as for `hurt`). `sudden`:
-## the dark comes down at once, as jaws do.
-func die(how: Variant = "YOU DIED", sudden := false) -> void:
+## Killed outright, whatever health there was (`how` as for `hurt`).
+func die(how: Variant = "YOU DIED") -> void:
 	if debug or _dead:
 		return
 	health = 0.0
-	_lost(how, true, sudden)
+	_lost(how, true)
 
 
 ## The end, and the beginning again: the screen goes dark, the player is put
 ## back at the start (unless the island has already done that), mended and fed
 ## enough to go on, and the dark lifts. What that costs: SCRIPT_afterlife.gd.
-func _lost(how: Variant, put_back: bool, sudden := false) -> void:
+func _lost(how: Variant, put_back: bool) -> void:
 	if _dead:
 		return
 	_dead = true
@@ -465,7 +464,7 @@ func _lost(how: Variant, put_back: bool, sudden := false) -> void:
 		_revive(put_back)
 		return
 	var fade := create_tween()
-	fade.tween_property(_shroud, "color:a", 1.0, 0.05 if sudden else (0.12 if not put_back else 0.7))
+	fade.tween_property(_shroud, "color:a", 1.0, 0.12 if not put_back else 0.7)
 	fade.parallel().tween_property(_epitaph_box, "modulate:a", 1.0, 0.5)
 	fade.tween_callback(_revive.bind(put_back))
 	fade.tween_interval(1.6)
